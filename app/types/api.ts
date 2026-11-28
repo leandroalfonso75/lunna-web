@@ -90,6 +90,10 @@ export interface MlAccount {
   ads_roas_target_enabled?: boolean
   ads_roas_target?: number | null
   last_sync: SyncRun | null
+  /** Última sincronização que deu certo (aviso "Mercado Livre sem atualizar desde HH:MM", 28/11/2026). */
+  last_ok_sync_at?: string | null
+  /** Conta marcada, mas o Lunna ainda está tentando renovar o acesso sozinho. */
+  auth_retrying?: boolean
 }
 
 /** `POST /auth/sign_in` / `POST /auth/sign_up` — corpo da resposta. */

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MlSyncAlert from '../components/shell/MlSyncAlert.vue'
 import { Dialog, DialogPanel, Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue'
 import {
   ArrowPathIcon, ArrowRightOnRectangleIcon, Bars3Icon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon, ChevronUpDownIcon,
@@ -245,6 +246,7 @@ function toggleTheme() { theme.setTheme(isDark.value ? 'claro' : 'escuro') }
       </Dialog>
 
       <main id="conteudo" class="min-w-0 flex-1">
+        <MlSyncAlert />
         <slot />
       </main>
     </div>

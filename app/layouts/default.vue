@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MlSyncAlert from '../components/shell/MlSyncAlert.vue'
 import { Dialog, DialogPanel } from '@headlessui/vue'
 import {
   Bars3Icon,
@@ -311,6 +312,7 @@ watch(() => route.fullPath, closeDrawer)
       </Dialog>
 
       <main id="conteudo" class="min-w-0">
+        <MlSyncAlert />
         <slot />
       </main>
     </div>
