@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ArrowLeftIcon, ArrowPathIcon, ExclamationTriangleIcon, PhotoIcon } from '@heroicons/vue/24/outline'
+import { ArrowLeftIcon, ArrowPathIcon, ArrowTopRightOnSquareIcon, ArrowUturnLeftIcon, ExclamationTriangleIcon, MegaphoneIcon, PencilSquareIcon, PhotoIcon } from '@heroicons/vue/24/outline'
+import ErpProductEditor from '../../../components/produtos/ErpProductEditor.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { usePageHeader } from '../../../composables/usePageHeader'
 import { apiErrorMessage } from '../../../lib/apiErrors'
@@ -10,8 +11,10 @@ import { useSessionStore } from '../../../stores/session'
 
 /**
  * `/produtos/ficha/:erpId` — ficha completa de um produto vindo do ERP (migração de 27/11/2026), aberta pelo id dele (ou
- * de uma variação) no ERP. Só leitura: o ERP manda nos dados. Estoque e custo vêm da cópia sincronizada: o custo é o
- * PEPS do histórico de entradas e o estoque do kit é o do componente que acaba primeiro.
+ * de uma variação) no ERP. Estoque e custo vêm da cópia sincronizada: o custo é o PEPS do histórico de entradas e o
+ * estoque do kit é o do componente que acaba primeiro (não editáveis).
+ * 28/11/2026: anúncios vinculados por canal de venda e "Editar" (salvar apenas no Lunna ou no Lunna e no ERP); campo
+ * salvo só no Lunna aparece como "ajustado no Lunna", com o valor do ERP e a opção de voltar a ele.
  */
 const route = useRoute()
 const { $api } = useNuxtApp()
@@ -26,6 +29,54 @@ const big = ref<number | null>(null)
 const session = useSessionStore()
 const toast = useToast()
 const reimporting = ref(false)
+const editing = ref(false)
+const resetting = ref('')
+
+function loadThumbs() {
+  for (const a of (product.value?.assets ?? []).filter((x) => x.kind === 'foto' && !thumbs.value[x.id])) {
+    client.assetBlob(a.id).then((b) => { thumbs.value = { ...thumbs.value, [a.id]: URL.createObjectURL(b) } }).catch(() => {})
+  }
+}
+function onSaved(saved: ErpCatalogProduct) {
+  product.value = saved
+  editing.value = false
+  loadThumbs()
+}
+
+/** Campos salvos só no Lunna: o valor do ERP fica guardado; "voltar ao do ERP" restaura. */
+const overrides = computed(() => product.value?.local_overrides ?? {})
+const isAdjusted = (key: string) => key in overrides.value
+const OVERRIDE_LABELS: Record<string, string> = {
+  name: 'Nome', sku: 'SKU', gtin: 'GTIN / EAN', unit: 'Unidade', ncm: 'NCM', cest: 'CEST', icms_origin: 'Origem', brand: 'Marca', category: 'Categoria',
+  warranty: 'Garantia', supplier: 'Fornecedor', notes: 'Observações', description: 'Descrição', price: 'Preço de venda', weight_net: 'Peso líquido',
+  weight_gross: 'Peso bruto', package_width: 'Largura', package_height: 'Altura', package_length: 'Comprimento', stock_control: 'Controla estoque',
+  min_stock: 'Estoque mínimo', max_stock: 'Estoque máximo', location: 'Localização', preparation_days: 'Dias para preparar', seo_title: 'Título SEO',
+  seo_description: 'Descrição SEO', keywords: 'Palavras-chave', video_url: 'Vídeo', kit_components: 'Componentes do kit', variations: 'Variações', images: 'Fotos'
+}
+const erpValueText = (key: string) => {
+  const v = overrides.value[key]?.erp_value
+  if (key === 'images') return 'as fotos do ERP'
+  if (key === 'variations' || key === 'kit_components') return 'o cadastro do ERP'
+  if (v === null || v === undefined || v === '') return 'vazio'
+  if (typeof v === 'boolean') return v ? 'Sim' : 'Não'
+  if (key === 'price') return brl(Number(v))
+  const s = String(v)
+  return s.length > 80 ? `${s.slice(0, 80)}…` : s
+}
+async function resetField(key: string) {
+  if (!product.value || resetting.value) return
+  resetting.value = key
+  try {
+    product.value = await client.resetOverride(product.value.id, key)
+    if (key === 'images') { Object.values(thumbs.value).forEach((u) => URL.revokeObjectURL(u)); thumbs.value = {} }
+    loadThumbs()
+    toast.success(`${OVERRIDE_LABELS[key] ?? key}: voltou ao valor do ${product.value.erp_name ?? 'ERP'}.`)
+  } catch (e) {
+    toast.error(apiErrorMessage(e, 'Não foi possível voltar ao valor do ERP.'))
+  } finally {
+    resetting.value = ''
+  }
+}
 
 /** "Reimportar do ERP": relê agora a ficha (dados, fotos, variações e kit); a atualização automática também roda sozinha. */
 async function reimport() {
@@ -51,9 +102,7 @@ async function load() {
   error.value = ''
   try {
     product.value = await client.byErp(String(route.params.erpId))
-    for (const a of product.value.assets.filter((x) => x.kind === 'foto')) {
-      client.assetBlob(a.id).then((b) => { thumbs.value = { ...thumbs.value, [a.id]: URL.createObjectURL(b) } }).catch(() => {})
-    }
+    loadThumbs()
   } catch (e) {
     error.value = apiErrorMessage(e, 'Não foi possível abrir a ficha.')
   } finally {
@@ -91,15 +140,15 @@ const facts = computed(() => {
   if (!x) return []
   const dims = x.package_width || x.package_height || x.package_length ? `${x.package_width ?? '—'} × ${x.package_height ?? '—'} × ${x.package_length ?? '—'} cm (L × A × C)` : null
   return [
-    ['SKU', x.sku], ['GTIN / EAN', x.gtin], ['Unidade', x.unit], ['NCM', x.ncm], ['CEST', x.cest],
-    ['Origem', x.icms_origin !== null && x.icms_origin !== undefined ? ORIGIN[x.icms_origin] ?? String(x.icms_origin) : null],
-    ['Marca', x.brand], ['Categoria', x.category], ['Garantia', x.warranty], ['Fornecedor', x.supplier],
-    ['Peso líquido', num(x.weight_net) ? `${qty(num(x.weight_net))} kg` : null], ['Peso bruto', num(x.weight_gross) ? `${qty(num(x.weight_gross))} kg` : null],
-    ['Embalagem', dims], ['Controla estoque', x.stock_control ? 'Sim' : 'Não'],
-    ['Estoque mínimo', num(x.min_stock) ? qty(num(x.min_stock)) : null], ['Estoque máximo', num(x.max_stock) ? qty(num(x.max_stock)) : null],
-    ['Localização', x.location], ['Dias para preparar', x.preparation_days], ['Vídeo', x.video_url],
-    ['Título SEO', x.seo_title], ['Descrição SEO', x.seo_description], ['Palavras-chave', x.keywords], ['Observações', x.notes]
-  ] as [string, string | number | null][]
+    ['SKU', x.sku, ['sku']], ['GTIN / EAN', x.gtin, ['gtin']], ['Unidade', x.unit, ['unit']], ['NCM', x.ncm, ['ncm']], ['CEST', x.cest, ['cest']],
+    ['Origem', x.icms_origin !== null && x.icms_origin !== undefined ? ORIGIN[x.icms_origin] ?? String(x.icms_origin) : null, ['icms_origin']],
+    ['Marca', x.brand, ['brand']], ['Categoria', x.category, ['category']], ['Garantia', x.warranty, ['warranty']], ['Fornecedor', x.supplier, ['supplier']],
+    ['Peso líquido', num(x.weight_net) ? `${qty(num(x.weight_net))} kg` : null, ['weight_net']], ['Peso bruto', num(x.weight_gross) ? `${qty(num(x.weight_gross))} kg` : null, ['weight_gross']],
+    ['Embalagem', dims, ['package_width', 'package_height', 'package_length']], ['Controla estoque', x.stock_control ? 'Sim' : 'Não', ['stock_control']],
+    ['Estoque mínimo', num(x.min_stock) ? qty(num(x.min_stock)) : null, ['min_stock']], ['Estoque máximo', num(x.max_stock) ? qty(num(x.max_stock)) : null, ['max_stock']],
+    ['Localização', x.location, ['location']], ['Dias para preparar', x.preparation_days, ['preparation_days']], ['Vídeo', x.video_url, ['video_url']],
+    ['Título SEO', x.seo_title, ['seo_title']], ['Descrição SEO', x.seo_description, ['seo_description']], ['Palavras-chave', x.keywords, ['keywords']], ['Observações', x.notes, ['notes']]
+  ] as [string, string | number | null, string[]][]
 })
 
 /** A descrição do ERP às vezes vem em HTML (copiada de editor): a ficha mostra o texto, com as quebras dos parágrafos. */
@@ -132,10 +181,15 @@ const extras = computed(() => {
           <span>Copiado do {{ p.erp_name ?? 'ERP' }} (id {{ p.erp_id }})<template v-if="p.erp_synced_at"> em {{ dateTimeShort(p.erp_synced_at) }}</template> · o ERP manda nos dados; atualiza sozinha quando o produto muda lá</span>
         </div>
       </div>
-      <button v-if="p && session.isAdmin" type="button" class="btn-secondary shrink-0" :disabled="reimporting" data-test="reimportar-erp" @click="reimport">
-        <ArrowPathIcon class="h-4 w-4" :class="{ 'animate-spin': reimporting }" aria-hidden="true" />
-        {{ reimporting ? 'Relendo no ERP…' : `Reimportar do ${p.erp_name ?? 'ERP'}` }}
-      </button>
+      <div v-if="p && session.isAdmin && !editing" class="flex shrink-0 flex-wrap gap-2">
+        <button type="button" class="btn-secondary" :disabled="reimporting" data-test="reimportar-erp" @click="reimport">
+          <ArrowPathIcon class="h-4 w-4" :class="{ 'animate-spin': reimporting }" aria-hidden="true" />
+          {{ reimporting ? 'Relendo no ERP…' : `Reimportar do ${p.erp_name ?? 'ERP'}` }}
+        </button>
+        <button type="button" class="btn-primary" data-test="ficha-editar-botao" @click="editing = true">
+          <PencilSquareIcon class="h-4 w-4" aria-hidden="true" /> Editar
+        </button>
+      </div>
     </header>
 
     <p v-if="loading && !p" class="card p-8 text-center text-ink-3">Carregando a ficha…</p>
@@ -144,10 +198,28 @@ const extras = computed(() => {
       <NuxtLink to="/produtos" class="btn-secondary mt-4 inline-flex">Voltar para Produtos</NuxtLink>
     </div>
 
+    <ErpProductEditor v-else-if="p && editing" :product="p" :thumbs="thumbs" @saved="onSaved" @cancel="editing = false" @thumb="(id, url) => (thumbs = { ...thumbs, [id]: url })" />
+
     <template v-else-if="p">
+      <!-- ajustes feitos só no Lunna -->
+      <div v-if="Object.keys(overrides).length" class="rounded-panel border border-warning bg-warning-soft px-4 py-3 text-[14px] text-ink" data-test="ficha-ajustes">
+        <p class="font-semibold">Ajustado no Lunna ({{ Object.keys(overrides).length }}) — diferente do {{ p.erp_name ?? 'ERP' }}</p>
+        <p class="text-[13px] text-ink-2">A atualização automática e o "Reimportar" não sobrescrevem estes campos.</p>
+        <ul class="mt-2 space-y-1 text-[13px]">
+          <li v-for="(ov, key) in overrides" :key="key" class="flex flex-wrap items-center gap-x-2">
+            <strong>{{ OVERRIDE_LABELS[key] ?? key }}</strong>
+            <span class="text-ink-2">no {{ p.erp_name ?? 'ERP' }}: {{ erpValueText(String(key)) }}</span>
+            <span v-if="ov.user || ov.at" class="text-ink-3">· {{ ov.user ?? '' }} {{ ov.at ? dateTimeShort(ov.at) : '' }}</span>
+            <button v-if="session.isAdmin" type="button" class="btn-link inline-flex items-center gap-1" :disabled="!!resetting" :data-test="`voltar-erp-${key}`" @click="resetField(String(key))">
+              <ArrowUturnLeftIcon class="h-3.5 w-3.5" aria-hidden="true" /> {{ resetting === key ? 'Voltando…' : `voltar ao do ${p.erp_name ?? 'ERP'}` }}
+            </button>
+          </li>
+        </ul>
+      </div>
+
       <!-- indicadores -->
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div class="card p-4"><p class="text-[13px] font-semibold text-ink-2">Preço de venda</p><p class="mt-1 text-[24px] font-bold text-ink" data-numeric>{{ p.price !== null ? brl(Number(p.price)) : '—' }}</p><p class="text-[13px] text-ink-3">no {{ p.erp_name ?? 'ERP' }}</p></div>
+        <div class="card p-4"><p class="text-[13px] font-semibold text-ink-2">Preço de venda</p><p class="mt-1 text-[24px] font-bold text-ink" data-numeric>{{ p.price !== null ? brl(Number(p.price)) : '—' }}</p><p class="text-[13px] text-ink-3"><span v-if="isAdjusted('price')" class="pill-warning !py-0 text-[11px]">ajustado no Lunna</span><template v-else>no {{ p.erp_name ?? 'ERP' }}</template></p></div>
         <div class="card p-4" data-test="ficha-estoque">
           <p class="text-[13px] font-semibold text-ink-2">{{ p.kind === 'kit' ? 'Estoque do kit' : 'Estoque disponível' }}</p>
           <p class="mt-1 text-[24px] font-bold text-ink" data-numeric>{{ qty(p.kind === 'variations' ? p.erp_stock?.total_stock : p.erp_stock?.stock) }}</p>
@@ -158,13 +230,46 @@ const extras = computed(() => {
           <p class="mt-1 text-[24px] font-bold text-ink" data-numeric>{{ p.erp_stock?.cost !== null && p.erp_stock?.cost !== undefined ? brl(p.erp_stock.cost) : '—' }}</p>
           <p class="text-[13px] text-ink-3">{{ p.kind === 'kit' ? 'soma dos componentes' : p.kind === 'variations' ? 'por variação, na tabela abaixo' : 'custo das entradas de estoque' }}</p>
         </div>
-        <div class="card p-4"><p class="text-[13px] font-semibold text-ink-2">Fotos</p><p class="mt-1 text-[24px] font-bold text-ink" data-numeric>{{ p.assets.filter((a) => a.kind === 'foto').length }}</p><p class="text-[13px] text-ink-3">baixadas para o Lunna, na ordem do ERP</p></div>
+        <div class="card p-4"><p class="text-[13px] font-semibold text-ink-2">Fotos</p><p class="mt-1 text-[24px] font-bold text-ink" data-numeric>{{ p.assets.filter((a) => a.kind === 'foto').length }}</p><p class="text-[13px] text-ink-3"><span v-if="isAdjusted('images')" class="pill-warning !py-0 text-[11px]">ajustadas no Lunna</span><template v-else>baixadas para o Lunna, na ordem do ERP</template></p></div>
       </div>
 
       <div v-if="p.erp_warnings?.length" class="flex gap-3 rounded-panel border border-warning bg-warning-soft px-4 py-3 text-[14px] text-ink" data-test="ficha-avisos">
         <ExclamationTriangleIcon class="h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
         <div><p class="font-semibold">Pontos para conferir no cadastro do ERP</p><ul class="mt-1 list-disc pl-5"><li v-for="w in p.erp_warnings" :key="w">{{ w }}</li></ul></div>
       </div>
+
+      <!-- anúncios vinculados, por canal de venda -->
+      <section class="card p-5" data-test="ficha-anuncios">
+        <h2 class="section-title mb-1 flex items-center gap-2"><MegaphoneIcon class="h-5 w-5 text-primary" aria-hidden="true" /> Anúncios vinculados</h2>
+        <p class="mb-3 text-[13px] text-ink-3">Ligados pelo SKU do produto e das variações. Anúncio com variações aparece uma vez (o anúncio principal).</p>
+        <div class="space-y-4">
+          <div v-for="ch in p.channels ?? []" :key="ch.key" :data-test="`canal-${ch.key}`">
+            <div class="flex flex-wrap items-baseline gap-2">
+              <h3 class="text-[15px] font-semibold text-ink">{{ ch.name }}</h3>
+              <span class="text-[13px] text-ink-3">{{ !ch.connected ? 'canal não conectado' : `${ch.listings.length} ${ch.listings.length === 1 ? 'anúncio' : 'anúncios'}` }}</span>
+            </div>
+            <p v-if="ch.connected && !ch.listings.length" class="mt-1 text-[14px] text-ink-3">Nenhum anúncio vinculado neste canal.</p>
+            <table v-else-if="ch.listings.length" class="mt-2 w-full text-[13px]">
+              <thead><tr class="border-b border-line text-left text-ink-2"><th class="px-3 py-2">Anúncio</th><th class="px-3 py-2">Código</th><th class="px-3 py-2">Status</th><th class="px-3 py-2">Conta</th><th class="px-3 py-2">SKUs vinculados</th><th class="px-3 py-2"></th></tr></thead>
+              <tbody>
+                <tr v-for="l in ch.listings" :key="l.id" class="border-b border-line align-middle">
+                  <td class="px-3 py-2">
+                    <div class="flex items-center gap-2">
+                      <img v-if="l.thumbnail" :src="l.thumbnail" alt="" class="h-10 w-10 shrink-0 rounded border border-line bg-white object-contain" />
+                      <span class="min-w-0">{{ l.title ?? '—' }}<span v-if="l.variations" class="ml-1 text-ink-3">· {{ l.variations }} variações</span><span v-if="l.catalog" class="pill-neutral ml-1 !py-0">catálogo</span></span>
+                    </div>
+                  </td>
+                  <td class="px-3 py-2 font-mono">{{ l.id }}</td>
+                  <td class="px-3 py-2"><span :class="l.status === 'active' ? 'pill-success' : l.status === 'paused' ? 'pill-warning' : 'pill-neutral'">{{ l.status_label }}</span></td>
+                  <td class="px-3 py-2">{{ l.account ?? '—' }}</td>
+                  <td class="px-3 py-2 font-mono text-[12px]">{{ l.skus.join(', ') }}</td>
+                  <td class="px-3 py-2 text-right"><a v-if="l.url" :href="l.url" target="_blank" rel="noopener" class="btn-link inline-flex items-center gap-1">Abrir <ArrowTopRightOnSquareIcon class="h-3.5 w-3.5" aria-hidden="true" /></a></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
 
       <!-- fotos -->
       <section class="card p-5" data-test="ficha-fotos">
@@ -235,7 +340,10 @@ const extras = computed(() => {
       <section class="card p-5" data-test="ficha-dados">
         <h2 class="section-title mb-3">Dados do cadastro</h2>
         <dl class="grid gap-x-8 gap-y-3 text-[14px] sm:grid-cols-2 lg:grid-cols-3">
-          <div v-for="[label, value] in facts" :key="label"><dt class="text-[13px] text-ink-3">{{ label }}</dt><dd class="break-words text-ink">{{ value ?? '—' }}</dd></div>
+          <div v-for="[label, value, keys] in facts" :key="label">
+            <dt class="text-[13px] text-ink-3">{{ label }}<span v-if="keys.some(isAdjusted)" class="pill-warning ml-1 !py-0 text-[11px]">ajustado no Lunna</span></dt>
+            <dd class="break-words text-ink">{{ value ?? '—' }}</dd>
+          </div>
         </dl>
       </section>
 

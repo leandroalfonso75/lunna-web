@@ -8,7 +8,7 @@ export type CatalogStatus = 'rascunho' | 'em_revisao' | 'pronto'
 export interface Component { sku: string; quantity: number }
 export interface Variation { key?: string; attrs: Record<string, string>; sku: string | null; gtin: string | null; price: number | null; stock: number | null; kit: boolean; components: Component[] }
 export interface SheetRow { name: string; value: string }
-export interface Asset { id: number; kind: 'referencia' | 'foto'; name: string | null; mime: string; variation_key: string | null; position: number }
+export interface Asset { id: number; kind: 'referencia' | 'foto'; name: string | null; mime: string; variation_key: string | null; position: number; from_erp?: boolean }
 export interface ComponentInfo { name: string; cost: number | null; price: number | null; gtin: string | null }
 export interface SkuHit { sku: string; name: string; gtin: string | null; unit: string | null; price: number | null; cost: number | null; kit: boolean }
 
@@ -191,7 +191,86 @@ export interface ErpCatalogProduct extends CatalogProduct {
   erp_payload: Record<string, unknown>
   erp_name: string | null
   erp_stock: (ErpStockInfo & { variations: Record<string, ErpStockInfo>; total_stock: number | null }) | null
+  /** Campos salvos "apenas no Lunna": o valor do ERP fica guardado (a atualização automática não sobrescreve). */
+  local_overrides: Record<string, ErpOverride>
+  /** Anúncios vinculados, por canal de venda (anúncio com variações aparece uma vez: o pai). */
+  channels: SalesChannel[] | null
 }
+
+export interface ErpOverride { erp_value: unknown; at: string; user: string | null }
+export interface ChannelListing { id: string; title: string | null; status: string | null; status_label: string; url: string | null; thumbnail: string | null; account: string | null; skus: string[]; variations: number; catalog: boolean }
+export interface SalesChannel { key: string; name: string; connected: boolean; listings: ChannelListing[] }
+
+/** Item da prévia do que muda ao salvar a ficha do ERP; `erp: false` = não pode ir ao ERP (com o motivo). */
+export interface ErpEditChange { key: string; label: string; from: unknown; to: unknown; erp: boolean; reason?: string | null }
+export interface ErpEditResult {
+  product: ErpCatalogProduct
+  changes: ErpEditChange[]
+  erp: { results: { what: string; ok: boolean; error?: string; fields?: string[] }[]; not_sent: ErpEditChange[] } | null
+}
+export interface ErpEditBody {
+  fields?: Record<string, unknown>
+  variations?: Record<string, { sku?: string | null; gtin?: string | null; price?: string | number | null; attrs?: Record<string, string> }>
+  kit_components?: Component[]
+  variation_components?: Record<string, Component[]>
+  photos?: number[]
+}
+
+/** Campos editáveis da ficha do ERP (custo PEPS, histórico de entradas e estoque do kit não são editáveis). */
+export const ERP_EDIT_FIELDS = [
+  'name', 'sku', 'gtin', 'unit', 'ncm', 'cest', 'icms_origin', 'brand', 'category', 'warranty', 'supplier', 'notes', 'description', 'price',
+  'weight_net', 'weight_gross', 'package_width', 'package_height', 'package_length', 'stock_control', 'min_stock', 'max_stock',
+  'location', 'preparation_days', 'seo_title', 'seo_description', 'keywords', 'video_url'
+] as const
+export type ErpEditField = (typeof ERP_EDIT_FIELDS)[number]
+
+const norm = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim())
+const sameValue = (a: unknown, b: unknown) => {
+  const na = Number(String(a ?? '').replace(',', '.')), nb = Number(String(b ?? '').replace(',', '.'))
+  if (norm(a) !== '' && norm(b) !== '' && !Number.isNaN(na) && !Number.isNaN(nb)) return Math.abs(na - nb) < 1e-6
+  if (typeof a === 'boolean' || typeof b === 'boolean') return Boolean(a) === Boolean(b)
+  return norm(a) === norm(b)
+}
+const compsKey = (list: Component[] | undefined) => JSON.stringify((list ?? []).filter((c) => norm(c.sku)).map((c) => [norm(c.sku), Number(c.quantity) || 1]))
+
+/**
+ * Monta o corpo de "Salvar" da ficha do ERP só com o que mudou entre o original e o rascunho da tela.
+ * Fotos: manda a lista (na ordem) só quando a ordem mudou, alguma saiu ou entrou uma nova.
+ */
+export function buildErpEditBody(original: ErpCatalogProduct, draft: ErpCatalogProduct, photoIds: number[], addedPhotos: number[] = []): ErpEditBody {
+  const body: ErpEditBody = {}
+  const fields: Record<string, unknown> = {}
+  for (const f of ERP_EDIT_FIELDS) {
+    const a = (original as unknown as Record<string, unknown>)[f], b = (draft as unknown as Record<string, unknown>)[f]
+    if (!sameValue(a, b)) fields[f] = b
+  }
+  if (Object.keys(fields).length) body.fields = fields
+
+  const variations: NonNullable<ErpEditBody['variations']> = {}
+  const varComps: Record<string, Component[]> = {}
+  for (const v of draft.variations) {
+    const o = original.variations.find((x) => x.key === v.key)
+    if (!o || !v.key) continue
+    const ch: NonNullable<ErpEditBody['variations']>[string] = {}
+    if (!sameValue(o.sku, v.sku)) ch.sku = v.sku
+    if (!sameValue(o.gtin, v.gtin)) ch.gtin = v.gtin
+    if (!sameValue(o.price, v.price)) ch.price = v.price
+    const attrs: Record<string, string> = {}
+    for (const ax of draft.variation_axes) if (norm(o.attrs?.[ax]) !== norm(v.attrs?.[ax])) attrs[ax] = norm(v.attrs?.[ax])
+    if (Object.keys(attrs).length) ch.attrs = attrs
+    if (Object.keys(ch).length) variations[v.key] = ch
+    if (v.kit && compsKey(o.components) !== compsKey(v.components)) varComps[v.key] = v.components
+  }
+  if (Object.keys(variations).length) body.variations = variations
+  if (Object.keys(varComps).length) body.variation_components = varComps
+  if (draft.kind === 'kit' && compsKey(original.kit_components) !== compsKey(draft.kit_components)) body.kit_components = draft.kit_components
+
+  const before = original.assets.filter((a) => a.kind === 'foto').sort((a, b) => a.position - b.position || a.id - b.id).map((a) => a.id)
+  if (addedPhotos.length || JSON.stringify(before) !== JSON.stringify(photoIds)) body.photos = photoIds
+  return body
+}
+
+export const isEmptyEditBody = (b: ErpEditBody) => Object.keys(b).length === 0
 
 export function catalogClient(api: Api) {
   return {
@@ -201,6 +280,14 @@ export function catalogClient(api: Api) {
     byErp: (erpId: number | string) => api<ErpCatalogProduct>(`/api/catalog_products/erp/${erpId}`),
     /** Relê agora no ERP a ficha vinda dele (admin; só leitura no ERP). */
     reimport: (id: number) => api<ErpCatalogProduct>(`/api/catalog_products/${id}/reimport`, { method: 'POST' }),
+    /** Salva a edição da ficha do ERP: mode 'lunna' (só no Lunna) ou 'erp' (Lunna e ERP); dryRun = só a prévia do que muda. */
+    erpEdit: (id: number, body: ErpEditBody, mode: 'lunna' | 'erp', dryRun = false) =>
+      api<ErpEditResult>(`/api/catalog_products/${id}/erp_edit`, { method: 'POST', body: { ...body, mode, dry_run: dryRun } }),
+    /** Volta ao valor do ERP um campo ajustado no Lunna ("variations", "kit_components", "images" ou o nome do campo). */
+    resetOverride: (id: number, field: string) => api<ErpCatalogProduct>(`/api/catalog_products/${id}/reset_override`, { method: 'POST', body: { field } }),
+    /** Foto nova (otimizada como as importadas); entra no fim da lista. */
+    addPhoto: (id: number, data: string, name: string, variationKey?: string | null) =>
+      api<Asset>(`/api/catalog_products/${id}/photos`, { method: 'POST', body: { data, name, variation_key: variationKey ?? null } }),
     create: (kind: CatalogKind) => api<CatalogProduct>('/api/catalog_products', { method: 'POST', body: { kind } }),
     update: (id: number, body: Partial<CatalogProduct>) => api<CatalogProduct>(`/api/catalog_products/${id}`, { method: 'PATCH', body }),
     remove: (id: number) => api<unknown>(`/api/catalog_products/${id}`, { method: 'DELETE' }),
