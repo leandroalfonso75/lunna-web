@@ -8,7 +8,15 @@ export type CatalogStatus = 'rascunho' | 'em_revisao' | 'pronto'
 export interface Component { sku: string; quantity: number }
 export interface Variation { key?: string; attrs: Record<string, string>; sku: string | null; gtin: string | null; price: number | null; stock: number | null; kit: boolean; components: Component[] }
 export interface SheetRow { name: string; value: string }
-export interface Asset { id: number; kind: 'referencia' | 'foto'; name: string | null; mime: string; variation_key: string | null; position: number; from_erp?: boolean }
+export interface Asset {
+  id: number; kind: 'referencia' | 'foto'; name: string | null; mime: string; variation_key: string | null; position: number; from_erp?: boolean
+  /** Fotos com IA (29/11/2026): real | recorte | ia; pendente | aprovada | reprovada; cena da galeria; conferência automática */
+  origin?: 'real' | 'recorte' | 'ia' | null; review_status?: 'pendente' | 'aprovada' | 'reprovada' | null
+  scene?: string | null; scene_label?: string | null; check?: ImageCheck; source_asset_id?: number | null
+}
+export interface ImageCheck { aprovada?: boolean; motivo?: string; tentativa?: number; delta_e?: number | null; textos_gerada?: string[]; textos_real?: string[] }
+export interface ImagesJob { state?: 'queued' | 'running' | 'done' | 'failed'; total?: number; done?: number; message?: string | null; cost_usd?: number; started_at?: string }
+export interface ImagesInfo { job: ImagesJob; daily_limit: number; remaining_today: number; color_product: boolean; scenes: { key: string; label: string; default: boolean }[] }
 export interface ComponentInfo { name: string; cost: number | null; price: number | null; gtin: string | null }
 export interface SkuHit { sku: string; name: string; gtin: string | null; unit: string | null; price: number | null; cost: number | null; kit: boolean }
 
@@ -40,6 +48,7 @@ export interface CatalogProduct {
   ai_review: string[]; ai_generated_at: string | null; ai_error: string | null
   erp_exports: Record<string, unknown>; created_at: string; updated_at: string
   assets: Asset[]; components_info: Record<string, ComponentInfo>
+  images_info?: ImagesInfo | null
 }
 
 export interface CatalogSummary { id: number; kind: CatalogKind; status: CatalogStatus; name: string | null; sku: string | null; price: number | null; variations_count: number; components_count: number; updated_at: string; ai_generated_at: string | null; review_count: number; exported: boolean }
@@ -292,7 +301,15 @@ export function catalogClient(api: Api) {
     update: (id: number, body: Partial<CatalogProduct>) => api<CatalogProduct>(`/api/catalog_products/${id}`, { method: 'PATCH', body }),
     remove: (id: number) => api<unknown>(`/api/catalog_products/${id}`, { method: 'DELETE' }),
     generate: (id: number, replace = false) => api<CatalogProduct>(`/api/catalog_products/${id}/generate`, { method: 'POST', body: { replace } }),
-    addAsset: (id: number, data: string, name: string) => api<Asset>(`/api/catalog_products/${id}/assets`, { method: 'POST', body: { data, name } }),
+    addAsset: (id: number, data: string, name: string, variationKey?: string | null) =>
+      api<Asset>(`/api/catalog_products/${id}/assets`, { method: 'POST', body: { data, name, variation_key: variationKey ?? null } }),
+    /** Fotos com IA (29/11/2026): recorte da foto real + cenas pela IA, em segundo plano. */
+    generateImages: (id: number, body: { white: boolean; scenes: string[]; variation_keys: string[] }) =>
+      api<CatalogProduct>(`/api/catalog_products/${id}/images`, { method: 'POST', body }),
+    orderImages: (id: number, ids: number[]) => api<CatalogProduct>(`/api/catalog_products/${id}/images/order`, { method: 'POST', body: { ids } }),
+    reviewImage: (assetId: number, status: 'aprovada' | 'reprovada' | 'pendente') =>
+      api<CatalogProduct>(`/api/catalog_product_assets/${assetId}/review`, { method: 'POST', body: { status } }),
+    regenerateImage: (assetId: number) => api<CatalogProduct>(`/api/catalog_product_assets/${assetId}/regenerate`, { method: 'POST' }),
     removeAsset: (assetId: number) => api<unknown>(`/api/catalog_product_assets/${assetId}`, { method: 'DELETE' }),
     assetBlob: (assetId: number) => api<Blob>(`/api/catalog_product_assets/${assetId}`, { responseType: 'blob' }),
     skuSearch: (q: string) => api<{ items: SkuHit[] }>('/api/catalog_products/sku_search', { query: { q } }),

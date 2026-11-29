@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ArrowPathIcon, ExclamationTriangleIcon, PhotoIcon, SparklesIcon, TrashIcon, XMarkIcon } from '@heroicons/vue/24/outline'
-import { computed, onBeforeUnmount, reactive, ref, toRaw, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, toRaw, watch } from 'vue'
 import SkuPicker from './SkuPicker.vue'
+import CatalogProductPhotos from './CatalogProductPhotos.vue'
 import KitVariationsCard, { type KitBuild } from './KitVariationsCard.vue'
 import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
@@ -40,7 +41,7 @@ const found = reactive<Record<string, SkuHit>>({})
 const thumbs = reactive<Record<number, string>>({})
 
 const info = computed<Record<string, ComponentInfo | SkuHit>>(() => ({ ...form.components_info, ...found }))
-const refImages = computed(() => form.assets.filter((a) => a.kind === 'referencia'))
+const refImages = computed(() => form.assets.filter((a) => a.kind === 'referencia' && !a.variation_key))
 const hasKitRows = computed(() => form.variations.some((v) => v.kit))
 // Kit (26/11/2026): "Usar como referências os produtos que formarão o(s) kit(s)" só aparece com componentes indicados e
 // sem "Não tenho / não quero SKUs"; marcada, Links e Texto ficam desabilitados (o conteúdo fica guardado). Sem os
@@ -92,6 +93,15 @@ function reset(p: CatalogProduct) {
 }
 watch(() => props.product, (p) => reset(p))
 watch(form, () => { dirty.value = true }, { deep: true })
+
+/** Fotos com IA: o que muda nas fotos já está salvo no servidor; não conta como alteração por salvar. */
+async function onPhotos(p: CatalogProduct) {
+  const was = dirty.value
+  form.assets = p.assets
+  form.images_info = p.images_info
+  await nextTick()
+  dirty.value = was
+}
 watch(links, () => { dirty.value = true })
 
 // ----- imagens de referência
@@ -676,5 +686,8 @@ const TABS = [
         </div>
       </aside>
     </section>
+
+    <!-- 4. fotos do anúncio (29/11/2026) -->
+    <CatalogProductPhotos :product="form" :can-edit="canEdit" @update="onPhotos" />
   </div>
 </template>

@@ -1,0 +1,243 @@
+<script setup lang="ts">
+import { ArrowLeftIcon, ArrowPathIcon, ArrowRightIcon, CheckCircleIcon, CheckIcon, ExclamationTriangleIcon, PhotoIcon, SparklesIcon, StarIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { useToast } from '../../composables/useToast'
+import { apiErrorMessage } from '../../lib/apiErrors'
+import { catalogClient, type Asset, type CatalogProduct } from '../../lib/catalogProducts'
+
+/**
+ * Fotos do "Criar Produto com IA" (29/11/2026). Capa e fotos em fundo branco: recorte da foto REAL (a IA não mexe no
+ * produto). Cenas (em uso, detalhe, ambiente…): a IA recebe as fotos reais e monta a cena; cada uma passa por uma
+ * conferência automática (textos, peças, formato e, em produto de cor, a cor medida). Reprovada, é refeita uma vez e
+ * depois fica com o aviso. Nada entra na galeria sem aprovação aqui, foto a foto. Cada variação usa a foto real dela.
+ * Nada vai ao marketplace nem ao ERP.
+ */
+const props = defineProps<{ product: CatalogProduct; canEdit: boolean }>()
+const emit = defineEmits<{ update: [CatalogProduct] }>()
+
+const { $api } = useNuxtApp()
+const client = catalogClient($api as never)
+const toast = useToast()
+
+const target = ref<string | null>(null) // null = produto; senão a chave da variação
+const thumbs = reactive<Record<number, string>>({})
+const busy = ref(false)
+const big = ref<number | null>(null)
+const info = computed(() => props.product.images_info)
+const job = computed(() => info.value?.job ?? {})
+const running = computed(() => job.value.state === 'queued' || job.value.state === 'running')
+const scenes = ref<string[]>([])
+const white = ref(true)
+const allTargets = ref(true)
+watch(info, (i) => { if (i && !scenes.value.length) scenes.value = i.scenes.filter((s) => s.default).map((s) => s.key) }, { immediate: true })
+
+const targets = computed(() => [
+  { key: null as string | null, label: 'Produto' },
+  ...props.product.variations.filter((v) => v.key).map((v) => ({ key: v.key as string, label: Object.values(v.attrs).join(' / ') || v.sku || 'Variação' }))
+])
+const refsOf = (key: string | null) => props.product.assets.filter((a) => a.kind === 'referencia' && (a.variation_key ?? null) === key)
+const fotosOf = (key: string | null) => props.product.assets.filter((a) => a.kind === 'foto' && (a.variation_key ?? null) === key).sort((a, b) => a.position - b.position || a.id - b.id)
+const fotos = computed(() => fotosOf(target.value))
+const refs = computed(() => refsOf(target.value))
+const counts = (key: string | null) => {
+  const f = fotosOf(key)
+  return { total: f.length, pending: f.filter((a) => a.review_status === 'pendente').length, approved: f.filter((a) => a.review_status === 'aprovada' || !a.review_status).length }
+}
+
+async function loadThumb(id: number) {
+  if (thumbs[id]) return
+  const blob = await client.assetBlob(id).catch(() => null)
+  if (blob) thumbs[id] = URL.createObjectURL(blob)
+}
+watch(() => props.product.assets, (list) => list.forEach((a) => void loadThumb(a.id)), { immediate: true })
+onBeforeUnmount(() => { Object.values(thumbs).forEach((u) => URL.revokeObjectURL(u)); if (timer) clearTimeout(timer) })
+
+// acompanha a geração em segundo plano
+let timer: ReturnType<typeof setTimeout> | null = null
+async function poll() {
+  timer = null
+  try {
+    const p = await client.get(props.product.id)
+    emit('update', p)
+    const st = p.images_info?.job?.state
+    if (st === 'queued' || st === 'running') timer = setTimeout(poll, 4000)
+    else if (st === 'done') toast.success(p.images_info?.job?.message ?? 'Fotos geradas. Confira e aprove cada uma.')
+    else if (st === 'failed') toast.error(p.images_info?.job?.message ?? 'Não foi possível gerar as fotos.')
+  } catch { timer = setTimeout(poll, 8000) }
+}
+watch(running, (r) => { if (r && !timer) timer = setTimeout(poll, 4000) }, { immediate: true })
+
+const variationKeysWithRefs = computed(() => targets.value.filter((t) => refsOf(t.key).length).map((t) => t.key))
+async function generate() {
+  if (busy.value) return
+  const keys = allTargets.value ? variationKeysWithRefs.value : [target.value]
+  if (!keys.length || (!allTargets.value && !refs.value.length)) { toast.error('Anexe ao menos uma foto real (em Referências ou na variação).'); return }
+  busy.value = true
+  try {
+    // '' = o produto (null some no JSON do Rails)
+    emit('update', await client.generateImages(props.product.id, { white: white.value, scenes: scenes.value, variation_keys: keys.map((k) => k ?? '') }))
+  } catch (e) {
+    toast.error(apiErrorMessage(e, 'Não foi possível iniciar a geração.'))
+  } finally {
+    busy.value = false
+  }
+}
+
+async function act(fn: () => Promise<CatalogProduct>, fail: string) {
+  if (busy.value) return
+  busy.value = true
+  try { emit('update', await fn()) } catch (e) { toast.error(apiErrorMessage(e, fail)) } finally { busy.value = false }
+}
+const review = (a: Asset, status: 'aprovada' | 'reprovada' | 'pendente') => act(() => client.reviewImage(a.id, status), 'Não foi possível salvar.')
+const regenerate = (a: Asset) => act(() => client.regenerateImage(a.id), 'Não foi possível gerar de novo.')
+function move(i: number, d: number) {
+  const ids = fotos.value.map((a) => a.id)
+  const j = i + d
+  if (j < 0 || j >= ids.length) return
+  ;[ids[i], ids[j]] = [ids[j]!, ids[i]!]
+  void act(() => client.orderImages(props.product.id, ids), 'Não foi possível mudar a ordem.')
+}
+function makeCover(a: Asset) {
+  const ids = [a.id, ...fotos.value.filter((x) => x.id !== a.id).map((x) => x.id)]
+  void act(() => client.orderImages(props.product.id, ids), 'Não foi possível definir a capa.')
+}
+
+const readAsDataUrl = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(f) })
+const TYPES = ['image/png', 'image/jpeg', 'image/webp']
+/** Foto real da variação (referência para recorte e cenas). */
+async function addRef(ev: Event) {
+  const input = ev.target as HTMLInputElement
+  const files = Array.from(input.files ?? [])
+  input.value = ''
+  for (const f of files) {
+    if (!TYPES.includes(f.type)) { toast.error(`${f.name}: use PNG, JPG ou WEBP.`); continue }
+    try {
+      await client.addAsset(props.product.id, await readAsDataUrl(f), f.name, target.value)
+    } catch (e) { toast.error(apiErrorMessage(e, `Não foi possível anexar ${f.name}.`)) }
+  }
+  emit('update', await client.get(props.product.id))
+}
+/** Trocar: põe uma foto sua no lugar desta (mesma posição). */
+async function swap(a: Asset, ev: Event) {
+  const input = ev.target as HTMLInputElement
+  const f = input.files?.[0]
+  input.value = ''
+  if (!f) return
+  if (!TYPES.includes(f.type)) { toast.error('Use PNG, JPG ou WEBP.'); return }
+  await act(async () => {
+    const novo = await client.addPhoto(props.product.id, await readAsDataUrl(f), f.name, a.variation_key)
+    await client.removeAsset(a.id)
+    const ids = fotos.value.map((x) => (x.id === a.id ? novo.id : x.id))
+    return client.orderImages(props.product.id, ids)
+  }, 'Não foi possível trocar a foto.')
+}
+async function removeRef(a: Asset) {
+  await act(async () => { await client.removeAsset(a.id); return client.get(props.product.id) }, 'Não foi possível tirar a foto.')
+}
+async function removeFoto(a: Asset) {
+  await act(async () => { await client.removeAsset(a.id); return client.get(props.product.id) }, 'Não foi possível excluir a foto.')
+}
+
+const statusOf = (a: Asset) => (a.review_status === 'aprovada' || !a.review_status ? 'aprovada' : a.review_status)
+const originLabel = (a: Asset) => (a.origin === 'ia' ? 'cena pela IA' : a.origin === 'recorte' ? 'recorte da foto real' : 'foto enviada')
+const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
+</script>
+
+<template>
+  <section class="card space-y-4 p-5" data-test="produto-fotos-ia">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <p class="text-[15px] font-semibold text-ink">4. Fotos do anúncio</p>
+        <p class="text-[12px] text-ink-3">Capa e fundo branco: a foto real recortada (o produto não é alterado). Cenas: a IA monta a cena a partir da foto real e uma conferência automática compara textos, peças, formato e cor. Nada entra na galeria sem a sua aprovação.</p>
+      </div>
+      <p v-if="info" class="text-[12px] text-ink-3" data-test="fotos-limite">Hoje ainda dá para gerar {{ info.remaining_today }} de {{ info.daily_limit }} cenas</p>
+    </div>
+
+    <!-- produto / variações -->
+    <div v-if="targets.length > 1" class="flex flex-wrap gap-1.5" role="tablist" aria-label="Fotos do produto e de cada variação">
+      <button v-for="t in targets" :key="t.key ?? 'produto'" type="button" role="tab" :aria-selected="target === t.key" class="rounded-full border px-3 py-1 text-[13px]"
+              :class="target === t.key ? 'border-primary bg-primary-soft font-semibold text-primary' : 'border-line text-ink-2'" :data-test="`fotos-alvo-${t.key ?? 'produto'}`" @click="target = t.key">
+        {{ t.label }}
+        <span v-if="counts(t.key).pending" class="ml-1 rounded-full bg-warning-soft px-1.5 text-[11px] text-ink">{{ counts(t.key).pending }} p/ aprovar</span>
+        <span v-else-if="!refsOf(t.key).length && t.key" class="ml-1 text-[11px] text-ink-3">sem foto real</span>
+      </button>
+    </div>
+
+    <!-- fotos reais (referência) -->
+    <div class="rounded-card border border-line p-3">
+      <p class="text-[13px] font-semibold text-ink">Fotos reais {{ target ? 'desta variação' : 'do produto' }}</p>
+      <p class="mb-2 text-[12px] text-ink-3">{{ target ? 'A foto real desta cor/tom é usada no recorte e nas cenas dela (até 3).' : 'As fotos anexadas em Referências.' }}</p>
+      <div class="flex flex-wrap items-center gap-2">
+        <div v-for="a in refs" :key="a.id" class="relative h-16 w-16 overflow-hidden rounded border border-line" data-test="fotos-ref">
+          <img v-if="thumbs[a.id]" :src="thumbs[a.id]" alt="" class="h-full w-full object-cover" />
+          <button v-if="canEdit && target" type="button" class="absolute right-0.5 top-0.5 rounded-full bg-white/90 p-0.5" aria-label="Tirar foto real" @click="removeRef(a)"><XMarkIcon class="h-3.5 w-3.5" /></button>
+        </div>
+        <span v-if="!refs.length" class="text-[13px] text-ink-3">{{ target ? 'Nenhuma foto real desta variação.' : 'Nenhuma foto em Referências.' }}</span>
+        <label v-if="canEdit && target && refs.length < 3" class="btn-secondary h-9 cursor-pointer" data-test="fotos-ref-anexar">
+          Anexar foto real
+          <input type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" @change="addRef" />
+        </label>
+      </div>
+    </div>
+
+    <!-- gerar -->
+    <div v-if="canEdit && info" class="space-y-3 rounded-card border border-line p-3" data-test="fotos-gerar">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
+        <label class="flex items-center gap-1.5"><input v-model="white" type="checkbox" /> Capa e fundo branco (recorte, sem custo)</label>
+        <span class="text-ink-3">Cenas:</span>
+        <label v-for="s in info.scenes" :key="s.key" class="flex items-center gap-1.5"><input v-model="scenes" type="checkbox" :value="s.key" :data-test="`fotos-cena-${s.key}`" /> {{ s.label }}</label>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <label v-if="targets.length > 1" class="flex items-center gap-1.5 text-[13px]"><input v-model="allTargets" type="checkbox" /> Para o produto e todas as variações com foto real</label>
+        <button type="button" class="btn-primary h-10 px-5" :disabled="busy || running || (!white && !scenes.length)" data-test="fotos-gerar-botao" @click="generate">
+          <SparklesIcon class="h-4 w-4" aria-hidden="true" /> {{ running ? 'Gerando…' : 'Gerar fotos' }}
+        </button>
+        <span v-if="running" class="text-[13px] text-ink-2" data-test="fotos-andamento">
+          <ArrowPathIcon class="mr-1 inline h-4 w-4 animate-spin" aria-hidden="true" />{{ job.done ?? 0 }} de {{ job.total ?? '…' }} prontas · cada cena leva cerca de 20 s (mais a conferência)
+        </span>
+        <span v-else-if="job.state === 'failed'" class="text-[13px] text-danger">{{ job.message }}</span>
+        <span v-else-if="job.state === 'done'" class="text-[13px] text-ink-3">Última geração: {{ usd(job.cost_usd) }}<template v-if="job.message"> · {{ job.message }}</template></span>
+      </div>
+    </div>
+
+    <!-- galeria -->
+    <div v-if="fotos.length" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" data-test="fotos-galeria">
+      <div v-for="(a, i) in fotos" :key="a.id" class="flex flex-col overflow-hidden rounded-card border"
+           :class="statusOf(a) === 'reprovada' ? 'border-danger opacity-60' : statusOf(a) === 'pendente' ? 'border-warning' : 'border-line'" :data-test="`fotos-item-${a.id}`">
+        <button type="button" class="relative aspect-square bg-surface-2" :aria-label="`Ampliar foto ${i + 1}`" @click="big = a.id">
+          <img v-if="thumbs[a.id]" :src="thumbs[a.id]" :alt="a.scene_label ?? `Foto ${i + 1}`" class="h-full w-full object-contain" />
+          <PhotoIcon v-else class="m-auto h-8 w-8 text-ink-3" />
+          <span class="absolute left-1 top-1 rounded px-1.5 text-[11px] font-semibold" :class="i === 0 ? 'bg-primary text-white' : 'bg-surface text-ink-2'">{{ i === 0 ? 'capa' : i + 1 }}</span>
+        </button>
+        <div class="flex-1 space-y-1 p-2 text-[12px]">
+          <p class="font-semibold text-ink">{{ a.scene_label ?? 'Foto' }} <span class="font-normal text-ink-3">· {{ originLabel(a) }}</span></p>
+          <p v-if="a.origin === 'ia' && a.check" class="flex items-start gap-1" :class="a.check.aprovada ? 'text-success' : 'text-danger'" data-test="fotos-conferencia">
+            <CheckCircleIcon v-if="a.check.aprovada" class="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <ExclamationTriangleIcon v-else class="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span class="line-clamp-4" :title="a.check.motivo ?? ''">{{ a.check.aprovada ? 'Conferência ok' : 'Conferência reprovou' }}{{ a.check.motivo ? `: ${a.check.motivo}` : '' }}<template v-if="a.check.delta_e != null"> (dif. de cor {{ a.check.delta_e }})</template><template v-if="a.check.tentativa === 2"> · 2ª tentativa</template></span>
+          </p>
+          <p class="font-semibold" :class="statusOf(a) === 'aprovada' ? 'text-success' : statusOf(a) === 'reprovada' ? 'text-danger' : 'text-warning'">
+            {{ statusOf(a) === 'aprovada' ? 'Aprovada por você' : statusOf(a) === 'reprovada' ? 'Reprovada (fora da galeria)' : 'Aguardando sua aprovação' }}
+          </p>
+        </div>
+        <div v-if="canEdit" class="flex flex-wrap items-center gap-1 border-t border-line p-1.5">
+          <button v-if="statusOf(a) !== 'aprovada'" type="button" class="btn-primary h-7 px-2 text-[12px]" :disabled="busy" data-test="fotos-aprovar" @click="review(a, 'aprovada')"><CheckIcon class="h-3.5 w-3.5" /> Aprovar</button>
+          <button v-if="statusOf(a) !== 'reprovada' && a.origin" type="button" class="btn-secondary h-7 px-2 text-[12px]" :disabled="busy" data-test="fotos-reprovar" @click="review(a, 'reprovada')">Reprovar</button>
+          <button v-if="a.scene" type="button" class="btn-secondary h-7 px-2 text-[12px]" :disabled="busy || running" title="Gera esta foto de novo (mesma cena)" data-test="fotos-regerar" @click="regenerate(a)"><ArrowPathIcon class="h-3.5 w-3.5" /></button>
+          <label class="btn-secondary h-7 cursor-pointer px-2 text-[12px]" title="Trocar por uma foto sua">Trocar<input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="swap(a, $event)" /></label>
+          <span class="ml-auto flex">
+            <button type="button" class="rounded p-1 text-ink-2 hover:text-primary" :disabled="busy || i === 0" :aria-label="`Usar foto ${i + 1} como capa`" title="Usar como capa" @click="makeCover(a)"><StarIcon class="h-4 w-4" /></button>
+            <button type="button" class="rounded p-1 text-ink-2 hover:text-primary disabled:opacity-30" :disabled="busy || i === 0" :aria-label="`Mover foto ${i + 1} para a esquerda`" @click="move(i, -1)"><ArrowLeftIcon class="h-4 w-4" /></button>
+            <button type="button" class="rounded p-1 text-ink-2 hover:text-primary disabled:opacity-30" :disabled="busy || i === fotos.length - 1" :aria-label="`Mover foto ${i + 1} para a direita`" @click="move(i, 1)"><ArrowRightIcon class="h-4 w-4" /></button>
+            <button type="button" class="rounded p-1 text-ink-2 hover:text-danger" :disabled="busy" :aria-label="`Excluir foto ${i + 1}`" @click="removeFoto(a)"><XMarkIcon class="h-4 w-4" /></button>
+          </span>
+        </div>
+      </div>
+    </div>
+    <p v-else class="text-[13px] text-ink-3">Nenhuma foto {{ target ? 'desta variação' : 'do produto' }} ainda.</p>
+
+    <div v-if="big !== null" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6" role="dialog" aria-label="Foto ampliada" @click="big = null">
+      <img :src="thumbs[big]" alt="Foto ampliada" class="max-h-full max-w-full rounded-panel bg-white object-contain" />
+    </div>
+  </section>
+</template>
