@@ -53,7 +53,7 @@ describe('CatalogProductPhotos', () => {
     await w.get('[data-test="fotos-gerar-botao"]').trigger('click')
     await flushPromises()
 
-    expect(api).toHaveBeenCalledWith('/api/catalog_products/9/images', { method: 'POST', body: { white: true, scenes: ['uso', 'detalhe'], arts: ['diferencial'] } })
+    expect(api).toHaveBeenCalledWith('/api/catalog_products/9/images', { method: 'POST', body: { white: true, scenes: ['uso', 'detalhe'], arts: ['diferencial'], cenario: true } })
   })
 
   it('sem permissão de edição não mostra os botões', () => {
@@ -62,17 +62,19 @@ describe('CatalogProductPhotos', () => {
     expect(w.find('[data-test="fotos-aprovar"]').exists()).toBe(false)
   })
   it('arte com texto: editar o texto antes de aprovar manda o texto novo ao Lunna (que redesenha)', async () => {
-    const arte: Asset = { id: 4, kind: 'foto', name: 'a.jpg', mime: 'image/jpeg', variation_key: null, position: 3, origin: 'arte', review_status: 'pendente', scene: 'arte_diferencial', scene_label: 'Arte · Principal diferencial', check: { aprovada: true, arte: { titulo: 'Seca e modela', linhas: ['Bivolt'] } } }
+    const arte: Asset = { id: 4, kind: 'foto', name: 'a.jpg', mime: 'image/jpeg', variation_key: null, position: 3, origin: 'arte', review_status: 'pendente', scene: 'arte_diferencial', scene_label: 'Arte · Principal diferencial', check: { aprovada: true, arte: { titulo: 'Seca e modela', apoio: '', itens: [{ texto: 'Bivolt', detalhe: '', icone: 'power' }] } } }
     const w = mount(CatalogProductPhotos, { props: { product: product({ assets: [ref, arte] } as Partial<CatalogProduct>), canEdit: true } })
     await flushPromises()
 
     await w.get('[data-test="fotos-arte-editar"]').trigger('click')
     const inputs = w.findAll('[data-test="fotos-arte-editor"] input')
-    await inputs[0]!.setValue('Seca e modela de uma vez')
-    await inputs[2]!.setValue('3 temperaturas')
+    await inputs[0]!.setValue('Seca e *modela* de uma vez')
+    await inputs[1]!.setValue('Escova de 1.100 W')
+    await inputs[4]!.setValue('3 temperaturas')
+    await inputs[5]!.setValue('e 2 velocidades')
     await w.get('[data-test="fotos-arte-salvar"]').trigger('click')
     await flushPromises()
 
-    expect(api).toHaveBeenCalledWith('/api/catalog_product_assets/4/art', { method: 'POST', body: { title: 'Seca e modela de uma vez', lines: ['Bivolt', '3 temperaturas'] } })
+    expect(api).toHaveBeenCalledWith('/api/catalog_product_assets/4/art', { method: 'POST', body: { title: 'Seca e *modela* de uma vez', support: 'Escova de 1.100 W', items: [{ text: 'Bivolt', detail: '' }, { text: '3 temperaturas', detail: 'e 2 velocidades' }] } })
   })
 })

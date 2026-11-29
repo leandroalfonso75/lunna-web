@@ -14,9 +14,10 @@ export interface Asset {
   origin?: 'real' | 'recorte' | 'ia' | null; review_status?: 'pendente' | 'aprovada' | 'reprovada' | null
   scene?: string | null; scene_label?: string | null; check?: ImageCheck; source_asset_id?: number | null
 }
-export interface ImageCheck { aprovada?: boolean; motivo?: string; tentativa?: number; delta_e?: number | null; textos_gerada?: string[]; textos_real?: string[]; arte?: ArtText }
+export interface ImageCheck { aprovada?: boolean; motivo?: string; problemas?: string[]; tentativa?: number; delta_e?: number | null; textos_gerada?: string[]; textos_real?: string[]; arte?: ArtText }
 /** Texto de uma arte (escrito pelo Lunna com dados da ficha; o usuário pode editar). */
-export interface ArtText { titulo: string; linhas: string[]; fontes?: string[]; tipo?: string; rotulo?: string; editado?: boolean }
+export interface ArtItem { texto: string; detalhe?: string; icone?: string; chave?: string }
+export interface ArtText { titulo: string; apoio?: string; itens?: ArtItem[]; linhas?: string[]; fontes?: string[]; tipo?: string; rotulo?: string; editado?: boolean }
 export interface ImagesJob { state?: 'queued' | 'running' | 'done' | 'failed'; total?: number; done?: number; message?: string | null; warnings?: string[]; cost_usd?: number; started_at?: string }
 export interface ImagesInfo { job: ImagesJob; daily_limit: number; remaining_today: number; color_product: boolean; kit?: boolean; arts?: { key: string; label: string }[]; scenes: { key: string; label: string; default: boolean }[] }
 export interface ComponentInfo { name: string; cost: number | null; price: number | null; gtin: string | null }
@@ -306,14 +307,14 @@ export function catalogClient(api: Api) {
     addAsset: (id: number, data: string, name: string, variationKey?: string | null) =>
       api<Asset>(`/api/catalog_products/${id}/assets`, { method: 'POST', body: { data, name, variation_key: variationKey ?? null } }),
     /** Fotos com IA (29/11/2026): recorte da foto real + cenas pela IA, em segundo plano. */
-    generateImages: (id: number, body: { white: boolean; scenes: string[]; arts?: string[]; variation_keys?: string[] }) =>
+    generateImages: (id: number, body: { white: boolean; scenes: string[]; arts?: string[]; cenario?: boolean; variation_keys?: string[] }) =>
       api<CatalogProduct>(`/api/catalog_products/${id}/images`, { method: 'POST', body }),
     orderImages: (id: number, ids: number[]) => api<CatalogProduct>(`/api/catalog_products/${id}/images/order`, { method: 'POST', body: { ids } }),
     reviewImage: (assetId: number, status: 'aprovada' | 'reprovada' | 'pendente') =>
       api<CatalogProduct>(`/api/catalog_product_assets/${assetId}/review`, { method: 'POST', body: { status } }),
     /** Muda o texto de uma arte; o Lunna redesenha (sem IA). */
-    editArt: (assetId: number, title: string, lines: string[]) =>
-      api<CatalogProduct>(`/api/catalog_product_assets/${assetId}/art`, { method: 'POST', body: { title, lines } }),
+    editArt: (assetId: number, title: string, support: string, items: { text: string; detail: string }[]) =>
+      api<CatalogProduct>(`/api/catalog_product_assets/${assetId}/art`, { method: 'POST', body: { title, support, items } }),
     regenerateImage: (assetId: number) => api<CatalogProduct>(`/api/catalog_product_assets/${assetId}/regenerate`, { method: 'POST' }),
     removeAsset: (assetId: number) => api<unknown>(`/api/catalog_product_assets/${assetId}`, { method: 'DELETE' }),
     assetBlob: (assetId: number) => api<Blob>(`/api/catalog_product_assets/${assetId}`, { responseType: 'blob' }),

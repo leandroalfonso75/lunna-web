@@ -30,6 +30,7 @@ const scenes = ref<string[]>([])
 const white = ref(true)
 const allTargets = ref(true)
 const arts = ref<string[]>([])
+const scenery = ref(true)
 watch(info, (i) => {
   if (!i) return
   if (!scenes.value.length) scenes.value = i.scenes.filter((s) => s.default).map((s) => s.key)
@@ -82,7 +83,7 @@ async function generate() {
   busy.value = true
   try {
     // todos: o servidor pega o produto e cada variação que tiver foto real; '' = o produto (null some no JSON do Rails)
-    const body = { white: white.value, scenes: scenes.value, arts: arts.value, ...(allTargets.value ? {} : { variation_keys: [target.value ?? ''] }) }
+    const body = { white: white.value, scenes: scenes.value, arts: arts.value, cenario: scenery.value, ...(allTargets.value ? {} : { variation_keys: [target.value ?? ''] }) }
     emit('update', await client.generateImages(props.product.id, body))
   } catch (e) {
     toast.error(apiErrorMessage(e, 'Não foi possível iniciar a geração.'))
@@ -101,16 +102,18 @@ const regenerate = (a: Asset) => act(() => client.regenerateImage(a.id), 'Não f
 
 // editar o texto de uma arte (o Lunna redesenha; volta a aguardar aprovação)
 const editing = ref<number | null>(null)
-const artForm = reactive<{ title: string; lines: string[] }>({ title: '', lines: [] })
+const artForm = reactive<{ title: string; support: string; items: { text: string; detail: string }[] }>({ title: '', support: '', items: [] })
 function startEdit(a: Asset) {
   editing.value = a.id
-  artForm.title = a.check?.arte?.titulo ?? ''
-  const lines = [...(a.check?.arte?.linhas ?? [])]
-  while (lines.length < 4) lines.push('')
-  artForm.lines = lines.slice(0, 4)
+  const arte = a.check?.arte
+  artForm.title = arte?.titulo ?? ''
+  artForm.support = arte?.apoio ?? ''
+  const items = (arte?.itens ?? (arte?.linhas ?? []).map((l) => ({ texto: l, detalhe: '' }))).map((i) => ({ text: i.texto, detail: i.detalhe ?? '' }))
+  while (items.length < 4) items.push({ text: '', detail: '' })
+  artForm.items = items.slice(0, 4)
 }
 async function saveArt(a: Asset) {
-  await act(() => client.editArt(a.id, artForm.title, artForm.lines.filter((l) => l.trim())), 'Não foi possível salvar o texto.')
+  await act(() => client.editArt(a.id, artForm.title, artForm.support, artForm.items.filter((i) => i.text.trim())), 'Não foi possível salvar o texto.')
   editing.value = null
   // a arte foi redesenhada: troca a miniatura
   client.assetBlob(a.id).then((b) => { const old = thumbs[a.id]; thumbs[a.id] = URL.createObjectURL(b); if (old) URL.revokeObjectURL(old) }).catch(() => {})
@@ -213,9 +216,10 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
         <label v-for="s in info.scenes" :key="s.key" class="flex items-center gap-1.5"><input v-model="scenes" type="checkbox" :value="s.key" :data-test="`fotos-cena-${s.key}`" /> {{ s.label }}</label>
       </div>
       <div v-if="info.arts?.length" class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]" data-test="fotos-artes">
-        <span class="text-ink-3" title="Textos escritos pelo Lunna só com dados da ficha; você pode editar antes de aprovar">Artes com texto (sem custo de imagem):</span>
+        <span class="text-ink-3" title="Textos escritos pelo Lunna só com dados da ficha; você pode editar antes de aprovar">Artes com texto:</span>
         <label v-for="s in info.arts" :key="s.key" class="flex items-center gap-1.5"><input v-model="arts" type="checkbox" :value="s.key" :data-test="`fotos-arte-${s.key}`" /> {{ s.label }}</label>
       </div>
+      <label v-if="info.arts?.length" class="flex items-center gap-1.5 text-[13px]"><input v-model="scenery" type="checkbox" data-test="fotos-cenario" /> Fundo com cenário nas artes (um só para a galeria toda)</label>
       <p v-if="isKit" class="text-[12px] text-ink-3">Kit: capa, artes e cenas partem das fotos reais dos componentes (montadas com as quantidades e tamanhos de cada um); em kit por variação, um conjunto por variação.</p>
       <div class="flex flex-wrap items-center gap-3">
         <label v-if="targets.length > 1" class="flex items-center gap-1.5 text-[13px]"><input v-model="allTargets" type="checkbox" /> Para o produto e todas as variações com foto real</label>
@@ -256,8 +260,13 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
           </p>
           <template v-if="a.origin === 'arte' && canEdit">
             <div v-if="editing === a.id" class="space-y-1.5" data-test="fotos-arte-editor">
-              <input v-model="artForm.title" class="input h-8 text-[12px] font-semibold" maxlength="34" aria-label="Título da arte" />
-              <input v-for="(_, li) in artForm.lines" :key="li" v-model="artForm.lines[li]" class="input h-8 text-[12px]" maxlength="42" :aria-label="`Linha ${li + 1} da arte`" />
+              <input v-model="artForm.title" class="input h-8 text-[12px] font-semibold" maxlength="50" aria-label="Título da arte" title="Use *palavra* para destacar" />
+              <input v-model="artForm.support" class="input h-8 text-[12px]" maxlength="90" aria-label="Frase de apoio da arte" placeholder="Frase de apoio (opcional)" />
+              <div v-for="(it, li) in artForm.items" :key="li" class="grid grid-cols-2 gap-1">
+                <input v-model="it.text" class="input h-8 text-[12px]" maxlength="60" :aria-label="`Item ${li + 1} da arte`" placeholder="Item" />
+                <input v-model="it.detail" class="input h-8 text-[12px]" maxlength="60" :aria-label="`Detalhe do item ${li + 1}`" placeholder="Detalhe" />
+              </div>
+              <p class="text-[11px] text-ink-3">Dica: *palavra* no título fica na cor de destaque.</p>
               <div class="flex gap-1">
                 <button type="button" class="btn-primary h-7 px-2 text-[12px]" :disabled="busy" data-test="fotos-arte-salvar" @click="saveArt(a)">Salvar texto</button>
                 <button type="button" class="btn-secondary h-7 px-2 text-[12px]" @click="editing = null">Cancelar</button>
