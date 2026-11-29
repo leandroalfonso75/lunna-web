@@ -53,7 +53,7 @@ describe('CatalogProductPhotos', () => {
     await w.get('[data-test="fotos-gerar-botao"]').trigger('click')
     await flushPromises()
 
-    expect(api).toHaveBeenCalledWith('/api/catalog_products/9/images', { method: 'POST', body: { white: true, scenes: ['uso', 'detalhe'], arts: ['diferencial'], cenario: true } })
+    expect(api).toHaveBeenCalledWith('/api/catalog_products/9/images', { method: 'POST', body: { white: true, scenes: ['uso', 'detalhe'], arts: ['diferencial'] } })
   })
 
   it('sem permissão de edição não mostra os botões', () => {

@@ -30,7 +30,8 @@ const scenes = ref<string[]>([])
 const white = ref(true)
 const allTargets = ref(true)
 const arts = ref<string[]>([])
-const scenery = ref(true)
+// artes com pessoa gerada pela IA: aguardam a aprovação do dono do sistema (desligado, não vai no pedido)
+const people = ref(false)
 watch(info, (i) => {
   if (!i) return
   if (!scenes.value.length) scenes.value = i.scenes.filter((s) => s.default).map((s) => s.key)
@@ -83,7 +84,7 @@ async function generate() {
   busy.value = true
   try {
     // todos: o servidor pega o produto e cada variação que tiver foto real; '' = o produto (null some no JSON do Rails)
-    const body = { white: white.value, scenes: scenes.value, arts: arts.value, cenario: scenery.value, ...(allTargets.value ? {} : { variation_keys: [target.value ?? ''] }) }
+    const body = { white: white.value, scenes: scenes.value, arts: arts.value, ...(allTargets.value ? {} : { variation_keys: [target.value ?? ''] }) }
     emit('update', await client.generateImages(props.product.id, body))
   } catch (e) {
     toast.error(apiErrorMessage(e, 'Não foi possível iniciar a geração.'))
@@ -216,10 +217,10 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
         <label v-for="s in info.scenes" :key="s.key" class="flex items-center gap-1.5"><input v-model="scenes" type="checkbox" :value="s.key" :data-test="`fotos-cena-${s.key}`" /> {{ s.label }}</label>
       </div>
       <div v-if="info.arts?.length" class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]" data-test="fotos-artes">
-        <span class="text-ink-3" title="Textos escritos pelo Lunna só com dados da ficha; você pode editar antes de aprovar">Artes com texto:</span>
+        <span class="text-ink-3" title="Um diretor de arte de IA projeta cada arte com os dados da ficha; o Lunna desenha o texto e o produto real; uma revisão visual corrige até 2 vezes. Você pode editar o texto antes de aprovar.">Artes com texto (assuntos para o diretor de arte):</span>
         <label v-for="s in info.arts" :key="s.key" class="flex items-center gap-1.5"><input v-model="arts" type="checkbox" :value="s.key" :data-test="`fotos-arte-${s.key}`" /> {{ s.label }}</label>
       </div>
-      <label v-if="info.arts?.length" class="flex items-center gap-1.5 text-[13px]"><input v-model="scenery" type="checkbox" data-test="fotos-cenario" /> Fundo com cenário nas artes (um só para a galeria toda)</label>
+      <label v-if="info.arts?.length" class="flex items-center gap-1.5 text-[13px] text-ink-3" title="Ainda não liberado: aguarda aprovação"><input v-model="people" type="checkbox" disabled data-test="fotos-pessoas" /> Artes com pessoa gerada pela IA (aguardando aprovação)</label>
       <p v-if="isKit" class="text-[12px] text-ink-3">Kit: capa, artes e cenas partem das fotos reais dos componentes (montadas com as quantidades e tamanhos de cada um); em kit por variação, um conjunto por variação.</p>
       <div class="flex flex-wrap items-center gap-3">
         <label v-if="targets.length > 1" class="flex items-center gap-1.5 text-[13px]"><input v-model="allTargets" type="checkbox" /> Para o produto e todas as variações com foto real</label>
