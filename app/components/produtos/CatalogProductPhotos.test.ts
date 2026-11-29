@@ -18,7 +18,7 @@ const cena: Asset = { id: 3, kind: 'foto', name: 'uso.png', mime: 'image/png', v
 function product(over: Partial<CatalogProduct> = {}): CatalogProduct {
   return {
     id: 9, kind: 'simple', variations: [], variation_axes: [], assets: [ref, capa, cena],
-    images_info: { job: {}, daily_limit: 60, remaining_today: 58, color_product: false, scenes: [{ key: 'uso', label: 'Em uso', default: true }, { key: 'detalhe', label: 'Detalhe', default: false }] },
+    images_info: { job: {}, daily_limit: 60, remaining_today: 58, color_product: false, scenes: [{ key: 'uso', label: 'Em uso', default: true }, { key: 'detalhe', label: 'Detalhe', default: false }], arts: [{ key: 'diferencial', label: 'Principal diferencial' }] },
     ...over
   } as unknown as CatalogProduct
 }
@@ -53,12 +53,26 @@ describe('CatalogProductPhotos', () => {
     await w.get('[data-test="fotos-gerar-botao"]').trigger('click')
     await flushPromises()
 
-    expect(api).toHaveBeenCalledWith('/api/catalog_products/9/images', { method: 'POST', body: { white: true, scenes: ['uso', 'detalhe'], variation_keys: [''] } })
+    expect(api).toHaveBeenCalledWith('/api/catalog_products/9/images', { method: 'POST', body: { white: true, scenes: ['uso', 'detalhe'], arts: ['diferencial'] } })
   })
 
   it('sem permissão de edição não mostra os botões', () => {
     const w = mount(CatalogProductPhotos, { props: { product: product(), canEdit: false } })
     expect(w.find('[data-test="fotos-gerar"]').exists()).toBe(false)
     expect(w.find('[data-test="fotos-aprovar"]').exists()).toBe(false)
+  })
+  it('arte com texto: editar o texto antes de aprovar manda o texto novo ao Lunna (que redesenha)', async () => {
+    const arte: Asset = { id: 4, kind: 'foto', name: 'a.jpg', mime: 'image/jpeg', variation_key: null, position: 3, origin: 'arte', review_status: 'pendente', scene: 'arte_diferencial', scene_label: 'Arte · Principal diferencial', check: { aprovada: true, arte: { titulo: 'Seca e modela', linhas: ['Bivolt'] } } }
+    const w = mount(CatalogProductPhotos, { props: { product: product({ assets: [ref, arte] } as Partial<CatalogProduct>), canEdit: true } })
+    await flushPromises()
+
+    await w.get('[data-test="fotos-arte-editar"]').trigger('click')
+    const inputs = w.findAll('[data-test="fotos-arte-editor"] input')
+    await inputs[0]!.setValue('Seca e modela de uma vez')
+    await inputs[2]!.setValue('3 temperaturas')
+    await w.get('[data-test="fotos-arte-salvar"]').trigger('click')
+    await flushPromises()
+
+    expect(api).toHaveBeenCalledWith('/api/catalog_product_assets/4/art', { method: 'POST', body: { title: 'Seca e modela de uma vez', lines: ['Bivolt', '3 temperaturas'] } })
   })
 })

@@ -29,7 +29,13 @@ const running = computed(() => job.value.state === 'queued' || job.value.state =
 const scenes = ref<string[]>([])
 const white = ref(true)
 const allTargets = ref(true)
-watch(info, (i) => { if (i && !scenes.value.length) scenes.value = i.scenes.filter((s) => s.default).map((s) => s.key) }, { immediate: true })
+const arts = ref<string[]>([])
+watch(info, (i) => {
+  if (!i) return
+  if (!scenes.value.length) scenes.value = i.scenes.filter((s) => s.default).map((s) => s.key)
+  if (!arts.value.length) arts.value = (i.arts ?? []).map((a) => a.key)
+}, { immediate: true })
+const warnings = computed(() => job.value.warnings ?? [])
 
 const targets = computed(() => [
   { key: null as string | null, label: 'Produto' },
@@ -49,7 +55,7 @@ async function loadThumb(id: number) {
   const blob = await client.assetBlob(id).catch(() => null)
   if (blob) thumbs[id] = URL.createObjectURL(blob)
 }
-watch(() => props.product.assets, (list) => list.forEach((a) => void loadThumb(a.id)), { immediate: true })
+watch(() => props.product.assets, (list) => list.filter((a) => a.kind !== 'recorte').forEach((a) => void loadThumb(a.id)), { immediate: true })
 onBeforeUnmount(() => { Object.values(thumbs).forEach((u) => URL.revokeObjectURL(u)); if (timer) clearTimeout(timer) })
 
 // acompanha a geração em segundo plano
@@ -61,21 +67,23 @@ async function poll() {
     emit('update', p)
     const st = p.images_info?.job?.state
     if (st === 'queued' || st === 'running') timer = setTimeout(poll, 4000)
-    else if (st === 'done') toast.success(p.images_info?.job?.message ?? 'Fotos geradas. Confira e aprove cada uma.')
+    else if (st === 'done') toast.success(p.images_info?.job?.warnings?.length ? 'Fotos geradas, com avisos. Confira os avisos e aprove cada foto.' : 'Fotos geradas. Confira e aprove cada uma.')
     else if (st === 'failed') toast.error(p.images_info?.job?.message ?? 'Não foi possível gerar as fotos.')
   } catch { timer = setTimeout(poll, 8000) }
 }
 watch(running, (r) => { if (r && !timer) timer = setTimeout(poll, 4000) }, { immediate: true })
 
-const variationKeysWithRefs = computed(() => targets.value.filter((t) => refsOf(t.key).length).map((t) => t.key))
+const isKit = computed(() => !!info.value?.kit)
+const hasAnyRef = computed(() => targets.value.some((t) => refsOf(t.key).length))
 async function generate() {
   if (busy.value) return
-  const keys = allTargets.value ? variationKeysWithRefs.value : [target.value]
-  if (!keys.length || (!allTargets.value && !refs.value.length)) { toast.error('Anexe ao menos uma foto real (em Referências ou na variação).'); return }
+  // kit: as fotos reais vêm dos componentes; nos demais, precisa de foto real anexada
+  if (!isKit.value && (allTargets.value ? !hasAnyRef.value : !refs.value.length)) { toast.error('Anexe ao menos uma foto real (em Referências ou na variação).'); return }
   busy.value = true
   try {
-    // '' = o produto (null some no JSON do Rails)
-    emit('update', await client.generateImages(props.product.id, { white: white.value, scenes: scenes.value, variation_keys: keys.map((k) => k ?? '') }))
+    // todos: o servidor pega o produto e cada variação que tiver foto real; '' = o produto (null some no JSON do Rails)
+    const body = { white: white.value, scenes: scenes.value, arts: arts.value, ...(allTargets.value ? {} : { variation_keys: [target.value ?? ''] }) }
+    emit('update', await client.generateImages(props.product.id, body))
   } catch (e) {
     toast.error(apiErrorMessage(e, 'Não foi possível iniciar a geração.'))
   } finally {
@@ -90,6 +98,23 @@ async function act(fn: () => Promise<CatalogProduct>, fail: string) {
 }
 const review = (a: Asset, status: 'aprovada' | 'reprovada' | 'pendente') => act(() => client.reviewImage(a.id, status), 'Não foi possível salvar.')
 const regenerate = (a: Asset) => act(() => client.regenerateImage(a.id), 'Não foi possível gerar de novo.')
+
+// editar o texto de uma arte (o Lunna redesenha; volta a aguardar aprovação)
+const editing = ref<number | null>(null)
+const artForm = reactive<{ title: string; lines: string[] }>({ title: '', lines: [] })
+function startEdit(a: Asset) {
+  editing.value = a.id
+  artForm.title = a.check?.arte?.titulo ?? ''
+  const lines = [...(a.check?.arte?.linhas ?? [])]
+  while (lines.length < 4) lines.push('')
+  artForm.lines = lines.slice(0, 4)
+}
+async function saveArt(a: Asset) {
+  await act(() => client.editArt(a.id, artForm.title, artForm.lines.filter((l) => l.trim())), 'Não foi possível salvar o texto.')
+  editing.value = null
+  // a arte foi redesenhada: troca a miniatura
+  client.assetBlob(a.id).then((b) => { const old = thumbs[a.id]; thumbs[a.id] = URL.createObjectURL(b); if (old) URL.revokeObjectURL(old) }).catch(() => {})
+}
 function move(i: number, d: number) {
   const ids = fotos.value.map((a) => a.id)
   const j = i + d
@@ -139,7 +164,7 @@ async function removeFoto(a: Asset) {
 }
 
 const statusOf = (a: Asset) => (a.review_status === 'aprovada' || !a.review_status ? 'aprovada' : a.review_status)
-const originLabel = (a: Asset) => (a.origin === 'ia' ? 'cena pela IA' : a.origin === 'recorte' ? 'recorte da foto real' : 'foto enviada')
+const originLabel = (a: Asset) => (a.origin === 'ia' ? 'cena pela IA' : a.origin === 'recorte' ? 'recorte da foto real' : a.origin === 'arte' ? 'arte com texto' : 'foto enviada')
 const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
 </script>
 
@@ -187,9 +212,14 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
         <span class="text-ink-3">Cenas:</span>
         <label v-for="s in info.scenes" :key="s.key" class="flex items-center gap-1.5"><input v-model="scenes" type="checkbox" :value="s.key" :data-test="`fotos-cena-${s.key}`" /> {{ s.label }}</label>
       </div>
+      <div v-if="info.arts?.length" class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]" data-test="fotos-artes">
+        <span class="text-ink-3" title="Textos escritos pelo Lunna só com dados da ficha; você pode editar antes de aprovar">Artes com texto (sem custo de imagem):</span>
+        <label v-for="s in info.arts" :key="s.key" class="flex items-center gap-1.5"><input v-model="arts" type="checkbox" :value="s.key" :data-test="`fotos-arte-${s.key}`" /> {{ s.label }}</label>
+      </div>
+      <p v-if="isKit" class="text-[12px] text-ink-3">Kit: capa, artes e cenas partem das fotos reais dos componentes (montadas com as quantidades e tamanhos de cada um); em kit por variação, um conjunto por variação.</p>
       <div class="flex flex-wrap items-center gap-3">
         <label v-if="targets.length > 1" class="flex items-center gap-1.5 text-[13px]"><input v-model="allTargets" type="checkbox" /> Para o produto e todas as variações com foto real</label>
-        <button type="button" class="btn-primary h-10 px-5" :disabled="busy || running || (!white && !scenes.length)" data-test="fotos-gerar-botao" @click="generate">
+        <button type="button" class="btn-primary h-10 px-5" :disabled="busy || running || (!white && !scenes.length && !arts.length)" data-test="fotos-gerar-botao" @click="generate">
           <SparklesIcon class="h-4 w-4" aria-hidden="true" /> {{ running ? 'Gerando…' : 'Gerar fotos' }}
         </button>
         <span v-if="running" class="text-[13px] text-ink-2" data-test="fotos-andamento">
@@ -198,6 +228,11 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
         <span v-else-if="job.state === 'failed'" class="text-[13px] text-danger">{{ job.message }}</span>
         <span v-else-if="job.state === 'done'" class="text-[13px] text-ink-3">Última geração: {{ usd(job.cost_usd) }}<template v-if="job.message"> · {{ job.message }}</template></span>
       </div>
+    </div>
+
+    <div v-if="warnings.length && !running" class="flex gap-2 rounded-card border border-warning bg-warning-soft px-3 py-2 text-[13px] text-ink" data-test="fotos-avisos">
+      <ExclamationTriangleIcon class="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+      <ul class="space-y-0.5"><li v-for="w in warnings" :key="w">{{ w }}</li></ul>
     </div>
 
     <!-- galeria -->
@@ -219,6 +254,17 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
           <p class="font-semibold" :class="statusOf(a) === 'aprovada' ? 'text-success' : statusOf(a) === 'reprovada' ? 'text-danger' : 'text-warning'">
             {{ statusOf(a) === 'aprovada' ? 'Aprovada por você' : statusOf(a) === 'reprovada' ? 'Reprovada (fora da galeria)' : 'Aguardando sua aprovação' }}
           </p>
+          <template v-if="a.origin === 'arte' && canEdit">
+            <div v-if="editing === a.id" class="space-y-1.5" data-test="fotos-arte-editor">
+              <input v-model="artForm.title" class="input h-8 text-[12px] font-semibold" maxlength="34" aria-label="Título da arte" />
+              <input v-for="(_, li) in artForm.lines" :key="li" v-model="artForm.lines[li]" class="input h-8 text-[12px]" maxlength="42" :aria-label="`Linha ${li + 1} da arte`" />
+              <div class="flex gap-1">
+                <button type="button" class="btn-primary h-7 px-2 text-[12px]" :disabled="busy" data-test="fotos-arte-salvar" @click="saveArt(a)">Salvar texto</button>
+                <button type="button" class="btn-secondary h-7 px-2 text-[12px]" @click="editing = null">Cancelar</button>
+              </div>
+            </div>
+            <button v-else type="button" class="btn-link p-0 text-[12px]" data-test="fotos-arte-editar" @click="startEdit(a)">Editar texto{{ a.check?.arte?.editado ? ' (editado)' : '' }}</button>
+          </template>
         </div>
         <div v-if="canEdit" class="flex flex-wrap items-center gap-1 border-t border-line p-1.5">
           <button v-if="statusOf(a) !== 'aprovada'" type="button" class="btn-primary h-7 px-2 text-[12px]" :disabled="busy" data-test="fotos-aprovar" @click="review(a, 'aprovada')"><CheckIcon class="h-3.5 w-3.5" /> Aprovar</button>
