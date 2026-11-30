@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
 import ChannelPicker from './ChannelPicker.vue'
 import ListingsCard from './ListingsCard.vue'
 import PublishConfirmDialog from './PublishConfirmDialog.vue'
-import { normTitle, resizeListings, rowIssues, titleMax, type Listing, type PublicationData, type Slot } from '../../../lib/catalogPublications'
+import { normTitle, resizeListings, rowIssues, titleMax, type Listing, type PhotoGroup, type PublicationData, type Slot } from '../../../lib/catalogPublications'
 
-/** "Anunciar / Publicar" (30/11/2026): canal, tabela de anúncios, planilha e confirmação. */
+/** "Anunciar / Publicar" (30/11/2026): canal, tabela de anúncios, planilha, fotos e confirmação. */
+vi.stubGlobal('useNuxtApp', () => ({ $api: vi.fn(async () => new Blob()) }))
+vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined }))
+const PhotosCard = (await import('./PhotosCard.vue')).default
 const slots: Slot[] = [
   { key: 'v127', name: '127V', sku: 'SEC-127', gtin: '7891000000014', stock: 5, cost: 60, photos: 2, cover_id: 1 },
   { key: 'v220', name: '220V', sku: 'SEC-220', gtin: '7891000000021', stock: 3, cost: 60, photos: 1, cover_id: 1 }
@@ -88,19 +91,49 @@ describe('ListingsCard', () => {
 })
 
 describe('PublishConfirmDialog', () => {
-  it('resume os anúncios, os itens no ML e a promoção com o preço final', async () => {
-    const data = {
-      account_id: 'x', category: { id: 'MLB1', name: 'Secadores', path: 'Beleza › Secadores' }, listings: [listing(), listing({ key: 'b', title: 'Outro', type: 'premium', price: 219.9 })],
-      description: '', technical_sheet: [], ml_attributes: {}, variation_attributes: {}, package: { width: 1, height: 1, length: 1, weight: 1, extra: false, final: {} },
-      shipping: { free: true, flex: false, pickup: false }, warranty: { type: 'fabrica', time: 12, unit: 'meses' }, regulatory: { anvisa: '', anvisa_na: true, conama: '', conama_na: true },
-      promotion: { active: true, percent: 10, start: '2026-12-01', new_campaign: false, end: null }, notes: ''
-    } as PublicationData
-    const w = mount(PublishConfirmDialog, { props: { data, slots, account: 'LOJA', userProducts: true } })
+  const data = (promotion: PublicationData['promotion']) => ({
+    account_id: 'x', category: { id: 'MLB1', name: 'Secadores', path: 'Beleza › Secadores' }, listings: [listing(), listing({ key: 'b', title: 'Outro', type: 'premium', price: 219.9 })],
+    description: '', technical_sheet: [], ml_attributes: {}, variation_attributes: {}, package: { width: 1, height: 1, length: 1, weight: 1, extra: false, final: {} },
+    shipping: { free: true, flex: false, pickup: false }, warranty: { type: 'fabrica', time: 12, unit: 'meses' }, regulatory: { anvisa: '', anvisa_na: true, conama: '', conama_na: true },
+    promotion, quantity_set: true, photos: {}
+  }) as PublicationData
+
+  it('resume os anúncios, os itens no ML e a promoção pelas regras da seção Promoções', async () => {
+    const w = mount(PublishConfirmDialog, { props: { data: data({ mode: 'margin', min_margin_pct: 12, max_margin_pct: null, min_price: null, max_price: null, no_automation: false }), slots, account: 'LOJA', userProducts: true } })
     expect(w.text()).toContain('Serão criados 2 anúncios com 2 variações cada (4 itens no Mercado Livre')
-    expect(w.text()).toMatch(/R\$\s179,91/)
-    expect(w.text()).toMatch(/R\$\s197,91/)
-    expect(w.text()).toContain('nada é criado')
+    expect(w.text()).toContain('Promoção pela rotina da seção Promoções, com margem mínima 12% e máxima padrão.')
     await w.get('[data-test="publicar-confirmar"]').trigger('click')
     expect(w.emitted('confirm')).toHaveLength(1)
+
+    const manual = mount(PublishConfirmDialog, { props: { data: data({ mode: 'margin', min_margin_pct: null, max_margin_pct: null, min_price: null, max_price: null, no_automation: true }), slots, account: 'LOJA', userProducts: true } })
+    expect(manual.text()).toContain('Não automatizar')
+  })
+})
+
+describe('PhotosCard', () => {
+  const photo = (id: number, over = {}) => ({ id, name: `f${id}.png`, origin: 'recorte', scene: null, scene_label: null, variation_key: null, review_status: 'aprovada', approved: true, clean: true, ...over })
+  const groups: PhotoGroup[] = [{ key: 'v127', name: '127V', kept: [photo(1), photo(2, { origin: 'ia', clean: false, scene_label: 'Em uso' })], off: [photo(3, { approved: false, review_status: 'pendente' })] }]
+
+  it('capa em destaque, contador do limite, mudar a ordem, tirar e recolocar (só desta publicação)', async () => {
+    const w = mount(PhotosCard, { props: { groups, max: 10, canEdit: true } })
+    await flushPromises()
+    expect(w.get('[data-test="foto-v127-1"]').text()).toContain('Capa')
+    expect(w.get('[data-test="fotos-contador-v127"]').text()).toContain('2/10')
+
+    await w.get('[data-test="foto-capa-v127-2"]').trigger('click')
+    expect(w.emitted('change')!.at(-1)![0]).toEqual({ v127: { order: [2, 1], off: [3] } })
+    expect(w.get('[data-test="fotos-capa-aviso-v127"]').text()).toContain('fundo limpo')
+
+    await w.get('[data-test="foto-tirar-v127-1"]').trigger('click')
+    expect(w.emitted('change')!.at(-1)![0]).toEqual({ v127: { order: [2], off: [3, 1] } })
+    await w.get('[data-test="foto-recolocar-v127-3"]').trigger('click')
+    expect(w.emitted('change')!.at(-1)![0]).toEqual({ v127: { order: [2, 3], off: [1] } })
+  })
+
+  it('arrastar e soltar muda a ordem', async () => {
+    const w = mount(PhotosCard, { props: { groups, max: 10, canEdit: true } })
+    await w.get('[data-test="foto-v127-2"]').trigger('dragstart')
+    await w.get('[data-test="foto-v127-1"]').trigger('drop')
+    expect(w.emitted('change')!.at(-1)![0]).toEqual({ v127: { order: [2, 1], off: [3] } })
   })
 })

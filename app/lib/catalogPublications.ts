@@ -23,16 +23,21 @@ export interface PublicationData {
   shipping: { free: boolean; flex: boolean; pickup: boolean }
   warranty: { type: 'vendedor' | 'fabrica' | 'sem' | null; time: number | null; unit: 'dias' | 'meses' | 'anos' }
   regulatory: { anvisa: string; anvisa_na: boolean; conama: string; conama_na: boolean }
-  promotion: { active: boolean; percent: number | null; start: string | null; new_campaign: boolean; end: string | null }
-  notes: string
+  /** Mesmas regras da seção Promoções: margem mín./máx. OU valor mín./máx. (vazio = padrão da empresa); "Não automatizar". */
+  promotion: { mode: 'margin' | 'price'; min_margin_pct: number | null; max_margin_pct: number | null; min_price: number | null; max_price: number | null; no_automation: boolean }
+  /** O usuário já disse quantos anúncios vai publicar (só então o card Anúncios abre). */
+  quantity_set: boolean
+  /** Fotos de cada variação nesta publicação: ordem (a primeira é a capa) e as tiradas. */
+  photos: Record<string, { order: number[]; off: number[] }>
 }
+export interface PhotoInfo { id: number; name: string | null; origin: string | null; scene: string | null; scene_label: string | null; variation_key: string | null; review_status: string | null; approved: boolean; clean: boolean }
+export interface PhotoGroup { key: string; name: string | null; kept: PhotoInfo[]; off: PhotoInfo[] }
 export interface CheckItem { section: string; message: string }
 export interface ItemResult { id?: string; permalink?: string; status?: string; title?: string; warning?: string; recovered?: boolean }
 export interface ListingResult { status?: 'publicando' | 'publicado' | 'erro'; error?: string | null; items?: Record<string, ItemResult> }
-export interface PromotionItem { state?: string; message?: string; final_price?: number; margin_pct?: number | null; options?: string[] }
 export interface Publication {
   id: number; channel: string; status: 'rascunho' | 'publicando' | 'publicado' | 'parcial' | 'erro'
-  data: PublicationData; results: Record<string, ListingResult | string>; promotion_result: { state?: string; items?: Record<string, PromotionItem>; message?: string }
+  data: PublicationData; results: Record<string, ListingResult | string>
   published_at: string | null; updated_at: string
   checks: { ok: boolean; pending: CheckItem[]; warnings: CheckItem[] }
 }
@@ -42,14 +47,15 @@ export interface Channel { key: string; name: string; connected: boolean; accoun
 export interface PublicationContext {
   product: { id: number; name: string | null; kind: string; sku: string | null; source: string; erp_id: number | null; brand: string | null; model: string | null; variation_axes: string[]; condition: string; cost: number | null }
   slots: Slot[]; channels: Channel[]; flex_available: boolean | null; listing_types: Record<ListingType, string>; max_listings: number
-  company: { min_margin_pct: number }
+  company: { min_margin_pct: number | null; max_margin_pct: number | null }
+  photos: PhotoGroup[]; max_pictures: number
 }
 export interface PublicationPayload { publication: Publication | null; context: PublicationContext }
 export interface SheetRow { line: number; listing: string; title: string; price: string; type: string; variation: string; sku: string; ean: string; errors: string[] }
 export interface SheetPreview { rows: SheetRow[]; listings: Listing[]; errors: number; global: string[] }
 export interface ValidationResult {
   model: 'user_products' | 'variations'; ok: boolean
-  listings: { key: string; number: number; ok: boolean; errors: string[]; warnings: string[]; promotion: { final_price: number; margin_pct: number | null; ok: boolean; message: string | null } | null }[]
+  listings: { key: string; number: number; ok: boolean; errors: string[]; warnings: string[]; margin: { price: number; mode?: string; margin_pct?: number | null; min_margin_pct?: number | null; max_margin_pct?: number | null; ok: boolean; message: string | null } | null }[]
 }
 
 export const TITLE_MAX = 60
@@ -128,7 +134,6 @@ export function publicationClient(api: Api) {
     sheet: (id: number, quantity: number) => api<Blob>(`/api/catalog_publications/${id}/sheet`, { query: { quantity }, responseType: 'blob' }),
     uploadSheet: (id: number, data: string) => api<SheetPreview>(`/api/catalog_publications/${id}/sheet`, { method: 'POST', body: { data } }),
     validate: (id: number) => api<ValidationResult>(`/api/catalog_publications/${id}/validate`, { method: 'POST' }),
-    publish: (id: number) => api<PublicationPayload>(`/api/catalog_publications/${id}/publish`, { method: 'POST', body: { confirm: true } }),
-    retryPromotion: (id: number) => api<PublicationPayload>(`/api/catalog_publications/${id}/promotion`, { method: 'POST' })
+    publish: (id: number) => api<PublicationPayload>(`/api/catalog_publications/${id}/publish`, { method: 'POST', body: { confirm: true } })
   }
 }

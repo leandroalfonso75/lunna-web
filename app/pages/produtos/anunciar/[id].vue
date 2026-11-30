@@ -3,13 +3,14 @@ import { ArrowLeftIcon, ArrowTopRightOnSquareIcon, CheckCircleIcon, ExclamationT
 import { computed, onBeforeUnmount, reactive, ref, watch, watchEffect } from 'vue'
 import ChannelPicker from '../../../components/produtos/anunciar/ChannelPicker.vue'
 import ListingsCard from '../../../components/produtos/anunciar/ListingsCard.vue'
+import PhotosCard from '../../../components/produtos/anunciar/PhotosCard.vue'
 import PublishConfirmDialog from '../../../components/produtos/anunciar/PublishConfirmDialog.vue'
 import { useToast } from '../../../composables/useToast'
 import { usePageHeader } from '../../../composables/usePageHeader'
 import { apiErrorMessage } from '../../../lib/apiErrors'
 import { brl, dateTimeShort } from '../../../lib/format'
 import {
-  ML_YELLOW, SECTION_LABELS, publicationClient, titleMax,
+  ML_YELLOW, SECTION_LABELS, publicationClient, resizeListings, titleMax,
   type Listing, type ListingResult, type Publication, type PublicationContext, type PublicationData, type SheetPreview, type ValidationResult
 } from '../../../lib/catalogPublications'
 import { useSessionStore } from '../../../stores/session'
@@ -17,7 +18,8 @@ import { useSessionStore } from '../../../stores/session'
 /**
  * `/produtos/anunciar/:id?canal=mercado_livre` — "Anunciar / Publicar" um produto do Lunna (30/11/2026).
  * 1. canal de venda (só os conectados; hoje o Mercado Livre); 2. anúncios (quantidade, tabela, títulos, planilha);
- * 3. descrição, ficha técnica, embalagem e envio, garantia e regulatório, promoção e orientações para o Claude;
+ * 1b. quantos anúncios (só depois o card Anúncios abre); 3. fotos (ordem e as tiradas desta publicação), descrição,
+ * ficha técnica, embalagem e envio, garantia e regulatório e critérios de promoção (os mesmos da seção Promoções);
  * 4. conferência; 5. Publicar (confirmação; um anúncio por vez, com a situação de cada um).
  * O rascunho é salvo sozinho; nada vai ao Mercado Livre antes do clique em Publicar com confirmação.
  */
@@ -241,9 +243,18 @@ function applyPreview() {
 function addSheetRow() { form.technical_sheet = [...(form.technical_sheet ?? []), { name: '', value: '' }] }
 function removeSheetRow(i: number) { form.technical_sheet = form.technical_sheet.filter((_, j) => j !== i) }
 
-// ----- promoção
-const promoFinal = (price: number | null) => Math.round((Number(price) || 0) * (1 - (Number(form.promotion?.percent) || 0) / 100) * 100) / 100
-const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+// ----- quantos anúncios (passo antes do card Anúncios)
+const qtyAsk = ref(1)
+watch(() => pub.value?.id, () => { qtyAsk.value = Math.max(form.listings?.length ?? 1, 1) })
+function confirmQuantity() {
+  const n = Math.min(Math.max(Math.floor(Number(qtyAsk.value) || 1), 1), ctx.value?.max_listings ?? 30)
+  form.listings = resizeListings(form.listings, n, ctx.value?.slots ?? [])
+  form.quantity_set = true
+}
+const showAll = computed(() => !!form.quantity_set || !editable.value)
+
+// ----- promoção: as regras da seção Promoções
+const pct = (n: number | null | undefined) => (n === null || n === undefined ? '—' : `${String(n).replace('.', ',')}%`)
 
 // ----- conferência e validação no ML
 const checks = computed(() => pub.value?.checks ?? { ok: false, pending: [], warnings: [] })
@@ -252,7 +263,7 @@ const grouped = computed(() => {
   for (const c of checks.value.pending) (g[c.section] ??= []).push(c.message)
   return g
 })
-const SECTION_ANCHOR: Record<string, string> = { conta: 'sec-conta', categoria: 'sec-categoria', anuncios: 'sec-anuncios', descricao: 'sec-descricao', ficha: 'sec-ficha', embalagem: 'sec-embalagem', garantia: 'sec-garantia', regulatorio: 'sec-garantia', promocao: 'sec-promocao', fotos: 'sec-anuncios', estoque: 'sec-anuncios' }
+const SECTION_ANCHOR: Record<string, string> = { conta: 'sec-conta', categoria: 'sec-categoria', anuncios: 'sec-anuncios', descricao: 'sec-descricao', ficha: 'sec-ficha', embalagem: 'sec-embalagem', garantia: 'sec-garantia', regulatorio: 'sec-garantia', promocao: 'sec-promocao', fotos: 'sec-fotos', estoque: 'sec-anuncios' }
 function goTo(section: string) { document.getElementById(SECTION_ANCHOR[section] ?? 'sec-anuncios')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
 
 async function validateOnMl() {
@@ -298,8 +309,7 @@ function startPolling() {
     try {
       const res = await client.get(pub.value.id)
       apply(res)
-      const promoWaiting = res.publication?.data.promotion?.active && ['waiting', undefined].includes(res.publication?.promotion_result?.state)
-      if (res.publication?.status !== 'publicando' && !promoWaiting) stopPolling()
+      if (res.publication?.status !== 'publicando') stopPolling()
     } catch { /* tenta de novo no próximo ciclo */ }
   }, 3000)
 }
@@ -316,16 +326,6 @@ async function newDraft() {
     toast.error(apiErrorMessage(err, 'Não foi possível abrir um novo rascunho.'))
   }
 }
-async function retryPromotion() {
-  if (!pub.value) return
-  try {
-    apply(await client.retryPromotion(pub.value.id))
-    startPolling()
-  } catch (err) {
-    toast.error(apiErrorMessage(err, 'Não foi possível tentar a promoção de novo.'))
-  }
-}
-
 const backTo = computed(() => (ctx.value?.product.source === 'erp' && ctx.value.product.erp_id ? `/produtos/ficha/${ctx.value.product.erp_id}` : `/produtos/ia/${productId.value}`))
 const statusLabel: Record<string, string> = { rascunho: 'Rascunho', publicando: 'Publicando…', publicado: 'Publicado', parcial: 'Publicado em parte', erro: 'Com erro' }
 
@@ -373,8 +373,8 @@ watchEffect(() => {
           <template v-else-if="savedAt">Rascunho salvo às {{ dateTimeShort(savedAt).split(' ').pop() }}</template>
           <template v-else>Rascunho salvo</template>
         </span>
-        <button v-if="editable" type="button" class="btn-secondary h-9" :disabled="validating || suggesting" data-test="anunciar-validar" @click="validateOnMl">{{ validating ? 'Conferindo…' : 'Conferir no Mercado Livre' }}</button>
-        <button v-if="editable" type="button" class="btn-primary h-9" :disabled="!canPublish" :title="checks.ok ? '' : 'Resolva as pendências da conferência'" data-test="anunciar-publicar-topo" @click="openConfirm">Publicar</button>
+        <button v-if="editable && showAll" type="button" class="btn-secondary h-9" :disabled="validating || suggesting" data-test="anunciar-validar" @click="validateOnMl">{{ validating ? 'Conferindo…' : 'Conferir no Mercado Livre' }}</button>
+        <button v-if="editable && showAll" type="button" class="btn-primary h-9" :disabled="!canPublish" :title="checks.ok ? '' : 'Resolva as pendências da conferência'" data-test="anunciar-publicar-topo" @click="openConfirm">Publicar</button>
       </section>
 
       <!-- andamento / resultado da publicação -->
@@ -406,18 +406,24 @@ watchEffect(() => {
             </div>
           </li>
         </ul>
-        <div v-if="pub.data.promotion?.active && pub.status !== 'publicando'" class="rounded-card border border-line p-3 text-[13px]" data-test="anunciar-promocao-resultado">
-          <p class="font-semibold text-ink">Promoção ({{ pub.data.promotion.percent }}%)</p>
-          <p v-if="!pub.promotion_result?.state || pub.promotion_result.state === 'waiting'" class="text-ink-3">Aplicando a promoção quando os anúncios ficarem ativos no Mercado Livre…</p>
-          <p v-if="pub.promotion_result?.message" class="text-ink-2">{{ pub.promotion_result.message }}</p>
-          <ul class="mt-1 space-y-0.5">
-            <li v-for="(p, id) in pub.promotion_result?.items ?? {}" :key="id" :class="p.state === 'aplicada' ? 'text-success' : p.state === 'aguardando' ? 'text-ink-3' : 'text-warning'">{{ id }}: {{ p.message }}</li>
-          </ul>
-          <button v-if="canEdit && pub.promotion_result?.state === 'done'" type="button" class="btn-link mt-1 text-[12px]" @click="retryPromotion">Tentar a promoção de novo</button>
-        </div>
+        <p v-if="['publicado', 'parcial'].includes(pub.status)" class="text-[13px] text-ink-2" data-test="anunciar-promocao-resultado">
+          Promoção: os anúncios publicados seguem as regras da seção Promoções
+          ({{ pub.data.promotion.no_automation ? 'marcados como "Não automatizar"' : pub.data.promotion.mode === 'price' ? 'por valor' : 'por margem' }}); aparecem lá depois da próxima sincronização.
+        </p>
         <p v-if="pub.status === 'erro' || pub.status === 'parcial'" class="text-[13px] text-ink-2">Corrija o que o Mercado Livre apontou abaixo e clique em Publicar de novo: o que já foi publicado não é criado outra vez.</p>
       </section>
 
+      <!-- quantos anúncios: passo próprio; o card Anúncios só abre depois -->
+      <section v-if="!showAll" class="card space-y-3 p-5" data-test="anunciar-quantidade-passo">
+        <h2 class="text-[17px] font-semibold text-ink">Quantos anúncios você vai publicar?</h2>
+        <p class="text-[13px] text-ink-3">Cada anúncio leva todas as variações do produto{{ ctx.slots.length > 1 ? ` (${ctx.slots.length})` : '' }}. Depois dá para mudar a quantidade sem perder o que já foi preenchido.</p>
+        <form class="flex flex-wrap items-center gap-2" @submit.prevent="confirmQuantity">
+          <input v-model.number="qtyAsk" type="number" min="1" :max="ctx.max_listings" class="input h-10 w-24 text-center text-[16px]" aria-label="Quantidade de anúncios" data-test="quantidade-passo-input" />
+          <button type="submit" class="btn-primary h-10" data-test="quantidade-passo-continuar">Continuar</button>
+        </form>
+      </section>
+
+      <template v-if="showAll">
       <!-- categoria -->
       <section id="sec-categoria" class="card space-y-3 p-5" data-test="anunciar-categoria">
         <div>
@@ -453,6 +459,8 @@ watchEffect(() => {
         @apply-preview="applyPreview"
         @close-preview="preview = null"
       />
+
+      <PhotosCard :groups="ctx.photos" :max="ctx.max_pictures" :can-edit="editable" @change="form.photos = $event" />
 
       <!-- descrição -->
       <section id="sec-descricao" class="card space-y-2 p-5" data-test="anunciar-descricao">
@@ -586,47 +594,45 @@ watchEffect(() => {
         </div>
       </section>
 
-      <!-- promoção -->
+      <!-- promoção: as mesmas regras da seção Promoções -->
       <section id="sec-promocao" class="card space-y-4 p-5" data-test="anunciar-promocao">
         <div>
           <h2 class="text-[16px] font-semibold text-ink">Critérios para promoção</h2>
-          <p class="text-[12px] text-ink-3">Depois de publicar: primeiro uma campanha do Mercado Livre em que os anúncios já são candidatos e que aceita o desconto; campanha nova só com a sua autorização. Vale a margem mínima da empresa ({{ ctx.company.min_margin_pct }}%).</p>
+          <p class="text-[12px] text-ink-3">As mesmas regras da seção Promoções, gravadas em cada anúncio publicado: a rotina de promoções do Lunna cuida dele como dos outros.</p>
         </div>
-        <label class="flex items-center gap-2 text-[14px] font-semibold text-ink"><input v-model="form.promotion.active" type="checkbox" :disabled="!editable" data-test="promo-ativa" /> Publicar com promoção</label>
-        <template v-if="form.promotion.active">
-          <div class="flex flex-wrap items-end gap-4">
-            <label class="text-[13px]"><span class="mb-1 block text-ink-2">Desconto (%)</span><input v-model.number="form.promotion.percent" type="number" min="5" max="79" step="1" class="input h-9 w-24" :disabled="!editable" data-test="promo-percentual" /></label>
-            <label class="text-[13px]"><span class="mb-1 block text-ink-2">Início</span><input v-model="form.promotion.start" type="date" :min="today" class="input h-9" :disabled="!editable" data-test="promo-inicio" /></label>
-          </div>
-          <label class="flex items-start gap-2 text-[13px] text-ink">
-            <input v-model="form.promotion.new_campaign" type="checkbox" class="mt-0.5" :disabled="!editable" data-test="promo-nova-campanha" />
-            <span>Autorizo criar uma campanha nova se as campanhas do Mercado Livre não servirem <span class="block text-[12px] text-ink-3">Campanha do vendedor com desconto em %. O ML aceita até 14 dias por campanha: um período maior é dividido em partes.</span></span>
-          </label>
-          <label v-if="form.promotion.new_campaign" class="text-[13px]"><span class="mb-1 block text-ink-2">Fim da campanha *</span><input v-model="form.promotion.end" type="date" :min="form.promotion.start || today" class="input h-9" :disabled="!editable" data-test="promo-fim" /></label>
-          <table class="w-full max-w-2xl text-[13px]" data-test="promo-precos">
-            <thead><tr class="border-b border-line text-left text-ink-3"><th class="py-1">Anúncio</th><th class="py-1 text-right">Preço</th><th class="py-1 text-right">Com {{ form.promotion.percent || 0 }}%</th><th class="py-1 text-right">Margem estimada</th></tr></thead>
-            <tbody>
-              <tr v-for="(l, i) in form.listings" :key="l.key" class="border-b border-line">
-                <td class="py-1">{{ i + 1 }}. {{ l.title || '—' }}</td><td class="py-1 text-right">{{ brl(l.price) }}</td><td class="py-1 text-right font-semibold">{{ brl(promoFinal(l.price)) }}</td>
-                <td class="py-1 text-right">
-                  <template v-if="validation?.listings.find((v) => v.key === l.key)?.promotion">
-                    <span :class="validation.listings.find((v) => v.key === l.key)!.promotion!.ok ? 'text-success' : 'text-danger'">{{ validation.listings.find((v) => v.key === l.key)!.promotion!.margin_pct ?? '—' }}%</span>
-                  </template>
-                  <span v-else class="text-ink-3">em "Conferir no Mercado Livre"</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </template>
+        <fieldset class="flex flex-wrap gap-4 text-[13px]">
+          <legend class="sr-only">Limite por margem ou por valor</legend>
+          <label class="flex items-center gap-1"><input v-model="form.promotion.mode" type="radio" value="margin" :disabled="!editable" data-test="promo-modo-margem" /> Por margem</label>
+          <label class="flex items-center gap-1"><input v-model="form.promotion.mode" type="radio" value="price" :disabled="!editable" data-test="promo-modo-valor" /> Por valor</label>
+        </fieldset>
+        <div v-if="form.promotion.mode !== 'price'" class="flex flex-wrap items-end gap-4">
+          <label class="text-[13px]"><span class="mb-1 block text-ink-2">Margem mínima (%)</span><input v-model.number="form.promotion.min_margin_pct" type="number" step="0.1" class="input h-9 w-28" :placeholder="ctx.company.min_margin_pct === null ? '' : String(ctx.company.min_margin_pct)" :disabled="!editable" data-test="promo-margem-min" /></label>
+          <label class="text-[13px]"><span class="mb-1 block text-ink-2">Margem máxima (%)</span><input v-model.number="form.promotion.max_margin_pct" type="number" step="0.1" class="input h-9 w-28" :placeholder="ctx.company.max_margin_pct === null ? '' : String(ctx.company.max_margin_pct)" :disabled="!editable" data-test="promo-margem-max" /></label>
+        </div>
+        <div v-else class="flex flex-wrap items-end gap-4">
+          <label class="text-[13px]"><span class="mb-1 block text-ink-2">Valor mínimo (R$)</span><input v-model.number="form.promotion.min_price" type="number" step="0.01" min="0" class="input h-9 w-32" :disabled="!editable" data-test="promo-valor-min" /></label>
+          <label class="text-[13px]"><span class="mb-1 block text-ink-2">Valor máximo (R$)</span><input v-model.number="form.promotion.max_price" type="number" step="0.01" min="0" class="input h-9 w-32" :disabled="!editable" data-test="promo-valor-max" /></label>
+        </div>
+        <p class="rounded-card border border-line bg-surface-2 px-3 py-2 text-[12px] text-ink-2" data-test="promo-padrao">
+          Sem preencher, vale a margem padrão do Lunna (Configurações › Promoções): mínima {{ pct(ctx.company.min_margin_pct) }} e máxima {{ ctx.company.max_margin_pct === null ? 'sem limite' : pct(ctx.company.max_margin_pct) }}.
+        </p>
+        <label class="flex items-start gap-2 text-[13px] text-ink">
+          <input v-model="form.promotion.no_automation" type="checkbox" class="mt-0.5" :disabled="!editable" data-test="promo-nao-automatizar" />
+          <span><strong>Não automatizar promoções neste(s) anúncio(s)</strong> <span class="block text-[12px] text-ink-3">A rotina e o lote da seção Promoções não mexem nesses anúncios.</span></span>
+        </label>
+        <table v-if="validation" class="w-full max-w-3xl text-[13px]" data-test="promo-margens">
+          <thead><tr class="border-b border-line text-left text-ink-3"><th class="py-1">Anúncio</th><th class="py-1 text-right">Preço</th><th class="py-1 text-right">Margem no preço cheio</th><th class="py-1 pl-3">Observação</th></tr></thead>
+          <tbody>
+            <tr v-for="v in validation.listings" :key="v.key" class="border-b border-line">
+              <td class="py-1">{{ v.number }}. {{ form.listings.find((l) => l.key === v.key)?.title || '—' }}</td>
+              <td class="py-1 text-right">{{ brl(v.margin?.price ?? null) }}</td>
+              <td class="py-1 text-right" :class="v.margin?.ok ? 'text-success' : 'text-warning'">{{ v.margin?.margin_pct !== undefined && v.margin?.margin_pct !== null ? pct(v.margin.margin_pct) : '—' }}</td>
+              <td class="py-1 pl-3 text-[12px] text-ink-2">{{ v.margin?.message ?? 'Há espaço para promoção dentro dos limites.' }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-else class="text-[12px] text-ink-3">A margem de cada anúncio no preço cheio aparece em "Conferir no Mercado Livre".</p>
       </section>
-
-      <!-- orientações -->
-      <section class="card space-y-2 p-5" data-test="anunciar-orientacoes">
-        <h2 class="text-[16px] font-semibold text-ink">Outras orientações para o Claude</h2>
-        <p class="text-[12px] text-ink-3">Valem para o que a IA faz nesta publicação (como "Sugerir títulos"). Ex.: "destacar que vem com difusor"; "não usar a palavra profissional".</p>
-        <textarea v-model="form.notes" rows="3" class="input h-auto py-2" :disabled="!editable" aria-label="Orientações para o Claude" data-test="anunciar-notas" />
-      </section>
-
       <!-- conferência -->
       <section class="card space-y-3 p-5" data-test="anunciar-conferencia">
         <div class="flex flex-wrap items-center gap-2">
@@ -655,7 +661,7 @@ watchEffect(() => {
             <ul class="list-disc pl-4">
               <li v-for="e in v.errors" :key="e" class="text-danger">{{ e }}</li>
               <li v-for="w in v.warnings" :key="w" class="text-ink-2">{{ w }}</li>
-              <li v-if="v.promotion" :class="v.promotion.ok ? 'text-success' : 'text-warning'">Promoção: {{ brl(v.promotion.final_price) }}{{ v.promotion.margin_pct !== null ? `, margem estimada ${v.promotion.margin_pct}%` : '' }}{{ v.promotion.message ? ` · ${v.promotion.message}` : '' }}</li>
+              <li v-if="v.margin" :class="v.margin.ok ? 'text-success' : 'text-warning'">Margem no preço cheio: {{ v.margin.margin_pct !== undefined && v.margin.margin_pct !== null ? pct(v.margin.margin_pct) : '—' }}{{ v.margin.message ? ` · ${v.margin.message}` : '' }}</li>
             </ul>
           </div>
           <p class="text-[11px] text-ink-3">As fotos sobem ao Mercado Livre só na publicação; a conferência do ML é feita sem elas (o Lunna confere as fotos acima).</p>
@@ -668,6 +674,7 @@ watchEffect(() => {
           </button>
         </div>
       </section>
+      </template>
     </template>
 
     <PublishConfirmDialog

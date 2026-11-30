@@ -11,7 +11,12 @@ const emit = defineEmits<{ confirm: []; cancel: [] }>()
 const variations = computed(() => props.slots.length > 1 || props.slots[0]?.name)
 const items = computed(() => props.data.listings.length * (props.userProducts || !variations.value ? props.slots.length : 1))
 const promo = computed(() => props.data.promotion)
-const finalPrice = (p: number | null) => Math.round((Number(p) || 0) * (1 - (Number(promo.value.percent) || 0) / 100) * 100) / 100
+const pct = (n: number | null | undefined) => (n === null || n === undefined ? null : `${String(n).replace('.', ',')}%`)
+const limits = computed(() => {
+  const p = promo.value
+  if (p.mode === 'price') return p.min_price || p.max_price ? `valor mínimo ${p.min_price ? brl(p.min_price) : '—'} e máximo ${p.max_price ? brl(p.max_price) : '—'}` : 'margem padrão do Lunna'
+  return p.min_margin_pct !== null || p.max_margin_pct !== null ? `margem mínima ${pct(p.min_margin_pct) ?? 'padrão'} e máxima ${pct(p.max_margin_pct) ?? 'padrão'}` : 'margem padrão do Lunna'
+})
 const cancelBtn = ref<HTMLButtonElement | null>(null)
 onMounted(() => cancelBtn.value?.focus())
 </script>
@@ -34,24 +39,21 @@ onMounted(() => cancelBtn.value?.focus())
       </p>
 
       <table class="w-full text-[13px]">
-        <thead><tr class="border-b border-line text-left text-ink-3"><th class="py-1 pr-2">#</th><th class="py-1 pr-2">Título</th><th class="py-1 pr-2">Tipo</th><th class="py-1 pr-2 text-right">Preço</th><th v-if="promo.active" class="py-1 text-right">Com promoção</th></tr></thead>
+        <thead><tr class="border-b border-line text-left text-ink-3"><th class="py-1 pr-2">#</th><th class="py-1 pr-2">Título</th><th class="py-1 pr-2">Tipo</th><th class="py-1 pr-2 text-right">Preço</th></tr></thead>
         <tbody>
           <tr v-for="(l, i) in data.listings" :key="l.key" class="border-b border-line">
             <td class="py-1 pr-2 text-ink-3">{{ i + 1 }}</td><td class="py-1 pr-2">{{ l.title }}</td><td class="py-1 pr-2">{{ LISTING_TYPE_LABELS[l.type] }}</td>
-            <td class="py-1 pr-2 text-right">{{ brl(l.price) }}</td><td v-if="promo.active" class="py-1 text-right">{{ brl(finalPrice(l.price)) }}</td>
+            <td class="py-1 pr-2 text-right">{{ brl(l.price) }}</td>
           </tr>
         </tbody>
       </table>
 
       <ul class="list-disc space-y-1 pl-5 text-[13px] text-ink-2">
-        <li>Fotos aprovadas na ordem da galeria (capa primeiro), SKU, EAN e estoque do Lunna de cada variação.</li>
+        <li>Fotos escolhidas em "Fotos do anúncio", na ordem definida (a primeira é a capa), SKU, EAN e estoque do Lunna de cada variação.</li>
         <li>Envio: {{ data.shipping.free ? 'frete grátis' : 'frete pago pelo comprador' }}{{ data.shipping.flex ? ' · Flex' : '' }}{{ data.shipping.pickup ? ' · retirada' : '' }}.
           Garantia: {{ data.warranty.type === 'sem' ? 'sem garantia' : `${data.warranty.type === 'fabrica' ? 'de fábrica' : 'do vendedor'}, ${data.warranty.time} ${data.warranty.unit}` }}.</li>
-        <li v-if="promo.active">
-          Promoção de {{ promo.percent }}% a partir de {{ promo.start?.split('-').reverse().join('/') }}: primeiro uma campanha do ML compatível;
-          {{ promo.new_campaign ? `se não houver, uma campanha nova até ${promo.end?.split('-').reverse().join('/')} (partes de até 14 dias)` : 'se não houver, nada é criado e o Lunna mostra as opções' }}. Só entra com a margem mínima da empresa.
-        </li>
-        <li v-else>Sem promoção.</li>
+        <li v-if="promo.no_automation">Promoção: anúncios marcados como "Não automatizar" na seção Promoções.</li>
+        <li v-else>Promoção pela rotina da seção Promoções, com {{ limits }}.</li>
       </ul>
 
       <p class="flex items-start gap-2 rounded-card border border-warning bg-warning-soft px-3 py-2 text-[13px] text-ink">

@@ -1,0 +1,128 @@
+<script setup lang="ts">
+import { ArrowLeftIcon, ArrowRightIcon, ArrowUturnLeftIcon, ExclamationTriangleIcon, PhotoIcon, StarIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { catalogClient } from '../../../lib/catalogProducts'
+import type { PhotoGroup, PhotoInfo } from '../../../lib/catalogPublications'
+
+/**
+ * "Anunciar / Publicar" › Fotos (30/11/2026, pedido do dono): todas as fotos do produto, por variação. A ordem é a da
+ * publicação (a primeira é a capa): arrastar e soltar, ou os botões. "Tirar desta publicação" só deixa a foto de fora
+ * deste anúncio — ela continua no produto e pode voltar.
+ */
+const props = defineProps<{ groups: PhotoGroup[]; max: number; canEdit: boolean }>()
+const emit = defineEmits<{ change: [Record<string, { order: number[]; off: number[] }>] }>()
+
+const { $api } = useNuxtApp()
+const client = catalogClient($api as never)
+const lists = reactive<Record<string, { kept: PhotoInfo[]; off: PhotoInfo[] }>>({})
+const thumbs = reactive<Record<number, string>>({})
+const dragging = ref<{ group: string; index: number } | null>(null)
+
+watch(() => props.groups, (groups) => {
+  for (const g of groups) lists[g.key] = { kept: [...g.kept], off: [...g.off] }
+  for (const g of groups) for (const p of [...g.kept, ...g.off]) void loadThumb(p.id)
+}, { immediate: true, deep: true })
+
+async function loadThumb(id: number) {
+  if (thumbs[id]) return
+  const blob = await client.assetBlob(id).catch(() => null)
+  if (blob) thumbs[id] = URL.createObjectURL(blob)
+}
+onBeforeUnmount(() => Object.values(thumbs).forEach((u) => URL.revokeObjectURL(u)))
+
+function emitChange() {
+  const out: Record<string, { order: number[]; off: number[] }> = {}
+  for (const [k, l] of Object.entries(lists)) out[k] = { order: l.kept.map((p) => p.id), off: l.off.map((p) => p.id) }
+  emit('change', out)
+}
+function move(group: string, from: number, to: number) {
+  const kept = lists[group]!.kept
+  if (to < 0 || to >= kept.length || from === to) return
+  const [p] = kept.splice(from, 1)
+  kept.splice(to, 0, p!)
+  emitChange()
+}
+function takeOut(group: string, index: number) {
+  const [p] = lists[group]!.kept.splice(index, 1)
+  lists[group]!.off.push(p!)
+  emitChange()
+}
+function putBack(group: string, index: number) {
+  const [p] = lists[group]!.off.splice(index, 1)
+  lists[group]!.kept.push(p!)
+  emitChange()
+}
+function onDrop(group: string, index: number) {
+  if (dragging.value && dragging.value.group === group) move(group, dragging.value.index, index)
+  dragging.value = null
+}
+const ORIGIN_LABELS: Record<string, string> = { recorte: 'Fundo branco', ia: 'Cena (IA)', arte: 'Arte', real: 'Foto enviada' }
+function label(p: PhotoInfo) {
+  return p.scene_label || ORIGIN_LABELS[p.origin ?? ''] || 'Foto do produto'
+}
+</script>
+
+<template>
+  <section id="sec-fotos" class="card space-y-4 p-5" data-test="anunciar-fotos">
+    <div>
+      <h2 class="text-[16px] font-semibold text-ink">Fotos do anúncio</h2>
+      <p class="text-[12px] text-ink-3">Todas as fotos do produto. Arraste para mudar a ordem de publicação (ou use as setas): a primeira é a capa. "Tirar" deixa a foto fora só desta publicação; ela continua no produto e pode voltar.</p>
+    </div>
+    <div v-for="g in groups" :key="g.key" class="space-y-2" :data-test="`fotos-grupo-${g.key}`">
+      <div class="flex flex-wrap items-center gap-2">
+        <p v-if="g.name" class="text-[14px] font-semibold text-ink">Variação {{ g.name }}</p>
+        <span class="rounded-full border px-2 py-0.5 text-[12px]" :class="(lists[g.key]?.kept.length ?? 0) > max ? 'border-warning text-warning' : 'border-line text-ink-2'" :data-test="`fotos-contador-${g.key}`">
+          {{ Math.min(lists[g.key]?.kept.length ?? 0, max) }}/{{ max }} fotos (limite do Mercado Livre)
+        </span>
+      </div>
+      <p v-if="!(lists[g.key]?.kept.length)" class="flex items-center gap-1 text-[13px] text-danger"><ExclamationTriangleIcon class="h-4 w-4" aria-hidden="true" /> Nenhuma foto para publicar: recoloque ao menos a capa.</p>
+      <p v-else-if="lists[g.key]!.kept[0] && !lists[g.key]!.kept[0]!.clean && ['ia', 'arte'].includes(lists[g.key]!.kept[0]!.origin ?? '')" class="flex items-center gap-1 text-[13px] text-warning" :data-test="`fotos-capa-aviso-${g.key}`">
+        <ExclamationTriangleIcon class="h-4 w-4" aria-hidden="true" /> A capa é uma cena ou arte; o Mercado Livre pede a capa com fundo limpo (branco).
+      </p>
+      <p v-else-if="lists[g.key]!.kept[0] && !lists[g.key]!.kept[0]!.clean" class="text-[12px] text-ink-3">Confira se a capa tem fundo limpo (branco), como pede o Mercado Livre.</p>
+      <p v-if="(lists[g.key]?.kept.length ?? 0) > max" class="text-[12px] text-warning">Vão as {{ max }} primeiras; as demais ficam de fora.</p>
+
+      <ol class="flex flex-wrap gap-3" :aria-label="g.name ? `Fotos da variação ${g.name}, na ordem de publicação` : 'Fotos na ordem de publicação'">
+        <li
+          v-for="(p, i) in lists[g.key]?.kept ?? []"
+          :key="p.id"
+          class="relative w-36 rounded-card border bg-surface p-1.5"
+          :class="[i === 0 ? 'border-primary ring-2 ring-primary/30' : 'border-line', i >= max ? 'opacity-50' : '', canEdit ? 'cursor-grab' : '']"
+          :draggable="canEdit"
+          :data-test="`foto-${g.key}-${p.id}`"
+          @dragstart="dragging = { group: g.key, index: i }"
+          @dragover.prevent
+          @drop.prevent="onDrop(g.key, i)"
+        >
+          <div class="relative h-32 w-full overflow-hidden rounded bg-surface-2">
+            <img v-if="thumbs[p.id]" :src="thumbs[p.id]" :alt="label(p)" class="h-full w-full object-contain" draggable="false" />
+            <PhotoIcon v-else class="m-auto mt-10 h-10 w-10 text-ink-3" />
+            <span v-if="i === 0" class="absolute left-1 top-1 inline-flex items-center gap-0.5 rounded bg-primary px-1.5 py-0.5 text-[11px] font-semibold text-white"><StarIcon class="h-3 w-3" aria-hidden="true" /> Capa</span>
+            <span v-else class="absolute left-1 top-1 rounded bg-white/90 px-1.5 py-0.5 text-[11px] font-semibold text-ink">{{ i + 1 }}</span>
+          </div>
+          <p class="mt-1 truncate text-[11px] text-ink-2" :title="label(p)">{{ label(p) }}<template v-if="p.variation_key === null && g.name"> · geral</template></p>
+          <p v-if="!p.approved" class="text-[11px] text-warning">não aprovada</p>
+          <div v-if="canEdit" class="mt-1 flex items-center justify-between">
+            <div class="flex">
+              <button type="button" class="rounded p-1 text-ink-3 hover:text-ink disabled:opacity-30" :disabled="i === 0" :aria-label="`Mover ${label(p)} para antes`" @click="move(g.key, i, i - 1)"><ArrowLeftIcon class="h-4 w-4" /></button>
+              <button type="button" class="rounded p-1 text-ink-3 hover:text-ink disabled:opacity-30" :disabled="i === (lists[g.key]?.kept.length ?? 0) - 1" :aria-label="`Mover ${label(p)} para depois`" @click="move(g.key, i, i + 1)"><ArrowRightIcon class="h-4 w-4" /></button>
+              <button v-if="i > 0" type="button" class="rounded p-1 text-ink-3 hover:text-primary" :aria-label="`Usar ${label(p)} como capa`" :data-test="`foto-capa-${g.key}-${p.id}`" @click="move(g.key, i, 0)"><StarIcon class="h-4 w-4" /></button>
+            </div>
+            <button type="button" class="inline-flex items-center gap-0.5 rounded px-1 text-[11px] text-ink-3 hover:text-danger" :aria-label="`Tirar ${label(p)} desta publicação`" :data-test="`foto-tirar-${g.key}-${p.id}`" @click="takeOut(g.key, i)"><XMarkIcon class="h-3.5 w-3.5" /> Tirar</button>
+          </div>
+        </li>
+      </ol>
+
+      <div v-if="lists[g.key]?.off.length" class="rounded-card border border-dashed border-line p-2">
+        <p class="mb-1 text-[12px] text-ink-3">Fora desta publicação ({{ lists[g.key]!.off.length }}) — continuam no produto</p>
+        <div class="flex flex-wrap gap-2">
+          <div v-for="(p, i) in lists[g.key]!.off" :key="p.id" class="w-24 rounded border border-line p-1 opacity-70" :data-test="`foto-fora-${g.key}-${p.id}`">
+            <div class="h-16 overflow-hidden rounded bg-surface-2"><img v-if="thumbs[p.id]" :src="thumbs[p.id]" :alt="label(p)" class="h-full w-full object-contain" /></div>
+            <p class="truncate text-[10px] text-ink-3">{{ label(p) }}{{ p.approved ? '' : ' · não aprovada' }}</p>
+            <button v-if="canEdit" type="button" class="btn-link inline-flex items-center gap-0.5 text-[11px]" :data-test="`foto-recolocar-${g.key}-${p.id}`" @click="putBack(g.key, i)"><ArrowUturnLeftIcon class="h-3 w-3" /> Recolocar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</template>
