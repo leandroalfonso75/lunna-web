@@ -1,0 +1,134 @@
+/**
+ * "Anunciar / Publicar" (30/11/2026): publicação de um produto do Lunna num canal de venda (hoje o Mercado Livre).
+ * Tipos, regras de tela (contador de título, EAN, títulos repetidos) e cliente da API (/api/catalog_publications).
+ */
+import { validGtin } from './catalogProducts'
+
+type Api = <T>(url: string, opts?: Record<string, unknown>) => Promise<T>
+
+export type ListingType = 'classico' | 'premium'
+export interface Listing { key: string; title: string; price: number | null; type: ListingType; eans: Record<string, string> }
+export interface CategoryAttr { id: string; name: string; value_type?: string; required: boolean; variation: boolean; hidden?: boolean; unit?: string | null; hint?: string | null; values: { id: string; name: string }[] }
+export interface Category { id: string; name: string; path?: string; domain_id?: string | null; max_title_length?: number | null; listing_allowed?: boolean; attributes?: CategoryAttr[] }
+export interface Measures { width: number | null; height: number | null; length: number | null; weight: number | null }
+export interface PublicationData {
+  account_id: string | null
+  category?: Category | null
+  listings: Listing[]
+  description: string
+  technical_sheet: { name: string; value: string }[]
+  ml_attributes: Record<string, { value_id?: string; value_name?: string }>
+  variation_attributes: Record<string, string>
+  package: Measures & { extra: boolean; final: Partial<Measures> }
+  shipping: { free: boolean; flex: boolean; pickup: boolean }
+  warranty: { type: 'vendedor' | 'fabrica' | 'sem' | null; time: number | null; unit: 'dias' | 'meses' | 'anos' }
+  regulatory: { anvisa: string; anvisa_na: boolean; conama: string; conama_na: boolean }
+  promotion: { active: boolean; percent: number | null; start: string | null; new_campaign: boolean; end: string | null }
+  notes: string
+}
+export interface CheckItem { section: string; message: string }
+export interface ItemResult { id?: string; permalink?: string; status?: string; title?: string; warning?: string; recovered?: boolean }
+export interface ListingResult { status?: 'publicando' | 'publicado' | 'erro'; error?: string | null; items?: Record<string, ItemResult> }
+export interface PromotionItem { state?: string; message?: string; final_price?: number; margin_pct?: number | null; options?: string[] }
+export interface Publication {
+  id: number; channel: string; status: 'rascunho' | 'publicando' | 'publicado' | 'parcial' | 'erro'
+  data: PublicationData; results: Record<string, ListingResult | string>; promotion_result: { state?: string; items?: Record<string, PromotionItem>; message?: string }
+  published_at: string | null; updated_at: string
+  checks: { ok: boolean; pending: CheckItem[]; warnings: CheckItem[] }
+}
+export interface Slot { key: string; name: string | null; sku: string | null; gtin: string | null; stock: number | null; cost: number | null; photos: number; cover_id: number | null }
+export interface ChannelAccount { id: string; nickname: string; status: string; can_write: boolean }
+export interface Channel { key: string; name: string; connected: boolean; accounts: ChannelAccount[] }
+export interface PublicationContext {
+  product: { id: number; name: string | null; kind: string; sku: string | null; source: string; erp_id: number | null; brand: string | null; model: string | null; variation_axes: string[]; condition: string; cost: number | null }
+  slots: Slot[]; channels: Channel[]; flex_available: boolean | null; listing_types: Record<ListingType, string>; max_listings: number
+  company: { min_margin_pct: number }
+}
+export interface PublicationPayload { publication: Publication | null; context: PublicationContext }
+export interface SheetRow { line: number; listing: string; title: string; price: string; type: string; variation: string; sku: string; ean: string; errors: string[] }
+export interface SheetPreview { rows: SheetRow[]; listings: Listing[]; errors: number; global: string[] }
+export interface ValidationResult {
+  model: 'user_products' | 'variations'; ok: boolean
+  listings: { key: string; number: number; ok: boolean; errors: string[]; warnings: string[]; promotion: { final_price: number; margin_pct: number | null; ok: boolean; message: string | null } | null }[]
+}
+
+export const TITLE_MAX = 60
+export const ML_YELLOW = '#FFE600'
+export const SIMPLE_SLOT = '_'
+export const LISTING_TYPE_LABELS: Record<ListingType, string> = { classico: 'Clássico', premium: 'Premium' }
+export const SECTION_LABELS: Record<string, string> = {
+  conta: 'Conta', categoria: 'Categoria', anuncios: 'Anúncios', descricao: 'Descrição', ficha: 'Ficha técnica', embalagem: 'Embalagem e envio',
+  garantia: 'Garantia', regulatorio: 'Regulatório', promocao: 'Promoção', fotos: 'Fotos', estoque: 'Estoque'
+}
+
+/** Limite do título: o da categoria do ML (nunca acima de 60). */
+export function titleMax(category?: Category | null): number {
+  const n = Number(category?.max_title_length)
+  return n > 0 ? Math.min(n, TITLE_MAX) : TITLE_MAX
+}
+
+/** Título normalizado para achar repetidos (sem acento, pontuação nem maiúsculas). */
+export function normTitle(t: string): string {
+  return (t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+/** Problemas de cada linha da tabela (para marcar a célula na hora, antes da conferência do servidor). */
+export function rowIssues(listings: Listing[], slots: Slot[], max: number): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  const seen: Record<string, number> = {}
+  listings.forEach((l, i) => {
+    const issues: string[] = []
+    const t = (l.title ?? '').trim()
+    if (!t) issues.push('título vazio')
+    else if (t.length > max) issues.push(`título com ${t.length} caracteres`)
+    const n = normTitle(t)
+    if (n && seen[n] !== undefined) issues.push(`título igual ao do anúncio ${seen[n]! + 1}`)
+    if (n && seen[n] === undefined) seen[n] = i
+    if (!(Number(l.price) > 0)) issues.push('sem preço')
+    const used = new Set<string>()
+    for (const s of slots) {
+      const e = (l.eans?.[s.key] ?? '').trim()
+      if (!e) continue
+      if (!validGtin(e)) issues.push(`EAN ${e} inválido`)
+      if (used.has(e)) issues.push(`EAN ${e} repetido`)
+      used.add(e)
+    }
+    out[l.key] = issues
+  })
+  return out
+}
+
+export function newListing(slots: Slot[], base?: Partial<Listing>): Listing {
+  void slots
+  return { key: Math.random().toString(16).slice(2, 10), title: '', price: base?.price ?? null, type: base?.type ?? 'classico', eans: { ...(base?.eans ?? {}) } }
+}
+
+/** Ajusta a quantidade de anúncios: mantém os que existem, acrescenta linhas novas (com o preço do primeiro) ou corta do fim. */
+export function resizeListings(listings: Listing[], qty: number, slots: Slot[]): Listing[] {
+  const n = Math.max(1, Math.floor(qty))
+  if (n <= listings.length) return listings.slice(0, n)
+  const first = listings[0]
+  return [...listings, ...Array.from({ length: n - listings.length }, () => newListing(slots, { price: first?.price ?? null, type: first?.type ?? 'classico' }))]
+}
+
+export function publicationClient(api: Api) {
+  return {
+    forProduct: (productId: number | string, channel = 'mercado_livre') =>
+      api<PublicationPayload>(`/api/catalog_products/${productId}/publication`, { query: { channel } }),
+    /** Só os canais e o produto (escolha do canal), sem criar o rascunho. */
+    peek: (productId: number | string) => api<PublicationPayload>(`/api/catalog_products/${productId}/publication`, { query: { peek: 1 } }),
+    newDraft: (productId: number | string, channel = 'mercado_livre') =>
+      api<PublicationPayload>(`/api/catalog_products/${productId}/publication`, { method: 'POST', body: { channel } }),
+    get: (id: number) => api<PublicationPayload>(`/api/catalog_publications/${id}`),
+    save: (id: number, data: Partial<PublicationData>) => api<PublicationPayload>(`/api/catalog_publications/${id}`, { method: 'PATCH', body: { data } }),
+    categories: (id: number, q: string) => api<{ categories: { id: string; name: string; domain_name?: string }[] }>(`/api/catalog_publications/${id}/categories`, { query: { q } }),
+    setCategory: (id: number, categoryId: string) => api<PublicationPayload>(`/api/catalog_publications/${id}/category`, { method: 'POST', body: { category_id: categoryId } }),
+    suggestTitles: (id: number, onlyEmpty: boolean) =>
+      api<{ titles: Record<string, string>; rejected: { title: string; reason: string }[]; cost_usd: number }>(`/api/catalog_publications/${id}/titles`, { method: 'POST', body: { only_empty: onlyEmpty } }),
+    sheet: (id: number, quantity: number) => api<Blob>(`/api/catalog_publications/${id}/sheet`, { query: { quantity }, responseType: 'blob' }),
+    uploadSheet: (id: number, data: string) => api<SheetPreview>(`/api/catalog_publications/${id}/sheet`, { method: 'POST', body: { data } }),
+    validate: (id: number) => api<ValidationResult>(`/api/catalog_publications/${id}/validate`, { method: 'POST' }),
+    publish: (id: number) => api<PublicationPayload>(`/api/catalog_publications/${id}/publish`, { method: 'POST', body: { confirm: true } }),
+    retryPromotion: (id: number) => api<PublicationPayload>(`/api/catalog_publications/${id}/promotion`, { method: 'POST' })
+  }
+}

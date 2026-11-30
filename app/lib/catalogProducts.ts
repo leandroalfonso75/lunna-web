@@ -9,9 +9,9 @@ export interface Component { sku: string; quantity: number }
 export interface Variation { key?: string; attrs: Record<string, string>; sku: string | null; gtin: string | null; price: number | null; stock: number | null; kit: boolean; components: Component[] }
 export interface SheetRow { name: string; value: string }
 export interface Asset {
-  id: number; kind: 'referencia' | 'foto'; name: string | null; mime: string; variation_key: string | null; position: number; from_erp?: boolean
+  id: number; kind: 'referencia' | 'foto' | 'recorte' | 'fundo'; name: string | null; mime: string; variation_key: string | null; position: number; from_erp?: boolean
   /** Fotos com IA (29/11/2026): real | recorte | ia; pendente | aprovada | reprovada; cena da galeria; conferência automática */
-  origin?: 'real' | 'recorte' | 'ia' | null; review_status?: 'pendente' | 'aprovada' | 'reprovada' | null
+  origin?: 'real' | 'recorte' | 'ia' | 'arte' | null; review_status?: 'pendente' | 'aprovada' | 'reprovada' | null
   scene?: string | null; scene_label?: string | null; check?: ImageCheck; source_asset_id?: number | null
 }
 export interface ImageCheck { aprovada?: boolean; motivo?: string; problemas?: string[]; tentativa?: number; delta_e?: number | null; textos_gerada?: string[]; textos_real?: string[]; arte?: ArtText }

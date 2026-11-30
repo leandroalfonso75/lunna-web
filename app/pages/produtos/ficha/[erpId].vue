@@ -189,6 +189,8 @@ const extras = computed(() => {
         <button type="button" class="btn-primary" data-test="ficha-editar-botao" @click="editing = true">
           <PencilSquareIcon class="h-4 w-4" aria-hidden="true" /> Editar
         </button>
+        <!-- Anunciar / Publicar (30/11/2026) -->
+        <NuxtLink :to="`/produtos/anunciar/${p.id}`" class="btn-primary" data-test="ficha-anunciar">Anunciar</NuxtLink>
       </div>
     </header>
 

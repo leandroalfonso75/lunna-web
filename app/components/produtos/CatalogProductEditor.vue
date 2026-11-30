@@ -94,6 +94,12 @@ function reset(p: CatalogProduct) {
 watch(() => props.product, (p) => reset(p))
 watch(form, () => { dirty.value = true }, { deep: true })
 
+/** "Anunciar" (30/11/2026): salva o que estiver pendente e abre a escolha do canal de venda. */
+async function anunciar() {
+  if (dirty.value && !(await save())) return
+  await navigateTo(`/produtos/anunciar/${form.id}`)
+}
+
 /** Fotos com IA: o que muda nas fotos já está salvo no servidor; não conta como alteração por salvar. */
 async function onPhotos(p: CatalogProduct) {
   const was = dirty.value
@@ -350,6 +356,8 @@ const TABS = [
         <button type="button" class="btn-secondary h-9" :disabled="saving" data-test="produto-salvar" @click="save()">{{ saving ? 'Salvando…' : 'Salvar' }}</button>
         <button type="button" class="btn-primary h-9" :disabled="saving || problems.length > 0 || !form.name" data-test="produto-pronto" @click="save('pronto')">Marcar como pronto</button>
         <button type="button" class="btn-secondary h-9" disabled title="Próxima etapa: exportar o produto para o ERP conectado à empresa" data-test="produto-exportar">Exportar para o ERP</button>
+        <!-- Anunciar / Publicar (30/11/2026): escolhe o canal e prepara os anúncios; nada vai ao canal antes de Publicar -->
+        <button type="button" class="btn-primary h-9" :disabled="saving" :title="dirty ? 'Salva o produto e abre o Anunciar' : 'Anunciar o produto num canal de venda'" data-test="produto-anunciar" @click="anunciar">Anunciar</button>
       </template>
     </div>
     <p v-if="problems.length" class="rounded-card border border-danger bg-danger-soft px-3 py-2 text-[13px] text-danger" data-test="produto-problemas">{{ problems.join(' · ') }}</p>
