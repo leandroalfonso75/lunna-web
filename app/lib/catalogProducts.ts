@@ -307,7 +307,7 @@ export function catalogClient(api: Api) {
     addAsset: (id: number, data: string, name: string, variationKey?: string | null) =>
       api<Asset>(`/api/catalog_products/${id}/assets`, { method: 'POST', body: { data, name, variation_key: variationKey ?? null } }),
     /** Fotos com IA (29/11/2026): recorte da foto real + cenas pela IA, em segundo plano. */
-    generateImages: (id: number, body: { white: boolean; scenes: string[]; arts?: string[]; cenario?: boolean; variation_keys?: string[] }) =>
+    generateImages: (id: number, body: { white: boolean; scenes: string[]; arts?: string[]; cenario?: boolean; pessoas?: boolean; variation_keys?: string[] }) =>
       api<CatalogProduct>(`/api/catalog_products/${id}/images`, { method: 'POST', body }),
     orderImages: (id: number, ids: number[]) => api<CatalogProduct>(`/api/catalog_products/${id}/images/order`, { method: 'POST', body: { ids } }),
     reviewImage: (assetId: number, status: 'aprovada' | 'reprovada' | 'pendente') =>

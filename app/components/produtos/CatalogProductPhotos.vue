@@ -30,7 +30,7 @@ const scenes = ref<string[]>([])
 const white = ref(true)
 const allTargets = ref(true)
 const arts = ref<string[]>([])
-// artes com pessoa gerada pela IA: aguardam a aprovação do dono do sistema (desligado, não vai no pedido)
+// artes com pessoa gerada pela IA (aprovado em 30/11/2026): no máximo 2 por galeria, com "Imagem ilustrativa"
 const people = ref(false)
 watch(info, (i) => {
   if (!i) return
@@ -84,7 +84,7 @@ async function generate() {
   busy.value = true
   try {
     // todos: o servidor pega o produto e cada variação que tiver foto real; '' = o produto (null some no JSON do Rails)
-    const body = { white: white.value, scenes: scenes.value, arts: arts.value, ...(allTargets.value ? {} : { variation_keys: [target.value ?? ''] }) }
+    const body = { white: white.value, scenes: scenes.value, arts: arts.value, pessoas: people.value, ...(allTargets.value ? {} : { variation_keys: [target.value ?? ''] }) }
     emit('update', await client.generateImages(props.product.id, body))
   } catch (e) {
     toast.error(apiErrorMessage(e, 'Não foi possível iniciar a geração.'))
@@ -220,7 +220,7 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
         <span class="text-ink-3" title="Um diretor de arte de IA projeta cada arte com os dados da ficha; o Lunna desenha o texto e o produto real; uma revisão visual corrige até 2 vezes. Você pode editar o texto antes de aprovar.">Artes com texto (assuntos para o diretor de arte):</span>
         <label v-for="s in info.arts" :key="s.key" class="flex items-center gap-1.5"><input v-model="arts" type="checkbox" :value="s.key" :data-test="`fotos-arte-${s.key}`" /> {{ s.label }}</label>
       </div>
-      <label v-if="info.arts?.length" class="flex items-center gap-1.5 text-[13px] text-ink-3" title="Ainda não liberado: aguarda aprovação"><input v-model="people" type="checkbox" disabled data-test="fotos-pessoas" /> Artes com pessoa gerada pela IA (aguardando aprovação)</label>
+      <label v-if="info.arts?.length" class="flex items-center gap-1.5 text-[13px]" title="O diretor de arte escolhe até 2 artes com uma pessoa (usando o produto ou antes e depois). O produto real é conferido; cada uma leva a marca &quot;Imagem ilustrativa&quot; e conta no limite diário de cenas."><input v-model="people" type="checkbox" data-test="fotos-pessoas" /> Artes com pessoa gerada pela IA (até 2, "imagem ilustrativa")</label>
       <p v-if="isKit" class="text-[12px] text-ink-3">Kit: capa, artes e cenas partem das fotos reais dos componentes (montadas com as quantidades e tamanhos de cada um); em kit por variação, um conjunto por variação.</p>
       <div class="flex flex-wrap items-center gap-3">
         <label v-if="targets.length > 1" class="flex items-center gap-1.5 text-[13px]"><input v-model="allTargets" type="checkbox" /> Para o produto e todas as variações com foto real</label>
