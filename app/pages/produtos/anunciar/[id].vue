@@ -11,7 +11,7 @@ import { apiErrorMessage } from '../../../lib/apiErrors'
 import { brl, dateTimeShort } from '../../../lib/format'
 import {
   ML_YELLOW, SECTION_LABELS, publicationClient, resizeListings, titleMax,
-  type Listing, type ListingResult, type Publication, type PublicationContext, type PublicationData, type SheetPreview, type ValidationResult
+  type Listing, type ListingResult, type PhotoOrderReport, type Publication, type PublicationContext, type PublicationData, type SheetPreview, type ValidationResult
 } from '../../../lib/catalogPublications'
 import { useSessionStore } from '../../../stores/session'
 
@@ -239,6 +239,30 @@ function applyPreview() {
   toast.success('Tabela preenchida com a planilha.')
 }
 
+// ----- fotos: aplicar a ordem da 1ª variação nas outras (a IA casa as equivalentes)
+const applyingOrder = ref(false)
+const orderReport = ref<PhotoOrderReport[] | null>(null)
+const customizedOthers = computed(() => {
+  const first = ctx.value?.photos[0]?.key
+  return Object.entries(form.photos ?? {}).some(([k, v]) => k !== first && (v.order?.length || v.off?.length))
+})
+async function applyOrder(e: { source: string; order: number[]; off: number[] }) {
+  if (!pub.value) return
+  applyingOrder.value = true
+  try {
+    const res = await client.photoOrder(pub.value.id, e.source, e.order, e.off)
+    form.photos = res.photos
+    await save()
+    orderReport.value = res.report
+    const unmatched = res.report.reduce((n, r) => n + r.unmatched, 0)
+    toast.success(`Ordem aplicada em ${res.report.length} ${res.report.length === 1 ? 'variação' : 'variações'}${unmatched ? `; ${unmatched} ${unmatched === 1 ? 'foto sem equivalente foi' : 'fotos sem equivalente foram'} para o fim` : ''}. Confira as fotos.`)
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível aplicar a ordem nas variações.'))
+  } finally {
+    applyingOrder.value = false
+  }
+}
+
 // ----- ficha técnica
 function addSheetRow() { form.technical_sheet = [...(form.technical_sheet ?? []), { name: '', value: '' }] }
 function removeSheetRow(i: number) { form.technical_sheet = form.technical_sheet.filter((_, j) => j !== i) }
@@ -460,7 +484,7 @@ watchEffect(() => {
         @close-preview="preview = null"
       />
 
-      <PhotosCard :groups="ctx.photos" :max="ctx.max_pictures" :can-edit="editable" @change="form.photos = $event" />
+      <PhotosCard :groups="ctx.photos" :max="ctx.max_pictures" :can-edit="editable" :applying="applyingOrder" :report="orderReport" :customized-others="customizedOthers" @change="form.photos = $event" @apply="applyOrder" />
 
       <!-- descrição -->
       <section id="sec-descricao" class="card space-y-2 p-5" data-test="anunciar-descricao">

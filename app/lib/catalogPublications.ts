@@ -31,6 +31,7 @@ export interface PublicationData {
   photos: Record<string, { order: number[]; off: number[] }>
 }
 export interface PhotoInfo { id: number; name: string | null; origin: string | null; scene: string | null; scene_label: string | null; variation_key: string | null; review_status: string | null; approved: boolean; clean: boolean }
+export interface PhotoOrderReport { slot: string; name: string | null; matched: number; shared?: number; unmatched: number; method: 'ia' | 'papel' | 'arquivo'; note: string | null }
 export interface PhotoGroup { key: string; name: string | null; kept: PhotoInfo[]; off: PhotoInfo[] }
 export interface CheckItem { section: string; message: string }
 export interface ItemResult { id?: string; permalink?: string; status?: string; title?: string; warning?: string; recovered?: boolean }
@@ -133,6 +134,9 @@ export function publicationClient(api: Api) {
       api<{ titles: Record<string, string>; rejected: { title: string; reason: string }[]; cost_usd: number }>(`/api/catalog_publications/${id}/titles`, { method: 'POST', body: { only_empty: onlyEmpty } }),
     sheet: (id: number, quantity: number) => api<Blob>(`/api/catalog_publications/${id}/sheet`, { query: { quantity }, responseType: 'blob' }),
     uploadSheet: (id: number, data: string) => api<SheetPreview>(`/api/catalog_publications/${id}/sheet`, { method: 'POST', body: { data } }),
+    /** "Aplicar esta ordem em todas as variações": a IA casa as fotos equivalentes (não grava; a tela revisa). */
+    photoOrder: (id: number, source: string, order: number[], off: number[]) =>
+      api<{ photos: Record<string, { order: number[]; off: number[] }>; report: PhotoOrderReport[]; cost_usd: number }>(`/api/catalog_publications/${id}/photo_order`, { method: 'POST', body: { source, order, off } }),
     validate: (id: number) => api<ValidationResult>(`/api/catalog_publications/${id}/validate`, { method: 'POST' }),
     publish: (id: number) => api<PublicationPayload>(`/api/catalog_publications/${id}/publish`, { method: 'POST', body: { confirm: true } })
   }

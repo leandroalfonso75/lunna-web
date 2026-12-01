@@ -137,3 +137,31 @@ describe('PhotosCard', () => {
     expect(w.emitted('change')!.at(-1)![0]).toEqual({ v127: { order: [2, 1], off: [3] } })
   })
 })
+
+describe('Fotos: aplicar a ordem da 1ª variação nas outras', () => {
+  const photo = (id: number, key: string | null) => ({ id, name: null, origin: 'ia', scene: 'uso', scene_label: 'Em uso', variation_key: key, review_status: 'aprovada', approved: true, clean: false })
+  const groups: PhotoGroup[] = [
+    { key: 'az', name: 'Azul', kept: [photo(1, 'az'), photo(2, 'az')], off: [photo(3, 'az')] },
+    { key: 'am', name: 'Amarela', kept: [photo(4, 'am'), photo(5, 'am')], off: [] }
+  ]
+
+  it('só na 1ª variação; pede confirmação se as outras já têm ordem própria; mostra o relato', async () => {
+    const w = mount(PhotosCard, { props: { groups, max: 10, canEdit: true, customizedOthers: true } })
+    expect(w.findAll('[data-test="fotos-aplicar-botao"]')).toHaveLength(1)
+    expect(w.get('[data-test="fotos-grupo-az"]').find('[data-test="fotos-aplicar-botao"]').exists()).toBe(true)
+    await w.get('[data-test="fotos-aplicar-botao"]').trigger('click')
+    expect(w.emitted('apply')).toBeUndefined()
+    await w.get('[data-test="fotos-aplicar-sim"]').trigger('click')
+    expect(w.emitted('apply')).toEqual([[{ source: 'az', order: [1, 2], off: [3] }]])
+
+    await w.setProps({ report: [{ slot: 'am', name: 'Amarela', matched: 2, unmatched: 1, method: 'ia', note: null }] })
+    expect(w.get('[data-test="fotos-aplicar-relato"]').text()).toContain('Variação Amarela: 2 fotos casadas pela IA; 1 sem equivalente foi para o fim.')
+  })
+
+  it('produto sem variações não mostra o botão; EAN aparece como não obrigatório', () => {
+    const w = mount(PhotosCard, { props: { groups: [groups[0]!], max: 10, canEdit: true } })
+    expect(w.find('[data-test="fotos-aplicar-botao"]').exists()).toBe(false)
+    const card = mount(ListingsCard, { props: { listings: [listing()], slots, max: 60, maxListings: 30, canEdit: true } })
+    expect(card.get('[data-test="anuncios-tabela"] thead').text()).toContain('EAN por variação (não obrigatório)')
+  })
+})

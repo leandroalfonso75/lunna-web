@@ -2,15 +2,31 @@
 import { ArrowLeftIcon, ArrowRightIcon, ArrowUturnLeftIcon, ExclamationTriangleIcon, PhotoIcon, StarIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { catalogClient } from '../../../lib/catalogProducts'
-import type { PhotoGroup, PhotoInfo } from '../../../lib/catalogPublications'
+import type { PhotoGroup, PhotoInfo, PhotoOrderReport } from '../../../lib/catalogPublications'
 
 /**
  * "Anunciar / Publicar" › Fotos (30/11/2026, pedido do dono): todas as fotos do produto, por variação. A ordem é a da
  * publicação (a primeira é a capa): arrastar e soltar, ou os botões. "Tirar desta publicação" só deixa a foto de fora
  * deste anúncio — ela continua no produto e pode voltar.
  */
-const props = defineProps<{ groups: PhotoGroup[]; max: number; canEdit: boolean }>()
-const emit = defineEmits<{ change: [Record<string, { order: number[]; off: number[] }>] }>()
+const props = defineProps<{ groups: PhotoGroup[]; max: number; canEdit: boolean; applying?: boolean; report?: PhotoOrderReport[] | null; customizedOthers?: boolean }>()
+const emit = defineEmits<{
+  change: [Record<string, { order: number[]; off: number[] }>]
+  /** "Aplicar esta ordem em todas as variações" (a IA casa as fotos equivalentes de cada variação) */
+  apply: [{ source: string; order: number[]; off: number[] }]
+}>()
+const confirming = ref(false)
+function askApply() {
+  if (props.customizedOthers) { confirming.value = true; return }
+  doApply()
+}
+function doApply() {
+  confirming.value = false
+  const g = props.groups[0]
+  if (!g) return
+  emit('apply', { source: g.key, order: lists[g.key]!.kept.map((p) => p.id), off: lists[g.key]!.off.map((p) => p.id) })
+}
+const METHOD: Record<string, string> = { ia: 'casadas pela IA', papel: 'casadas pelo papel na galeria', arquivo: 'as mesmas fotos gerais' }
 
 const { $api } = useNuxtApp()
 const client = catalogClient($api as never)
@@ -68,12 +84,32 @@ function label(p: PhotoInfo) {
       <h2 class="text-[16px] font-semibold text-ink">Fotos do anúncio</h2>
       <p class="text-[12px] text-ink-3">Todas as fotos do produto. Arraste para mudar a ordem de publicação (ou use as setas): a primeira é a capa. "Tirar" deixa a foto fora só desta publicação; ela continua no produto e pode voltar.</p>
     </div>
-    <div v-for="g in groups" :key="g.key" class="space-y-2" :data-test="`fotos-grupo-${g.key}`">
+    <div v-for="(g, gi) in groups" :key="g.key" class="space-y-2" :data-test="`fotos-grupo-${g.key}`">
       <div class="flex flex-wrap items-center gap-2">
         <p v-if="g.name" class="text-[14px] font-semibold text-ink">Variação {{ g.name }}</p>
         <span class="rounded-full border px-2 py-0.5 text-[12px]" :class="(lists[g.key]?.kept.length ?? 0) > max ? 'border-warning text-warning' : 'border-line text-ink-2'" :data-test="`fotos-contador-${g.key}`">
           {{ Math.min(lists[g.key]?.kept.length ?? 0, max) }}/{{ max }} fotos (limite do Mercado Livre)
         </span>
+      </div>
+      <div v-if="gi === 0 && groups.length > 1 && canEdit" class="space-y-2 rounded-card border border-primary bg-primary-soft p-3" data-test="fotos-aplicar-todas">
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" class="btn-primary h-9" :disabled="applying" data-test="fotos-aplicar-botao" @click="askApply">
+            {{ applying ? 'A IA está casando as fotos das variações…' : 'Aplicar esta ordem em todas as variações' }}
+          </button>
+          <span class="text-[12px] text-ink-2">A IA acha, em cada variação, a foto equivalente (mesma cena ou arte, só muda a cor ou o tom) e põe na mesma posição; as tiradas aqui saem lá também.</span>
+        </div>
+        <div v-if="confirming" class="flex flex-wrap items-center gap-2 text-[13px]" data-test="fotos-aplicar-confirmar">
+          <span class="text-ink">Outras variações já têm ordem própria. Substituir pela ordem desta variação?</span>
+          <button type="button" class="btn-primary h-8" data-test="fotos-aplicar-sim" @click="doApply">Substituir</button>
+          <button type="button" class="btn-secondary h-8" @click="confirming = false">Cancelar</button>
+        </div>
+        <ul v-if="report?.length" class="space-y-0.5 text-[12px]" data-test="fotos-aplicar-relato">
+          <li v-for="r in report" :key="r.slot" :class="r.unmatched ? 'text-warning' : 'text-success'">
+            Variação {{ r.name }}: {{ r.matched }} {{ r.matched === 1 ? 'foto' : 'fotos' }} {{ METHOD[r.method] }}<template v-if="r.shared">, {{ r.shared }} {{ r.shared === 1 ? 'foto geral igual' : 'fotos gerais iguais' }}</template><template v-if="r.unmatched">; {{ r.unmatched }} sem equivalente {{ r.unmatched === 1 ? 'foi' : 'foram' }} para o fim</template>.
+            <template v-if="r.note"> {{ r.note }}</template>
+          </li>
+          <li class="text-ink-3">Confira e ajuste abaixo, se precisar.</li>
+        </ul>
       </div>
       <p v-if="!(lists[g.key]?.kept.length)" class="flex items-center gap-1 text-[13px] text-danger"><ExclamationTriangleIcon class="h-4 w-4" aria-hidden="true" /> Nenhuma foto para publicar: recoloque ao menos a capa.</p>
       <p v-else-if="lists[g.key]!.kept[0] && !lists[g.key]!.kept[0]!.clean && ['ia', 'arte'].includes(lists[g.key]!.kept[0]!.origin ?? '')" class="flex items-center gap-1 text-[13px] text-warning" :data-test="`fotos-capa-aviso-${g.key}`">

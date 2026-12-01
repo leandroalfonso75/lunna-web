@@ -73,7 +73,7 @@ const previewErrors = computed(() => props.preview?.rows.filter((r) => r.errors.
     </div>
 
     <div class="space-y-2 rounded-card border border-line bg-surface-2 px-3 py-3" data-test="anuncios-planilha">
-      <p class="text-[12px] text-ink-2">Muitos anúncios ou muitas variações? Preencha pela planilha: uma linha por anúncio e variação, com o EAN de cada variação.</p>
+      <p class="text-[12px] text-ink-2">Muitos anúncios ou muitas variações? Preencha pela planilha: uma linha por anúncio e variação, com o EAN de cada variação (não obrigatório).</p>
       <div class="flex flex-wrap items-center gap-2">
       <button type="button" class="btn-secondary h-9 gap-1" :disabled="downloading" data-test="planilha-baixar" @click="emit('download', listings.length)">
         <ArrowDownTrayIcon class="h-4 w-4" aria-hidden="true" /> {{ downloading ? 'Gerando…' : 'Baixar modelo de planilha de anúncios' }}
@@ -133,7 +133,7 @@ const previewErrors = computed(() => props.preview?.rows.filter((r) => r.errors.
             </th>
             <th class="w-32 px-2 py-2">Preço (R$)</th>
             <th class="w-36 px-2 py-2">Tipo de anúncio</th>
-            <th class="w-[300px] px-2 py-2">EAN{{ variations ? ' por variação' : '' }}</th>
+            <th class="w-[300px] px-2 py-2">EAN{{ variations ? ' por variação' : '' }} <span class="font-normal">(não obrigatório)</span></th>
             <th class="w-10 px-2 py-2" />
           </tr>
         </thead>
@@ -165,7 +165,7 @@ const previewErrors = computed(() => props.preview?.rows.filter((r) => r.errors.
                     class="input h-8 font-mono text-[12px]"
                     :class="(issues[l.key] ?? []).some((x) => x.includes(`EAN ${l.eans[s.key]} `)) ? 'border-danger' : ''"
                     :disabled="!canEdit"
-                    :placeholder="s.gtin ? `EAN (cadastro: ${s.gtin})` : 'EAN'"
+                    :placeholder="s.gtin ? `EAN (cadastro: ${s.gtin})` : 'EAN (não obrigatório)'"
                     :aria-label="variations ? `EAN da variação ${s.name} no anúncio ${i + 1}` : `EAN do anúncio ${i + 1}`"
                     :data-test="`ean-${i + 1}-${s.key}`"
                     @input="setEan(i, s.key, ($event.target as HTMLInputElement).value)"
