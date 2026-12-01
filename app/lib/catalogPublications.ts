@@ -8,7 +8,7 @@ type Api = <T>(url: string, opts?: Record<string, unknown>) => Promise<T>
 
 export type ListingType = 'classico' | 'premium'
 export interface Listing { key: string; title: string; price: number | null; type: ListingType; eans: Record<string, string> }
-export interface CategoryAttr { id: string; name: string; value_type?: string; required: boolean; variation: boolean; hidden?: boolean; unit?: string | null; hint?: string | null; values: { id: string; name: string }[] }
+export interface CategoryAttr { id: string; name: string; value_type?: string; required: boolean; variation: boolean; hidden?: boolean; unit?: string | null; hint?: string | null; multivalued?: boolean; relevance?: number | null; units?: string[]; values: { id: string; name: string }[] }
 export interface Category { id: string; name: string; path?: string; domain_id?: string | null; max_title_length?: number | null; listing_allowed?: boolean; attributes?: CategoryAttr[] }
 export interface Measures { width: number | null; height: number | null; length: number | null; weight: number | null }
 export interface PublicationData {
@@ -17,7 +17,11 @@ export interface PublicationData {
   listings: Listing[]
   description: string
   technical_sheet: { name: string; value: string }[]
-  ml_attributes: Record<string, { value_id?: string; value_name?: string }>
+  ml_attributes: Record<string, MlAttrValue>
+  /** campos de variação do ML (cor principal, tom...) por variação */
+  ml_variation_attributes?: Record<string, Record<string, MlAttrValue>>
+  /** resumo do último preenchimento da ficha pela IA (gravado pelo servidor) */
+  spec_fill?: { category_id?: string; total?: number; filled?: number; empty?: number; missing_required?: string[]; cost_usd?: number; error?: string; at?: string }
   variation_attributes: Record<string, string>
   package: Measures & { extra: boolean; final: Partial<Measures> }
   shipping: { free: boolean; flex: boolean; pickup: boolean }
@@ -33,6 +37,8 @@ export interface PublicationData {
 export interface PhotoInfo { id: number; name: string | null; origin: string | null; scene: string | null; scene_label: string | null; variation_key: string | null; review_status: string | null; approved: boolean; clean: boolean }
 export interface PhotoOrderReport { slot: string; name: string | null; matched: number; shared?: number; unmatched: number; method: 'ia' | 'papel' | 'arquivo'; note: string | null }
 export interface PhotoGroup { key: string; name: string | null; kept: PhotoInfo[]; off: PhotoInfo[] }
+/** valor de um campo do ML: quem preencheu (usuario | ficha | ia) e de onde veio (ficha, descricao, variacao...) */
+export interface MlAttrValue { value_id?: string; value_name?: string; source?: 'usuario' | 'ficha' | 'ia'; origin?: string }
 export interface CheckItem { section: string; message: string }
 export interface ItemResult { id?: string; permalink?: string; status?: string; title?: string; warning?: string; recovered?: boolean }
 export interface ListingResult { status?: 'publicando' | 'publicado' | 'erro'; error?: string | null; items?: Record<string, ItemResult> }
@@ -137,6 +143,8 @@ export function publicationClient(api: Api) {
     /** "Aplicar esta ordem em todas as variações": a IA casa as fotos equivalentes (não grava; a tela revisa). */
     photoOrder: (id: number, source: string, order: number[], off: number[]) =>
       api<{ photos: Record<string, { order: number[]; off: number[] }>; report: PhotoOrderReport[]; cost_usd: number }>(`/api/catalog_publications/${id}/photo_order`, { method: 'POST', body: { source, order, off } }),
+    /** Ficha técnica do ML preenchida pela IA (force refaz; sem force, usa o que já foi feito para a categoria). */
+    specFill: (id: number, force: boolean) => api<PublicationPayload>(`/api/catalog_publications/${id}/spec_fill`, { method: 'POST', body: { force } }),
     validate: (id: number) => api<ValidationResult>(`/api/catalog_publications/${id}/validate`, { method: 'POST' }),
     publish: (id: number) => api<PublicationPayload>(`/api/catalog_publications/${id}/publish`, { method: 'POST', body: { confirm: true } })
   }

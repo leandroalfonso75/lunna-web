@@ -160,22 +160,55 @@ const autoFilled = computed(() => new Set([
   'GTIN', 'SELLER_SKU', 'ITEM_CONDITION', 'SELLER_PACKAGE_HEIGHT', 'SELLER_PACKAGE_WIDTH', 'SELLER_PACKAGE_LENGTH', 'SELLER_PACKAGE_WEIGHT',
   ...Object.values(form.variation_attributes ?? {})
 ]))
-/** Campos da categoria que o usuário preenche: os obrigatórios que o Lunna não preenche sozinho + os que ele já preencheu. */
-const mlFields = computed(() => attrs.value.filter((a) => !a.id.includes('ANVISA') && !a.id.includes('CONAMA') &&
-  ((a.required && !autoFilled.value.has(a.id)) || form.ml_attributes?.[a.id])))
-const optionalFields = computed(() => attrs.value.filter((a) => !a.required && !a.hidden && !AUTO.includes(a.id) && !a.id.includes('ANVISA') && !a.id.includes('CONAMA') &&
-  !form.ml_attributes?.[a.id] && !Object.values(form.variation_attributes ?? {}).includes(a.id)))
-const addField = ref('')
+// ----- ficha técnica do ML: preenchida pela IA ao escolher a categoria (só com dados do produto); o usuário confere
+// marca e modelo vão sozinhos quando o produto tem; sem eles, aparecem aqui para preencher
+const SKIP = computed(() => [...AUTO, 'AGID', 'APGID', 'LINE'].filter((id) => !(id === 'BRAND' && !ctx.value?.product.brand) && !(id === 'MODEL' && !ctx.value?.product.model)))
+/** todos os campos que o ML aceita na categoria (obrigatórios e mais relevantes primeiro), menos os que o Lunna manda sozinho */
+const specFields = computed(() => attrs.value
+  .filter((a) => !SKIP.value.includes(a.id) && a.value_type !== 'picture_id' && !a.id.includes('ANVISA') && !a.id.includes('CONAMA') && !Object.values(form.variation_attributes ?? {}).includes(a.id))
+  .sort((a, b) => Number(b.required) - Number(a.required) || (Number(a.relevance) || 9) - (Number(b.relevance) || 9) || Number(a.hidden) - Number(b.hidden)))
+const showEmpty = ref(false)
+const isFilled = (id: string) => !!form.ml_attributes?.[id] || Object.values(form.ml_variation_attributes ?? {}).some((v) => v?.[id])
+const visibleSpecs = computed(() => specFields.value.filter((a) => showEmpty.value || a.required || isFilled(a.id)))
+const emptyCount = computed(() => specFields.value.filter((a) => !isFilled(a.id)).length)
+const ORIGIN: Record<string, string> = { ficha: 'ficha técnica', descricao: 'descrição', variacao: 'variação', nome: 'nome', erp: 'ERP', medidas: 'medidas' }
+function sourceLabel(v?: { source?: string; origin?: string } | null) {
+  if (!v || v.source === 'usuario' || !v.source) return ''
+  return v.source === 'ficha' ? 'da ficha técnica' : `IA · ${ORIGIN[v.origin ?? ''] ?? 'dados do produto'}`
+}
 function setAttr(id: string, value: string, valueId?: string) {
   const next = { ...(form.ml_attributes ?? {}) }
-  if (!value) delete next[id]
-  else next[id] = valueId ? { value_id: valueId, value_name: value } : { value_name: value }
+  if (!value && !valueId) delete next[id]
+  else next[id] = { ...(valueId ? { value_id: valueId } : {}), ...(value ? { value_name: value } : {}), source: 'usuario' }
   form.ml_attributes = next
 }
-function onAddField() {
-  if (addField.value) form.ml_attributes = { ...(form.ml_attributes ?? {}), [addField.value]: { value_name: '' } }
-  addField.value = ''
+function setVarAttr(slot: string, id: string, value: string) {
+  const all = { ...(form.ml_variation_attributes ?? {}) }
+  const cur = { ...(all[slot] ?? {}) }
+  if (!value) delete cur[id]
+  else cur[id] = { value_name: value, source: 'usuario' }
+  all[slot] = cur
+  form.ml_variation_attributes = all
 }
+const filling = ref(false)
+async function fillSpecs(force: boolean) {
+  if (!pub.value || !form.category?.id) return
+  if (!(await save())) return
+  filling.value = true
+  try {
+    apply(await client.specFill(pub.value.id, force))
+    const f = form.spec_fill
+    if (force && f && !f.error) toast.success(`Ficha preenchida: ${f.filled} de ${f.total} campos. Confira os valores marcados "IA".`)
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível preencher a ficha com a IA.'))
+  } finally {
+    filling.value = false
+  }
+}
+// rascunho com categoria e ficha ainda não preenchida para ela (ex.: aberto antes desta função): preenche sozinho
+watch(() => [pub.value?.id, form.category?.id, form.quantity_set] as const, ([id, cat, qty]) => {
+  if (id && cat && qty && editable.value && form.spec_fill?.category_id !== cat && !filling.value) void fillSpecs(false)
+})
 const variationAttrOptions = computed(() => attrs.value.filter((a) => a.variation && !['GTIN', 'SELLER_SKU', 'EMPTY_GTIN_REASON', 'AGID', 'MPN'].includes(a.id)))
 const needsAnvisa = computed(() => attrs.value.some((a) => a.id.includes('ANVISA')))
 const needsConama = computed(() => attrs.value.some((a) => a.id.includes('CONAMA')))
@@ -524,23 +557,46 @@ watchEffect(() => {
               </select>
             </label>
           </div>
-          <div class="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-            <label v-for="a in mlFields" :key="a.id" class="text-[13px]" :data-test="`campo-ml-${a.id}`">
-              <span class="mb-1 block text-ink-2">{{ a.name }}<span v-if="a.required" class="text-danger"> *</span><span v-if="a.unit" class="text-ink-3"> ({{ a.unit }})</span></span>
-              <select v-if="a.values.length && a.value_type !== 'number_unit'" :value="form.ml_attributes[a.id]?.value_id ?? ''" class="input h-9" :disabled="!editable"
-                      @change="setAttr(a.id, ($event.target as HTMLSelectElement).selectedOptions[0]?.text ?? '', ($event.target as HTMLSelectElement).value)">
-                <option value="">Escolha…</option>
+          <div class="flex flex-wrap items-center gap-2 rounded-card bg-surface-2 px-3 py-2" data-test="ficha-resumo">
+            <p v-if="filling" class="text-[13px] text-ink-2" role="status">A IA está preenchendo a ficha com os dados do produto…</p>
+            <p v-else-if="form.spec_fill?.error" class="text-[13px] text-danger">{{ form.spec_fill.error }}</p>
+            <p v-else-if="form.spec_fill?.category_id === form.category.id" class="text-[13px] text-ink-2">
+              <strong class="text-ink">{{ form.spec_fill.filled }} de {{ form.spec_fill.total }}</strong> campos preenchidos com os dados do produto ·
+              {{ form.spec_fill.empty }} vazios por falta de dado
+              <template v-if="form.spec_fill.missing_required?.length"> · <span class="text-danger">obrigatórios sem dado: {{ form.spec_fill.missing_required.join(', ') }}</span></template>
+            </p>
+            <p v-else class="text-[13px] text-ink-3">A ficha ainda não foi preenchida pela IA para esta categoria.</p>
+            <button v-if="editable" type="button" class="btn-secondary ml-auto h-9" :disabled="filling" data-test="ficha-preencher-ia" @click="fillSpecs(true)">{{ filling ? 'Preenchendo…' : 'Preencher ficha com IA' }}</button>
+          </div>
+          <p class="text-[12px] text-ink-3">A IA usa só o que está no produto (ficha, descrição, nome, variações, medidas): o que não estiver lá fica vazio. O que você digitar aqui não é trocado pela IA.</p>
+          <div class="grid gap-x-3 gap-y-2 md:grid-cols-2 xl:grid-cols-3">
+            <label v-for="a in visibleSpecs" :key="a.id" class="text-[13px]" :data-test="`campo-ml-${a.id}`">
+              <span class="mb-1 flex items-center gap-1 text-ink-2">
+                <span class="truncate">{{ a.name }}<span v-if="a.required" class="text-danger"> *</span></span>
+                <span v-if="sourceLabel(form.ml_attributes[a.id])" class="ml-auto shrink-0 rounded bg-primary-soft px-1.5 text-[10px] font-semibold text-primary" :data-test="`campo-ml-origem-${a.id}`">{{ sourceLabel(form.ml_attributes[a.id]) }}</span>
+              </span>
+              <select v-if="a.values.length && !a.multivalued && a.value_type !== 'number_unit'" :value="form.ml_attributes[a.id]?.value_id ?? ''" class="input h-9" :disabled="!editable"
+                      @change="setAttr(a.id, ($event.target as HTMLSelectElement).value === '-1' ? '' : ($event.target as HTMLSelectElement).selectedOptions[0]?.text ?? '', ($event.target as HTMLSelectElement).value)">
+                <option value="">—</option>
                 <option v-for="v in a.values" :key="v.id" :value="v.id">{{ v.name }}</option>
+                <option value="-1">Não se aplica</option>
               </select>
-              <input v-else :value="form.ml_attributes[a.id]?.value_name ?? ''" class="input h-9" :disabled="!editable" :placeholder="a.hint ?? ''" @change="setAttr(a.id, ($event.target as HTMLInputElement).value)" />
+              <input v-else :value="form.ml_attributes[a.id]?.value_id === '-1' ? 'Não se aplica' : form.ml_attributes[a.id]?.value_name ?? ''" class="input h-9" :disabled="!editable"
+                     :placeholder="a.units?.length ? `ex.: 10 ${a.units[0]}` : a.multivalued ? 'valores separados por vírgula' : (a.hint ?? '')" @change="setAttr(a.id, ($event.target as HTMLInputElement).value)" />
             </label>
           </div>
-          <div v-if="editable && optionalFields.length" class="flex flex-wrap items-center gap-2 text-[13px]">
-            <select v-model="addField" class="input h-9 w-auto" aria-label="Acrescentar campo da categoria">
-              <option value="">Acrescentar outro campo da categoria…</option>
-              <option v-for="a in optionalFields" :key="a.id" :value="a.id">{{ a.name }}</option>
-            </select>
-            <button type="button" class="btn-secondary h-9" :disabled="!addField" @click="onAddField">Acrescentar</button>
+          <button v-if="emptyCount" type="button" class="btn-link text-[13px]" data-test="ficha-mostrar-vazios" @click="showEmpty = !showEmpty">
+            {{ showEmpty ? 'Esconder os campos vazios' : `Mostrar os campos vazios (${emptyCount})` }}
+          </button>
+          <div v-if="ctx.slots.length > 1 && Object.keys(form.ml_variation_attributes ?? {}).length" class="space-y-2 border-t border-line pt-2" data-test="ficha-por-variacao">
+            <p class="text-[13px] font-semibold text-ink">Por variação</p>
+            <div v-for="s in ctx.slots" :key="s.key" class="flex flex-wrap items-center gap-2 text-[13px]">
+              <span class="w-32 shrink-0 font-semibold text-ink-2">{{ s.name }}</span>
+              <label v-for="(v, id) in form.ml_variation_attributes?.[s.key] ?? {}" :key="id" class="flex items-center gap-1">
+                <span class="text-ink-3">{{ attrs.find((a) => a.id === id)?.name ?? id }}</span>
+                <input :value="v.value_name ?? ''" class="input h-8 w-36" :disabled="!editable" @change="setVarAttr(s.key, String(id), ($event.target as HTMLInputElement).value)" />
+              </label>
+            </div>
           </div>
         </div>
         <p v-else class="text-[12px] text-ink-3">Escolha a categoria para ver os campos obrigatórios do Mercado Livre.</p>
