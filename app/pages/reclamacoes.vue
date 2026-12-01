@@ -126,6 +126,9 @@ async function resolve(claimId: number, action: string, percentage: number | nul
     reloadSoon()
   } catch (err) {
     toast.error(apiErrorMessage(err, 'O Mercado Livre não aceitou a ação. Nada foi feito.'))
+    // a API relê a reclamação na recusa: recarrega para mostrar só as ações que o ML libera agora (01/12/2026)
+    cards.value.forEach((c) => c?.reset())
+    await load(true)
   } finally {
     sending.value = false
   }
@@ -481,6 +484,7 @@ const isNewLayout = computed(() => useLayoutPref().pref.value === 'novo')
         @reply="reply"
         @resolve="resolve"
         @refresh="refreshClaim"
+        @stale="load(true)"
       />
     </div>
 

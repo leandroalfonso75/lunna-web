@@ -13,7 +13,7 @@ import type { ClaimRow } from '../../types/claims'
  * resposta, que vai para a reclamação no Mercado Livre (com confirmação: não se desfaz).
  */
 const props = defineProps<{ claim: ClaimRow; canReply: boolean; sending: boolean }>()
-const emit = defineEmits<{ reply: [claimId: number, receiver: string, text: string]; resolve: [claimId: number, action: string, percentage: number | null]; refresh: [claimId: number] }>()
+const emit = defineEmits<{ reply: [claimId: number, receiver: string, text: string]; resolve: [claimId: number, action: string, percentage: number | null]; refresh: [claimId: number]; stale: [] }>()
 
 // "Responder" abre as opções (como no ML): mensagem, oferecer devolução, reembolsar, reembolso parcial, mediação.
 // Cada uma pede confirmação; nada vai ao ML sem o segundo clique (pedido do usuário em 04/11/2026).
@@ -37,7 +37,18 @@ const session = useSessionStore()
 const resolveActions = computed(() => (props.claim.resolve_actions ?? []).filter((a) => RESOLVE[a]))
 const hasOptions = computed(() => !!props.claim.reply_targets?.length || resolveActions.value.length > 0)
 
+// Antes de abrir uma ação, relê a reclamação no ML (só leitura): a lista de ações liberadas muda (01/12/2026)
+const staleMessage = ref('')
 async function choose(action: string) {
+  staleMessage.value = ''
+  try {
+    const fresh = await $api<{ resolve_actions?: string[] }>(`/api/claims/${props.claim.claim_id}/actions`, { query: { account_id: session.selectedAccountId } })
+    if (!(fresh.resolve_actions ?? []).includes(action)) {
+      staleMessage.value = `O Mercado Livre não libera mais "${RESOLVE[action]?.label ?? action}" nesta reclamação. A tela foi atualizada com as ações liberadas agora.`
+      emit('stale')
+      return
+    }
+  } catch { /* sem resposta: segue; a API confere de novo antes de agir */ }
   pending.value = action
   confirming.value = false
   open.value = false
@@ -216,6 +227,7 @@ defineExpose({ reset })
       <a v-if="claim.link" :href="claim.link" target="_blank" rel="noopener" class="btn-link self-center text-[12px]">Ver no Mercado Livre</a>
     </div>
 
+    <p v-if="staleMessage" class="border-t border-line bg-warning-soft px-3 py-2 text-[13px] text-ink" data-test="acao-desatualizada">{{ staleMessage }}</p>
     <div v-if="pending && RESOLVE[pending]" class="space-y-2 border-t border-line bg-surface-2 p-3 text-[13px]" data-test="atender-acao">
       <p class="font-semibold text-ink">{{ RESOLVE[pending]?.label }}</p>
       <p class="text-ink-2">{{ RESOLVE[pending]?.text }}</p>
