@@ -124,6 +124,16 @@ export function resizeListings(listings: Listing[], qty: number, slots: Slot[]):
   return [...listings, ...Array.from({ length: n - listings.length }, () => newListing(slots, { price: first?.price ?? null, type: first?.type ?? 'classico' }))]
 }
 
+// "Quantos anúncios?" respondido nesta visita (aba): recarregar a página no meio da edição não pergunta de novo; entrar
+// pelo canal (ou de novo, numa aba nova) pergunta sempre.
+const QTY_KEY = 'lunna_anunciar_qtd'
+function answers(): number[] {
+  try { return JSON.parse(globalThis.sessionStorage?.getItem(QTY_KEY) ?? '[]') as number[] } catch { return [] }
+}
+export function quantityAnswered(pubId: number): boolean { return answers().includes(pubId) }
+export function markQuantityAnswered(pubId: number) { globalThis.sessionStorage?.setItem(QTY_KEY, JSON.stringify([...new Set([...answers(), pubId])])) }
+export function forgetQuantityAnswers() { globalThis.sessionStorage?.removeItem(QTY_KEY) }
+
 export function publicationClient(api: Api) {
   return {
     forProduct: (productId: number | string, channel = 'mercado_livre') =>

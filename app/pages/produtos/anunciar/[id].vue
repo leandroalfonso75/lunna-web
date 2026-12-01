@@ -3,6 +3,7 @@ import { ArrowLeftIcon, ArrowTopRightOnSquareIcon, CheckCircleIcon, ExclamationT
 import { computed, onBeforeUnmount, reactive, ref, watch, watchEffect } from 'vue'
 import ChannelPicker from '../../../components/produtos/anunciar/ChannelPicker.vue'
 import ListingsCard from '../../../components/produtos/anunciar/ListingsCard.vue'
+import QuantityStep from '../../../components/produtos/anunciar/QuantityStep.vue'
 import PhotosCard from '../../../components/produtos/anunciar/PhotosCard.vue'
 import PublishConfirmDialog from '../../../components/produtos/anunciar/PublishConfirmDialog.vue'
 import { useToast } from '../../../composables/useToast'
@@ -10,7 +11,7 @@ import { usePageHeader } from '../../../composables/usePageHeader'
 import { apiErrorMessage } from '../../../lib/apiErrors'
 import { brl, dateTimeShort } from '../../../lib/format'
 import {
-  ML_YELLOW, SECTION_LABELS, publicationClient, resizeListings, titleMax,
+  ML_YELLOW, SECTION_LABELS, forgetQuantityAnswers, markQuantityAnswered, publicationClient, quantityAnswered, titleMax,
   type Listing, type ListingResult, type PhotoOrderReport, type Publication, type PublicationContext, type PublicationData, type SheetPreview, type ValidationResult
 } from '../../../lib/catalogPublications'
 import { useSessionStore } from '../../../stores/session'
@@ -39,6 +40,8 @@ const ctx = ref<PublicationContext | null>(null)
 const pub = ref<Publication | null>(null)
 const form = reactive<PublicationData>({} as PublicationData)
 const loading = ref(false)
+/** "Quantos anúncios?" respondido nesta visita (o card Anúncios só abre depois) */
+const qtyAnswered = ref(false)
 const saving = ref(false)
 const savedAt = ref<string | null>(null)
 const dirty = ref(false)
@@ -92,7 +95,10 @@ async function loadChannels() {
   }
 }
 
-function chooseChannel(key: string) { void router.replace({ query: { ...route.query, canal: key } }) }
+function chooseChannel(key: string) {
+  forgetQuantityAnswers() // escolher o canal sempre passa pela pergunta da quantidade
+  void router.replace({ query: { ...route.query, canal: key } })
+}
 
 // ----- salvar (sozinho, 1,2 s depois da última mudança)
 const editable = computed(() => canEdit.value && !!pub.value && ['rascunho', 'erro', 'parcial'].includes(pub.value.status))
@@ -206,7 +212,7 @@ async function fillSpecs(force: boolean) {
   }
 }
 // rascunho com categoria e ficha ainda não preenchida para ela (ex.: aberto antes desta função): preenche sozinho
-watch(() => [pub.value?.id, form.category?.id, form.quantity_set] as const, ([id, cat, qty]) => {
+watch(() => [pub.value?.id, form.category?.id, qtyAnswered.value] as const, ([id, cat, qty]) => {
   if (id && cat && qty && editable.value && form.spec_fill?.category_id !== cat && !filling.value) void fillSpecs(false)
 })
 const variationAttrOptions = computed(() => attrs.value.filter((a) => a.variation && !['GTIN', 'SELLER_SKU', 'EMPTY_GTIN_REASON', 'AGID', 'MPN'].includes(a.id)))
@@ -301,14 +307,17 @@ function addSheetRow() { form.technical_sheet = [...(form.technical_sheet ?? [])
 function removeSheetRow(i: number) { form.technical_sheet = form.technical_sheet.filter((_, j) => j !== i) }
 
 // ----- quantos anúncios (passo antes do card Anúncios)
-const qtyAsk = ref(1)
-watch(() => pub.value?.id, () => { qtyAsk.value = Math.max(form.listings?.length ?? 1, 1) })
-function confirmQuantity() {
-  const n = Math.min(Math.max(Math.floor(Number(qtyAsk.value) || 1), 1), ctx.value?.max_listings ?? 30)
-  form.listings = resizeListings(form.listings, n, ctx.value?.slots ?? [])
+// Sempre pergunta quantos anúncios ao entrar pelo canal (pedido do dono, 01/12/2026), em rascunho novo ou salvo e também
+// pela URL com ?canal=. A resposta vale só para esta visita (aba): recarregar no meio da edição não pergunta de novo;
+// entrar de novo pelo produto, pelo Criar Produto com IA ou pelo botão do canal pergunta.
+watch(() => pub.value?.id, (id) => { qtyAnswered.value = !!id && quantityAnswered(id) }, { immediate: true })
+function confirmQuantity(listings: Listing[]) {
+  form.listings = listings
   form.quantity_set = true
+  qtyAnswered.value = true
+  if (pub.value) markQuantityAnswered(pub.value.id)
 }
-const showAll = computed(() => !!form.quantity_set || !editable.value)
+const showAll = computed(() => qtyAnswered.value || !editable.value)
 
 // ----- promoção: as regras da seção Promoções
 const pct = (n: number | null | undefined) => (n === null || n === undefined ? '—' : `${String(n).replace('.', ',')}%`)
@@ -471,14 +480,7 @@ watchEffect(() => {
       </section>
 
       <!-- quantos anúncios: passo próprio; o card Anúncios só abre depois -->
-      <section v-if="!showAll" class="card space-y-3 p-5" data-test="anunciar-quantidade-passo">
-        <h2 class="text-[17px] font-semibold text-ink">Quantos anúncios você vai publicar?</h2>
-        <p class="text-[13px] text-ink-3">Cada anúncio leva todas as variações do produto{{ ctx.slots.length > 1 ? ` (${ctx.slots.length})` : '' }}. Depois dá para mudar a quantidade sem perder o que já foi preenchido.</p>
-        <form class="flex flex-wrap items-center gap-2" @submit.prevent="confirmQuantity">
-          <input v-model.number="qtyAsk" type="number" min="1" :max="ctx.max_listings" class="input h-10 w-24 text-center text-[16px]" aria-label="Quantidade de anúncios" data-test="quantidade-passo-input" />
-          <button type="submit" class="btn-primary h-10" data-test="quantidade-passo-continuar">Continuar</button>
-        </form>
-      </section>
+      <QuantityStep v-if="!showAll" :listings="form.listings" :slots="ctx.slots" :max="ctx.max_listings" @confirm="confirmQuantity" />
 
       <template v-if="showAll">
       <!-- categoria -->

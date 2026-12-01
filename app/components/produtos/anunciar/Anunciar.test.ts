@@ -165,3 +165,26 @@ describe('Fotos: aplicar a ordem da 1ª variação nas outras', () => {
     expect(card.get('[data-test="anuncios-tabela"] thead').text()).toContain('EAN por variação (não obrigatório)')
   })
 })
+
+describe('QuantityStep', () => {
+  it('mesmo número mantém as linhas; mais acrescenta vazias; menos pede confirmação antes de tirar preenchidas', async () => {
+    const QuantityStep = (await import('./QuantityStep.vue')).default
+    const rows = [listing({ key: 'a', title: 'A' }), listing({ key: 'b', title: 'B' })]
+    const w = mount(QuantityStep, { props: { listings: rows, slots, max: 30 } })
+    expect((w.get('[data-test="quantidade-passo-input"]').element as HTMLInputElement).value).toBe('2')
+
+    await w.get('form').trigger('submit')
+    expect((w.emitted('confirm')!.at(-1)![0] as Listing[]).map((l) => l.title)).toEqual(['A', 'B'])
+
+    await w.get('[data-test="quantidade-passo-input"]').setValue('4')
+    await w.get('form').trigger('submit')
+    expect((w.emitted('confirm')!.at(-1)![0] as Listing[]).map((l) => l.title)).toEqual(['A', 'B', '', ''])
+
+    await w.get('[data-test="quantidade-passo-input"]').setValue('1')
+    await w.get('form').trigger('submit')
+    expect(w.emitted('confirm')).toHaveLength(2) // ainda não: pede confirmação
+    expect(w.get('[data-test="quantidade-passo-aviso"]').text()).toContain('1 anúncio já preenchido sai')
+    await w.get('form').trigger('submit')
+    expect((w.emitted('confirm')!.at(-1)![0] as Listing[]).map((l) => l.title)).toEqual(['A'])
+  })
+})
