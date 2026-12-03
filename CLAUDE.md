@@ -34,6 +34,15 @@ Front-end do Lunna, painel para vendedores do Mercado Livre. A API fica em `lunn
 - Testes: `npm test`. Lint: `npm run lint`. Tipos: `npx nuxi typecheck`.
 
 ## Fluxo de trabalho
-- Uma branch por assunto (`feature/...`), commits pequenos em português, testes junto com o código.
+- O dono não é técnico. Guie cada funcionalidade do começo ao deploy, em linguagem simples: diga em que etapa
+  está (branch → testes → merge na main → deploy → conferir no ar), o que acabou de fazer e qual é o próximo passo,
+  e explique termos técnicos quando aparecerem. Aplique as boas práticas sem esperar que ele peça.
+- Toda funcionalidade nova começa numa branch nova (`feature/<nome>`, ou `fix/<nome>` para correção) criada a partir
+  da `main` atualizada, nos repositórios que ela toca. Nunca desenvolver direto na `main`.
+- Nunca criar outra pasta, clone ou `git worktree` do projeto: só existem `workspace/lunna-web` e
+  `workspace/lunna-api`. Para trabalhar em outra coisa, troque de branch na mesma pasta.
+- Commits pequenos em português, testes junto com o código. Antes do merge, testes do front e da API verdes.
 - Não fazer push, PR, merge nem deploy sem o dono pedir.
+- Deploy (API e front juntos, sempre da `main`): roteiro em `lunna-api/cd/prod/DEPLOY.md`, rodado a partir da pasta
+  `lunna-api` com `VERSION=x.y.z ./cd/prod/deploy.sh`. Manifests do front em `cd/prod/`.
 - Um teste de tema (claro/escuro) é intermitente; rode de novo antes de investigar.

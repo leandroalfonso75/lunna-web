@@ -21,7 +21,7 @@ spec:
         - name: dockerhub
       containers:
         - name: lunna-web
-          image: vinnialfonso/lunna-web:0.1.0
+          image: leandroalfonso75/lunna-web:0.1.0
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
