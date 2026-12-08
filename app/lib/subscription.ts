@@ -34,6 +34,7 @@ export function subscriptionNotice(sub: Subscription | null | undefined): string
     return days <= 1 ? 'Seu teste grátis termina hoje.' : `Teste grátis: faltam ${days} dias.`
   }
   if (sub.status === 'past_due') return 'Não conseguimos cobrar sua assinatura. Atualize o pagamento para não perder o acesso.'
+  if (sub.status === 'canceled' && sub.access_until) return `Assinatura cancelada: acesso até ${dateBR(sub.access_until)}.`
   return null
 }
 

@@ -5,11 +5,12 @@ import type { AdminClient, AdminCompany } from '../../lib/adminClient'
 import { apiErrorMessage } from '../../lib/apiErrors'
 import { PASSWORD_HINT, passwordProblems } from '../../lib/permissions'
 import { dateBR, formatDocument, formatPhone } from '../../lib/subscription'
+import AdminDeleteCompany from './AdminDeleteCompany.vue'
 import type { SubscriptionStatus } from '../../types/api'
 
 /** Detalhe de um cliente no painel do Lunna: dados, usuários, assinatura, bloqueio e nova senha do usuário principal. */
 const props = defineProps<{ admin: AdminClient; companyId: string }>()
-const emit = defineEmits<{ updated: [company: AdminCompany] }>()
+const emit = defineEmits<{ updated: [company: AdminCompany]; deleted: [id: string] }>()
 const toast = useToast()
 
 const STATUS_OPTIONS: { value: SubscriptionStatus; label: string }[] = [
@@ -117,7 +118,7 @@ async function savePassword() {
         <textarea v-model="form.notes" rows="2" placeholder="Observações (só o Lunna vê)" class="input" />
         <label class="flex items-center gap-2 text-[14px] text-danger">
           <input v-model="form.blocked" type="checkbox" data-test="bloquear" />
-          Bloquear a conta (o cliente só vê a tela de assinatura)
+          Bloquear a conta já (o cliente só vê a tela de assinatura). "Cancelada" mantém o acesso até o fim do período pago.
         </label>
         <input v-if="form.blocked" v-model="form.blockedReason" placeholder="Motivo do bloqueio (o cliente vê)" class="input" />
       </div>
@@ -147,6 +148,8 @@ async function savePassword() {
         </button>
       </form>
     </div>
+
+    <AdminDeleteCompany :admin="admin" :company="company" @deleted="emit('deleted', $event)" />
   </div>
   <p v-else class="border-t border-line pt-4 text-[14px] text-ink-3">Carregando…</p>
 </template>

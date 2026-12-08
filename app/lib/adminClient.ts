@@ -41,6 +41,10 @@ export function createAdminClient(api: ApiFn) {
     updateCompany(id: string, body: AdminCompanyUpdate): Promise<{ company: AdminCompany }> {
       return api(`/api/admin/companies/${id}`, { method: 'PATCH', body })
     },
+    /** Exclui a conta do cliente e todos os dados (senha do administrador do Lunna + nome exato da empresa). */
+    deleteCompany(id: string, body: { password: string; confirm_name: string }): Promise<void> {
+      return api(`/api/admin/companies/${id}`, { method: 'DELETE', body })
+    },
     setOwnerPassword(id: string, password: string): Promise<void> {
       return api(`/api/admin/companies/${id}/owner_password`, { method: 'POST', body: { password } })
     },

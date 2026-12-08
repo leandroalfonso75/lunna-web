@@ -32,6 +32,10 @@ export interface Subscription {
   trial_ends_at: string | null
   trial_days_left: number | null
   current_period_ends_at: string | null
+  /** Cancelada: usa até esta data (fim do período pago ou do teste). */
+  access_until?: string | null
+  /** O administrador pode cancelar (em teste, ativa ou em atraso). */
+  cancelable?: boolean
   /** Cartão cadastrado no Asaas (só bandeira e 4 últimos dígitos). */
   card?: { brand: string | null; last4: string } | null
   payment_method_registered?: boolean

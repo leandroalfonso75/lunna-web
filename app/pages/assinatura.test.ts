@@ -57,4 +57,24 @@ describe('Assinatura', () => {
     expect(wrapper.get('[data-test="cartao-cadastrado"]').text()).toContain('15/01/2027')
     expect(wrapper.get('[data-test="historico-cobrancas"]').text()).toContain('Paga')
   })
+
+  it('cancelar assinatura: avisa o que acontece e, confirmado, mostra até quando usa', async () => {
+    const sub = { ...SUB, cancelable: true, payment_method_registered: true, card: { brand: 'VISA', last4: '2220' } }
+    const wrapper = mountPage('admin', { subscription: sub, plan: { available: true }, billing_configured: true, payments: [] })
+    await flushPromises()
+
+    await wrapper.get('[data-test="abrir-cancelar"]').trigger('click')
+    expect(wrapper.get('[data-test="consequencias-cancelar"]').text()).toContain('22/12/2026')
+    expect(wrapper.get('[data-test="consequencias-cancelar"]').text()).toContain('não são apagados')
+  })
+
+  it('cancelada ainda com acesso: avisa a data e oferece reativar', async () => {
+    const sub = { ...SUB, status: 'canceled', label: 'Cancelada', trial_days_left: null, access_until: '2026-12-22T12:00:00Z', cancelable: false, payment_method_registered: false }
+    const wrapper = mountPage('admin', { subscription: sub, plan: { available: true }, billing_configured: true, payments: [] })
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="cancelada-com-acesso"]').text()).toContain('22/12/2026')
+    expect(wrapper.get('[data-test="cadastrar-cartao"]').text()).toBe('Reativar com cartão')
+    expect(wrapper.find('[data-test="cancelar-assinatura"]').exists()).toBe(false)
+  })
 })

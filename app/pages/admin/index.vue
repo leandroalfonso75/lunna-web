@@ -5,6 +5,7 @@ import AdminPlanForm from '../../components/admin/AdminPlanForm.vue'
 import { usePageHeader } from '../../composables/usePageHeader'
 import { createAdminClient, type AdminCompany } from '../../lib/adminClient'
 import { brl, cycleLabel, dateBR, formatDocument, formatPhone } from '../../lib/subscription'
+import { useToast } from '../../composables/useToast'
 
 /**
  * Painel do administrador do Lunna (só `platform_admin`; o middleware e a API barram os demais): clientes (empresas),
@@ -13,6 +14,7 @@ import { brl, cycleLabel, dateBR, formatDocument, formatPhone } from '../../lib/
 const { $api } = useNuxtApp()
 const admin = createAdminClient($api as never)
 const route = useRoute()
+const toast = useToast()
 
 const tab = computed(() => (route.query.aba === 'plano' ? 'plano' : 'clientes'))
 
@@ -48,6 +50,13 @@ function pillClass(c: AdminCompany): string {
   if (c.subscription.status === 'past_due') return 'pill-warning'
   if (c.subscription.status === 'trialing') return 'pill-primary'
   return 'pill-success'
+}
+
+function onDeleted(id: string) {
+  companies.value = companies.value.filter((c) => c.id !== id)
+  openId.value = null
+  toast.success('Conta excluída.')
+  load()
 }
 
 function onUpdated(updated: AdminCompany) {
@@ -121,7 +130,7 @@ watchEffect(() => {
               </p>
             </div>
           </button>
-          <AdminCompanyDetail v-if="openId === c.id" :admin="admin" :company-id="c.id" @updated="onUpdated" />
+          <AdminCompanyDetail v-if="openId === c.id" :admin="admin" :company-id="c.id" @updated="onUpdated" @deleted="onDeleted" />
         </li>
       </ul>
     </template>

@@ -15,6 +15,7 @@ function mountPage(query: Record<string, string> = {}) {
   const api = vi.fn(async (path: string, opts?: { method?: string; body?: unknown }) => {
     if (path === '/api/admin/companies') return { companies: [COMPANY], summary: { total: 1, blocked: 0, by_status: { trialing: 1 } } }
     if (path === '/api/admin/companies/c1' && !opts?.method) return { company: { ...COMPANY, users: [{ id: 'u1', name: 'Dona', email: 'dona@cliente.com', role: 'admin', owner: true, created_at: '' }] } }
+    if (path === '/api/admin/companies/c1' && opts?.method === 'DELETE') return undefined
     if (path === '/api/admin/companies/c1') return { company: { ...COMPANY, blocked_at: '2026-12-08T00:00:00Z' } }
     if (path === '/api/admin/plan') return { plan: { available: false, name: 'Lunna', monthly_price: null, annual_price: null, trial_days: 14 } }
     return {}
@@ -57,5 +58,26 @@ describe('Painel do Lunna', () => {
     await flushPromises()
 
     expect(wrapper.get('[data-test="form-plano"]').text()).toContain('Cadastro de novas contas fechado')
+  })
+
+  it('exclui a conta do cliente só com o nome exato e a senha', async () => {
+    const { wrapper, api } = mountPage()
+    await flushPromises()
+    await wrapper.get('[data-test="cliente-c1"] button').trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-test="admin-abrir-excluir"]').trigger('click')
+    expect(wrapper.get('[data-test="admin-consequencias"]').text()).toContain('apagados para sempre')
+    await wrapper.get('[data-test="admin-confirmar-nome"]').setValue('Loja')
+    await wrapper.get('[data-test="admin-senha"]').setValue('Senha@123')
+    expect(wrapper.get('[data-test="admin-confirmar-exclusao"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-test="admin-confirmar-nome"]').setValue('Loja Cliente')
+    await wrapper.get('[data-test="admin-excluir-conta"] form').trigger('submit.prevent')
+    await flushPromises()
+
+    const call = api.mock.calls.find(([, opts]) => (opts as { method?: string })?.method === 'DELETE')
+    expect(call?.[0]).toBe('/api/admin/companies/c1')
+    expect((call?.[1] as { body: unknown }).body).toEqual({ password: 'Senha@123', confirm_name: 'Loja Cliente' })
   })
 })

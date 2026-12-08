@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, watchEffect } from 'vue'
+import CancelSubscription from '../components/billing/CancelSubscription.vue'
 import CardForm from '../components/billing/CardForm.vue'
 import DeleteAccount from '../components/settings/DeleteAccount.vue'
 import { useToast } from '../composables/useToast'
@@ -80,6 +81,19 @@ async function refreshStatus() {
     toast.error(apiErrorMessage(err, 'Não foi possível atualizar agora.'))
   } finally {
     refreshing.value = false
+  }
+}
+
+const cancelling = ref(false)
+async function cancelSubscription() {
+  cancelling.value = true
+  try {
+    apply(await ($api as (p: string, o: Record<string, unknown>) => Promise<SubscriptionResponse>)('/api/subscription/cancel', { method: 'POST' }))
+    toast.success('Assinatura cancelada. Nenhuma nova cobrança será feita.')
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível cancelar agora. Tente de novo.'))
+  } finally {
+    cancelling.value = false
   }
 }
 
@@ -181,11 +195,15 @@ watchEffect(() => {
         <p v-if="!billingConfigured" class="text-[15px] text-ink-2">O pagamento online ainda não está disponível. Fale com o suporte do Lunna.</p>
 
         <template v-else>
+          <p v-if="subscription.status === 'canceled' && subscription.access" role="status" class="rounded-card bg-warning-soft px-3 py-2 text-[14px] text-warning" data-test="cancelada-com-acesso">
+            Assinatura cancelada: você usa o Lunna até {{ dateBR(subscription.access_until) }} e nada mais será cobrado.
+            Para continuar depois disso, cadastre o cartão abaixo.
+          </p>
           <p v-if="subscription.last_payment_error" role="alert" class="rounded-card bg-danger-soft px-3 py-2 text-[14px] text-danger" data-test="erro-pagamento">
             {{ subscription.last_payment_error }}
           </p>
 
-          <div v-if="subscription.card && !cardFormOpen" class="flex flex-wrap items-center justify-between gap-3" data-test="cartao-cadastrado">
+          <div v-if="subscription.card && subscription.payment_method_registered && !cardFormOpen" class="flex flex-wrap items-center justify-between gap-3" data-test="cartao-cadastrado">
             <div>
               <p class="text-[15px] text-ink">{{ subscription.card.brand ?? 'Cartão' }} final {{ subscription.card.last4 }}</p>
               <p class="text-[13px] text-ink-3">{{ nextChargeText(subscription) }} A cobrança se renova sozinha a cada {{ subscription.cycle === 'annual' ? 'ano' : 'mês' }}.</p>
@@ -193,14 +211,16 @@ watchEffect(() => {
             <button v-if="session.isAdmin" type="button" class="btn-secondary" data-test="trocar-cartao" @click="cardFormOpen = true">Trocar cartão</button>
           </div>
 
-          <template v-else-if="!subscription.card && !cardFormOpen">
+          <template v-else-if="!cardFormOpen">
             <p class="text-[15px] text-ink-2">
-              {{ subscription.access
-                ? `Cadastre o cartão para continuar usando o Lunna depois do teste. ${nextChargeText(subscription)} Cancele antes e nada é cobrado.`
-                : `Cadastre um cartão para reativar a conta. A cobrança de ${brl(subscription.price)} é feita na hora.` }}
+              {{ subscription.status === 'canceled' && subscription.access
+                ? `Ao cadastrar o cartão, a assinatura volta e a próxima cobrança de ${brl(subscription.price)} será em ${dateBR(subscription.access_until)}.`
+                : subscription.access
+                  ? `Cadastre o cartão para continuar usando o Lunna depois do teste. ${nextChargeText(subscription)} Cancele antes e nada é cobrado.`
+                  : `Cadastre um cartão para reativar a conta. A cobrança de ${brl(subscription.price)} é feita na hora.` }}
             </p>
             <button v-if="session.isAdmin" type="button" class="btn-primary" data-test="cadastrar-cartao" @click="cardFormOpen = true">
-              {{ subscription.access ? 'Cadastrar cartão' : 'Pagar com cartão' }}
+              {{ subscription.status === 'canceled' ? 'Reativar com cartão' : subscription.access ? 'Cadastrar cartão' : 'Pagar com cartão' }}
             </button>
             <p v-else class="text-[14px] text-ink-3">Peça ao administrador da conta para cadastrar o cartão.</p>
           </template>
@@ -211,7 +231,7 @@ watchEffect(() => {
               :default-document="session.company?.document"
               :default-phone="session.company?.phone"
               :submitting="savingCard"
-              :submit-label="subscription.card ? 'Trocar cartão' : subscription.access ? 'Cadastrar cartão' : `Pagar ${brl(subscription.price)}`"
+              :submit-label="subscription.card && subscription.payment_method_registered ? 'Trocar cartão' : subscription.access ? 'Cadastrar cartão' : `Pagar ${brl(subscription.price)}`"
               @submit="saveCard"
               @cancel="cardFormOpen = false; cardError = ''"
             />
@@ -236,6 +256,7 @@ watchEffect(() => {
 
       <button v-if="!subscription.access" type="button" class="btn-secondary" @click="auth.logout()">Sair</button>
 
+      <CancelSubscription v-if="session.isAdmin && subscription.cancelable" :subscription="subscription" :cancelling="cancelling" @confirm="cancelSubscription" />
       <DeleteAccount v-if="session.isAdmin" :settings-api="settingsApi" />
     </template>
   </div>
