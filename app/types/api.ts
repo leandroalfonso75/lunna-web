@@ -32,6 +32,21 @@ export interface Subscription {
   trial_ends_at: string | null
   trial_days_left: number | null
   current_period_ends_at: string | null
+  /** Cartão cadastrado no Asaas (só bandeira e 4 últimos dígitos). */
+  card?: { brand: string | null; last4: string } | null
+  payment_method_registered?: boolean
+  last_payment_status?: string | null
+  last_payment_error?: string | null
+}
+
+/** Cobrança da assinatura lida do Asaas (GET /api/subscription). */
+export interface SubscriptionPayment {
+  id: string
+  due_date: string
+  value: number
+  status: string
+  invoice_url: string | null
+  receipt_url: string | null
 }
 
 /** Plano do Lunna (GET /auth/plan). `available: false` = preços ainda não definidos, cadastro fechado. */

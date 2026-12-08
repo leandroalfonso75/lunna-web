@@ -41,16 +41,17 @@ async function save() {
   <form class="card max-w-xl space-y-4 p-6" data-test="form-plano" @submit.prevent="save">
     <div>
       <p class="section-title">{{ plan?.name ?? 'Lunna' }}</p>
-      <p class="text-[14px] text-ink-2">Plano único, sem limites. O preço novo vale para as próximas assinaturas; quem já assinou mantém o valor contratado.</p>
+      <p class="text-[14px] text-ink-2">Plano único, sem limites. O preço novo vale para as próximas assinaturas; quem já assinou mantém o valor contratado.
+        Mínimo de R$ 5,00 por cobrança (limite do Asaas para cartão).</p>
     </div>
     <div class="grid gap-4 sm:grid-cols-3">
       <div class="space-y-1">
         <label for="preco-mensal" class="field-label">Mensal (R$)</label>
-        <input id="preco-mensal" v-model.number="monthly" data-test="preco-mensal" type="number" min="0" step="0.01" class="input" />
+        <input id="preco-mensal" v-model.number="monthly" data-test="preco-mensal" type="number" min="5" step="0.01" class="input" />
       </div>
       <div class="space-y-1">
         <label for="preco-anual" class="field-label">Anual (R$)</label>
-        <input id="preco-anual" v-model.number="annual" data-test="preco-anual" type="number" min="0" step="0.01" class="input" />
+        <input id="preco-anual" v-model.number="annual" data-test="preco-anual" type="number" min="5" step="0.01" class="input" />
       </div>
       <div class="space-y-1">
         <label for="dias-teste" class="field-label">Dias de teste</label>
