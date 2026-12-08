@@ -41,6 +41,7 @@ describe('cadastro', () => {
     await wrapper.get('#name').setValue('Ana')
     await wrapper.get('#email').setValue('ana@empresa.com')
     await wrapper.get('#password').setValue('Segredo@123')
+    await wrapper.get('#password-confirmation').setValue('Segredo@123')
 
     await wrapper.get('form').trigger('submit.prevent')
 
@@ -49,6 +50,7 @@ describe('cadastro', () => {
       name: 'Ana',
       email: 'ana@empresa.com',
       password: 'Segredo@123',
+      passwordConfirmation: 'Segredo@123',
       document: '529.982.247-25',
       phone: '(11) 98765-4321',
       cycle: 'monthly'
@@ -78,6 +80,7 @@ describe('cadastro', () => {
     await wrapper.get('#name').setValue('Ana')
     await wrapper.get('#email').setValue('ana@empresa.com')
     await wrapper.get('#password').setValue('Segredo@123')
+    await wrapper.get('#password-confirmation').setValue('Segredo@123')
     await wrapper.get('form').trigger('submit.prevent')
     await wrapper.vm.$nextTick()
 
@@ -111,11 +114,13 @@ describe('cadastro', () => {
       })
     )
     const wrapper = mountCadastro(signupMock)
+    await flushPromises()
 
     await wrapper.get('#company-name').setValue('Empresa Ana')
     await wrapper.get('#name').setValue('Ana')
     await wrapper.get('#email').setValue('ana@empresa.com')
     await wrapper.get('#password').setValue('Segredo@123')
+    await wrapper.get('#password-confirmation').setValue('Segredo@123')
     await wrapper.get('form').trigger('submit.prevent')
 
     const button = wrapper.get('[data-test="signup-submit"]')
@@ -127,5 +132,31 @@ describe('cadastro', () => {
     await wrapper.vm.$nextTick()
 
     expect(wrapper.get('[data-test="signup-submit"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('não cria a conta com as senhas diferentes', async () => {
+    const wrapper = mountCadastro(signupMock)
+    await flushPromises()
+
+    await wrapper.get('#password').setValue('Segredo@123')
+    await wrapper.get('#password-confirmation').setValue('Segredo@124')
+    expect(wrapper.get('[data-test="senhas-diferentes"]').text()).toBe('As senhas não são iguais.')
+
+    await wrapper.get('form').trigger('submit.prevent')
+    expect(signupMock).not.toHaveBeenCalled()
+    expect(wrapper.get('[role="alert"]').text()).toContain('As senhas não são iguais')
+  })
+
+  it('proíbe colar nos dois campos de senha', async () => {
+    const wrapper = mountCadastro(signupMock)
+    await flushPromises()
+
+    for (const id of ['#password', '#password-confirmation']) {
+      const event = new Event('paste', { cancelable: true })
+      wrapper.get(id).element.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(true)
+    }
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-test="colar-bloqueado"]').text()).toContain('colar não é permitido')
   })
 })

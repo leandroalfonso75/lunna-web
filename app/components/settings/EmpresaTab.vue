@@ -6,6 +6,7 @@ import { apiErrorMessage } from '../../lib/apiErrors'
 import type { SettingsClient } from '../../lib/settingsClient'
 import { useSessionStore } from '../../stores/session'
 import type { Company, CompanyUpdatePayload } from '../../types/api'
+import DeleteAccount from './DeleteAccount.vue'
 import SettingsSkeleton from './SettingsSkeleton.vue'
 
 /**
@@ -342,5 +343,7 @@ async function removeKey() {
         </button>
       </div>
     </form>
+
+    <DeleteAccount v-if="!loading" :settings-api="settingsApi" />
   </div>
 </template>

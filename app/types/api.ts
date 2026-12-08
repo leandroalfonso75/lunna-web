@@ -47,6 +47,12 @@ export interface Plan {
 export interface Company {
   id: string
   name: string
+  document?: string | null
+  phone?: string | null
+  /** Usuário principal (quem criou a conta): só ele pode excluir a conta. */
+  owner_user_id?: string | null
+  /** false = conta da administração do Lunna (não pode ser excluída pela tela). */
+  deletable?: boolean
   /** ERP conectado à empresa (nome para os textos da tela); null = nenhum. */
   erp?: { key: string; name: string; status: string } | null
   tax_pct: number

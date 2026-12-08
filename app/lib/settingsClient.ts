@@ -68,6 +68,11 @@ export function createSettingsClient(api: ApiFn) {
     },
 
     /** `sections`/`flags`: o que a tela de permissões mostra (vem da API, na ordem do menu). */
+    /** Exclui a conta e TODOS os dados (só o usuário principal; senha e nome exato da empresa). */
+    deleteCompany(body: { password: string; confirm_name: string }): Promise<void> {
+      return api('/api/company', { method: 'DELETE', body })
+    },
+
     listUsers(): Promise<{ users: User[]; sections: PermissionOption[]; flags: PermissionOption[] }> {
       return api('/api/users')
     },

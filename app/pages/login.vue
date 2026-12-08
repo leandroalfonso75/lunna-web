@@ -21,7 +21,11 @@ const errorMessage = ref('')
  * frase é fixa — nunca o texto da API.
  */
 const sessionExpiredNotice = computed(() =>
-  route.query.motivo === 'sessao_expirada' ? 'Sua sessão expirou. Entre novamente.' : ''
+  route.query.motivo === 'sessao_expirada'
+    ? 'Sua sessão expirou. Entre novamente.'
+    : route.query.motivo === 'conta_excluida'
+      ? 'Sua conta e todos os dados dela foram excluídos do Lunna.'
+      : ''
 )
 
 const entrar = async () => {

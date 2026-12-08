@@ -31,6 +31,14 @@ const companyName = ref('')
 const name = ref('')
 const email = ref('')
 const password = ref('')
+const passwordConfirmation = ref('')
+const pasteBlocked = ref('')
+
+/** Colar e arrastar texto ficam proibidos nos campos de senha: a pessoa digita as duas vezes. */
+function blockPaste(event: Event) {
+  event.preventDefault()
+  pasteBlocked.value = 'Por segurança, digite a senha: colar não é permitido nos campos de senha.'
+}
 const showPassword = ref(false)
 const loading = ref(false)
 const errorMessage = ref('')
@@ -42,6 +50,10 @@ const criarConta = async () => {
     errorMessage.value = `A senha não atende à regra. Falta: ${problems.join(', ')}.`
     return
   }
+  if (password.value !== passwordConfirmation.value) {
+    errorMessage.value = 'As senhas não são iguais. Digite a mesma senha nos dois campos.'
+    return
+  }
   loading.value = true
   try {
     await auth.signup({
@@ -49,6 +61,7 @@ const criarConta = async () => {
       name: name.value,
       email: email.value,
       password: password.value,
+      passwordConfirmation: passwordConfirmation.value,
       document: document.value,
       phone: phone.value,
       cycle: cycle.value
@@ -159,6 +172,8 @@ const criarConta = async () => {
             minlength="8"
             aria-describedby="password-hint"
             class="input-lg pr-11"
+            @paste="blockPaste"
+            @drop="blockPaste"
           />
           <button
             type="button"
@@ -172,6 +187,26 @@ const criarConta = async () => {
           </button>
         </div>
         <p id="password-hint" class="text-[13px] text-ink-3">{{ PASSWORD_HINT }}</p>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="password-confirmation" class="field-label">Confirmar senha</label>
+        <input
+          id="password-confirmation"
+          v-model="passwordConfirmation"
+          :type="showPassword ? 'text' : 'password'"
+          autocomplete="new-password"
+          required
+          class="input-lg"
+          :aria-invalid="passwordConfirmation.length > 0 && passwordConfirmation !== password"
+          @paste="blockPaste"
+          @drop="blockPaste"
+        />
+        <p v-if="passwordConfirmation && passwordConfirmation !== password" data-test="senhas-diferentes" class="text-[13px] text-danger">
+          As senhas não são iguais.
+        </p>
+        <p v-else-if="passwordConfirmation && passwordConfirmation === password" class="text-[13px] text-success">As senhas conferem.</p>
+        <p v-if="pasteBlocked" data-test="colar-bloqueado" class="text-[13px] text-warning">{{ pasteBlocked }}</p>
       </div>
 
       <p v-if="errorMessage" role="alert" class="text-[15px] text-danger">{{ errorMessage }}</p>

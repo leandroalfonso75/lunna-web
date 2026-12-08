@@ -20,6 +20,8 @@ export interface SignupPayload {
   name: string
   email: string
   password: string
+  /** Repetição da senha (a API confere de novo). */
+  passwordConfirmation?: string
   /** CPF ou CNPJ (com ou sem pontuação). */
   document?: string
   phone?: string
@@ -56,6 +58,7 @@ export function createAuthClient(deps: AuthClientDeps) {
         name: payload.name,
         email: payload.email,
         password: payload.password,
+        password_confirmation: payload.passwordConfirmation,
         document: payload.document,
         phone: payload.phone,
         cycle: payload.cycle
