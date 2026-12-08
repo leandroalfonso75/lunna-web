@@ -1,11 +1,11 @@
 import type { UserRole } from '../types/api'
 
 /**
- * Abas de `/configuracoes`. Admin vê as três; member vê só "contas",
+ * Abas de `/configuracoes`. Admin vê todas; member vê só "contas",
  * somente leitura (a aba em si decide o que renderiza para cada papel — o
  * gate aqui é só sobre quais abas aparecem/podem ser pedidas por `?aba=`).
  */
-export type SettingsTab = 'empresa' | 'anuncios' | 'ads' | 'promocoes' | 'usuarios' | 'contas'
+export type SettingsTab = 'empresa' | 'anuncios' | 'ads' | 'promocoes' | 'usuarios' | 'contas' | 'erp'
 
 export interface SettingsTabDef {
   value: SettingsTab
@@ -21,7 +21,8 @@ export const SETTINGS_TABS: SettingsTabDef[] = [
   { value: 'ads', label: 'Ads', roles: ['admin'] },
   { value: 'promocoes', label: 'Promoções', roles: ['admin'] },
   { value: 'usuarios', label: 'Usuários', roles: ['admin'] },
-  { value: 'contas', label: 'Contas do Mercado Livre', shortLabel: 'Contas ML', roles: ['admin', 'member'] }
+  { value: 'contas', label: 'Contas do Mercado Livre', shortLabel: 'Contas ML', roles: ['admin', 'member'] },
+  { value: 'erp', label: 'ERP', roles: ['admin'] }
 ]
 
 export function visibleSettingsTabs(role: UserRole | null | undefined): SettingsTabDef[] {

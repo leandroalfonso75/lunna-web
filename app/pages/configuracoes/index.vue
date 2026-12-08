@@ -4,6 +4,7 @@ import ContasTab from '../../components/settings/ContasTab.vue'
 import AdsTab from '../../components/settings/AdsTab.vue'
 import AnunciosTab from '../../components/settings/AnunciosTab.vue'
 import EmpresaTab from '../../components/settings/EmpresaTab.vue'
+import ErpTab from '../../components/settings/ErpTab.vue'
 import PromocoesTab from '../../components/settings/PromocoesTab.vue'
 import UsuariosTab from '../../components/settings/UsuariosTab.vue'
 import { usePageHeader } from '../../composables/usePageHeader'
@@ -49,6 +50,14 @@ function tabShortLabel(tab: SettingsTabDef): string {
 // do callback sempre chega com `aba=contas`, então é lá que a conexão
 // acontece (POST /api/ml_accounts/connect) e o banner aparece.
 
+// Retorno do login do Olist: a API conclui a conexão e volta com `?aba=erp&olist=<resultado>`. Guarda o resultado
+// para o aviso da aba ERP e tira o parâmetro da URL (recarregar a página não repete o aviso).
+const olistResult = ref<string | null>(typeof route.query.olist === 'string' ? route.query.olist : null)
+if (olistResult.value) {
+  const { olist: _olist, ...rest } = route.query
+  navigateTo({ path: '/configuracoes', query: rest }, { replace: true })
+}
+
 // A barra compacta do layout (< 1024px) lê usePageHeader() — sem isto ela
 // ficaria mostrando o título/selo de sync da última página do painel
 // visitada (o estado é module-scope, ver composables/usePageHeader.ts).
@@ -67,7 +76,7 @@ watchEffect(() => {
   <div class="page space-y-6" :class="currentTab === 'promocoes' ? 'max-w-7xl' : 'max-w-4xl'">
     <header>
       <h1 class="page-title">Configurações</h1>
-      <p class="page-subtitle">Gerencie sua empresa, equipe e contas do Mercado Livre.</p>
+      <p class="page-subtitle">Gerencie sua empresa, equipe, contas do Mercado Livre e ERP.</p>
     </header>
 
     <nav class="tab-bar" aria-label="Abas de configurações" data-test="abas-configuracoes">
@@ -91,5 +100,6 @@ watchEffect(() => {
     <PromocoesTab v-else-if="currentTab === 'promocoes'" :settings-api="settingsApi" />
     <UsuariosTab v-else-if="currentTab === 'usuarios'" :settings-api="settingsApi" @loaded="usersCount = $event" />
     <ContasTab v-else-if="currentTab === 'contas'" :settings-api="settingsApi" :is-admin="session.isAdmin" @loaded="accountsCount = $event" />
+    <ErpTab v-else-if="currentTab === 'erp'" :settings-api="settingsApi" :olist-result="olistResult" />
   </div>
 </template>

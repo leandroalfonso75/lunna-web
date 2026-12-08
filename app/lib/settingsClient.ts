@@ -15,6 +15,34 @@ export interface UserUpdatePayload {
   password?: string
 }
 
+/** Situação da conexão de um ERP (hoje só o Olist traz dados; ver GET /api/erp). */
+export interface ErpConnection {
+  configured: boolean
+  connected: boolean
+  status?: string
+  error?: string | null
+  connected_at?: string
+  connected_by?: string | null
+  products_count?: number
+  costs?: { status: 'ok' | 'forbidden' | 'error' | null; checked_at: string | null }
+  last_sync?: {
+    status: 'running' | 'success' | 'failed'
+    products_count: number | null
+    error: string | null
+    started_at: string
+    finished_at: string | null
+  } | null
+}
+
+export interface ErpProvider {
+  key: string
+  name: string
+  /** false = integração ainda não pronta ("em breve"). */
+  available: boolean
+  description: string
+  connection: ErpConnection | null
+}
+
 export interface ConnectMlAccountResponse {
   code: string
   ml_account: MlAccount
@@ -75,6 +103,25 @@ export function createSettingsClient(api: ApiFn) {
 
     syncNow(accountId: string): Promise<{ run_id: string }> {
       return api(`/api/sync?account_id=${accountId}`, { method: 'POST' })
+    },
+
+    /** ERPs que a empresa pode conectar (Configurações › ERP) e a situação de cada um. */
+    listErpProviders(): Promise<{ providers: ErpProvider[] }> {
+      return api('/api/erp')
+    },
+
+    /** Só administradores: URL do Olist para autorizar (ou reautorizar); o retorno volta em `?aba=erp&olist=`. */
+    authorizeOlist(): Promise<{ url: string }> {
+      return api('/api/olist/authorize', { method: 'POST' })
+    },
+
+    syncOlist(): Promise<{ already_running: boolean }> {
+      return api('/api/olist/sync', { method: 'POST' })
+    },
+
+    /** Só administradores: apaga a conexão (os produtos já lidos ficam no Lunna). */
+    disconnectOlist(): Promise<void> {
+      return api('/api/olist', { method: 'DELETE' })
     },
 
     listSyncRuns(accountId: string, limit = 20): Promise<{ runs: SyncRun[] }> {
