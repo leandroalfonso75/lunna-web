@@ -1,4 +1,5 @@
 import type { Company, CompanyUpdatePayload, MlAccount, SyncRun, User, UserRole } from '../types/api'
+import type { PermissionOption, Permissions } from './permissions'
 
 type ApiFn = (path: string, options?: Record<string, unknown>) => Promise<any>
 
@@ -7,12 +8,14 @@ export interface UserCreatePayload {
   email: string
   password: string
   role: UserRole
+  permissions?: Permissions
 }
 
 export interface UserUpdatePayload {
   name?: string
   role?: UserRole
   password?: string
+  permissions?: Permissions
 }
 
 /** Situação da conexão de um ERP (hoje só o Olist traz dados; ver GET /api/erp). */
@@ -64,7 +67,8 @@ export function createSettingsClient(api: ApiFn) {
       return api('/api/company', { method: 'PATCH', body: payload })
     },
 
-    listUsers(): Promise<{ users: User[] }> {
+    /** `sections`/`flags`: o que a tela de permissões mostra (vem da API, na ordem do menu). */
+    listUsers(): Promise<{ users: User[]; sections: PermissionOption[]; flags: PermissionOption[] }> {
       return api('/api/users')
     },
 

@@ -18,13 +18,14 @@ import {
   SignalIcon,
   TagIcon,
   XMarkIcon, BanknotesIcon } from '@heroicons/vue/24/outline'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import ThemeToggle from '../components/ThemeToggle.vue'
 import { useAttention } from '../composables/useAttention'
 import { useLayoutPref } from '../composables/useLayoutPref'
 import { usePageHeader } from '../composables/usePageHeader'
 import { useToast } from '../composables/useToast'
 import { useSessionStore } from '../stores/session'
+import { canOpenPath } from '../lib/permissions'
 
 /**
  * Layout SaaS com menu lateral (substitui a barra superior do W1): sidebar
@@ -71,6 +72,12 @@ const NAV_SECTIONS = [
     items: [{ to: '/configuracoes', label: 'Configurações', icon: Cog6ToothIcon }]
   }
 ]
+
+// Menu só com as seções que o usuário pode ver (permissões por seção, 08/12/2026).
+const visibleNavSections = computed(() =>
+  NAV_SECTIONS.map((section) => ({ ...section, items: section.items.filter((item) => canOpenPath(session.user, item.to)) }))
+    .filter((section) => section.items.length)
+)
 
 function isActive(to: string): boolean {
   if (to === '/') return route.path === '/'
@@ -147,7 +154,7 @@ watch(() => route.fullPath, closeDrawer)
       </div>
 
       <nav class="flex flex-1 flex-col gap-5 overflow-y-auto px-3" aria-label="Navegação principal">
-        <div v-for="section in NAV_SECTIONS" :key="section.label">
+        <div v-for="section in visibleNavSections" :key="section.label">
           <p class="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">{{ section.label }}</p>
           <div class="flex flex-col gap-1">
             <NuxtLink
@@ -263,7 +270,7 @@ watch(() => route.fullPath, closeDrawer)
             </div>
 
             <nav class="flex flex-col gap-5 px-3" aria-label="Navegação principal">
-              <div v-for="section in NAV_SECTIONS" :key="section.label">
+              <div v-for="section in visibleNavSections" :key="section.label">
                 <p class="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">{{ section.label }}</p>
                 <div class="flex flex-col gap-1">
                   <NuxtLink

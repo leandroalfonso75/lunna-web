@@ -3,6 +3,7 @@ import { ArrowPathIcon, EyeIcon, EyeSlashIcon } from '@heroicons/vue/24/outline'
 import { ref } from 'vue'
 import AuthSplitLayout from '../components/auth/AuthSplitLayout.vue'
 import { apiErrorMessage } from '../lib/apiErrors'
+import { PASSWORD_HINT, passwordProblems } from '../lib/permissions'
 
 definePageMeta({ layout: false })
 
@@ -18,6 +19,11 @@ const errorMessage = ref('')
 
 const criarConta = async () => {
   errorMessage.value = ''
+  const problems = passwordProblems(password.value)
+  if (problems.length) {
+    errorMessage.value = `A senha não atende à regra. Falta: ${problems.join(', ')}.`
+    return
+  }
   loading.value = true
   try {
     await auth.signup({
@@ -85,7 +91,7 @@ const criarConta = async () => {
             <component :is="showPassword ? EyeSlashIcon : EyeIcon" class="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
-        <p id="password-hint" class="text-[13px] text-ink-3">Mínimo de 8 caracteres.</p>
+        <p id="password-hint" class="text-[13px] text-ink-3">{{ PASSWORD_HINT }}</p>
       </div>
 
       <p v-if="errorMessage" role="alert" class="text-[15px] text-danger">{{ errorMessage }}</p>

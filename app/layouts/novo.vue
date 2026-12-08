@@ -14,6 +14,7 @@ import { usePageHeader } from '../composables/usePageHeader'
 import { useTheme } from '../composables/useTheme'
 import { useToast } from '../composables/useToast'
 import { useSessionStore } from '../stores/session'
+import { canOpenPath } from '../lib/permissions'
 
 /**
  * Novo layout (27/11/2026, amostra para o usuário avaliar).
@@ -25,6 +26,11 @@ import { useSessionStore } from '../stores/session'
  * O conteúdo das páginas continua o mesmo; as páginas redesenhadas usam as classes novas (`panel`, `page-new`...).
  */
 const session = useSessionStore()
+// Menu só com as seções que o usuário pode ver (permissões por seção, 08/12/2026).
+const visibleGroups = computed(() =>
+  NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => canOpenPath(session.user, item.to)) }))
+    .filter((group) => group.items.length)
+)
 const auth = useAuth()
 const route = useRoute()
 const toast = useToast()
@@ -115,7 +121,7 @@ function toggleTheme() { theme.setTheme(isDark.value ? 'claro' : 'escuro') }
       </div>
 
       <nav class="flex-1 space-y-2 overflow-y-auto px-3 pb-2" aria-label="Navegação principal">
-        <div v-for="group in NAV_GROUPS" :key="group.label">
+        <div v-for="group in visibleGroups" :key="group.label">
           <p v-if="!collapsed" class="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-nav-ink-2">{{ group.label }}</p>
           <div v-else class="mx-auto mb-1 h-px w-6 bg-white/10" />
           <NuxtLink
@@ -226,7 +232,7 @@ function toggleTheme() { theme.setTheme(isDark.value ? 'claro' : 'escuro') }
               <button type="button" class="rounded-card p-2 text-nav-ink-2 hover:bg-nav-hover" aria-label="Fechar menu" @click="drawerOpen = false"><XMarkIcon class="h-5 w-5" /></button>
             </div>
             <nav class="flex-1 space-y-4 overflow-y-auto px-3 pb-4" aria-label="Navegação principal">
-              <div v-for="group in [...NAV_GROUPS, { label: 'Conta', items: [SETTINGS_ITEM] }]" :key="group.label">
+              <div v-for="group in [...visibleGroups, { label: 'Conta', items: [SETTINGS_ITEM] }]" :key="group.label">
                 <p class="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-nav-ink-2">{{ group.label }}</p>
                 <NuxtLink
                   v-for="item in group.items"

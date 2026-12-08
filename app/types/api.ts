@@ -12,6 +12,8 @@ export interface User {
   name: string
   email: string
   role: UserRole
+  /** Por seção: 'none' | 'view' | 'edit'; e `vendas_cpf` (boolean). Administrador vem com tudo liberado. */
+  permissions?: Record<string, 'none' | 'view' | 'edit' | boolean>
 }
 
 export interface Company {

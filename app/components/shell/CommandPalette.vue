@@ -3,6 +3,8 @@ import { Dialog, DialogPanel } from '@headlessui/vue'
 import { ArrowRightIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
 import { computed, nextTick, ref, watch } from 'vue'
 import { NAV_GROUPS, QUICK_ACTIONS, SETTINGS_ITEM, matches, type NavItem } from './navigation'
+import { canOpenPath } from '../../lib/permissions'
+import { useSessionStore } from '../../stores/session'
 
 /**
  * Busca rápida (Ctrl+K ou o campo do topo): digite parte do nome e Enter para ir à página ou à ação. Setas mudam a
@@ -12,13 +14,15 @@ const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const router = useRouter()
+const session = useSessionStore()
+const allowed = (item: NavItem) => canOpenPath(session.user, item.to)
 const query = ref('')
 const index = ref(0)
 const input = ref<HTMLInputElement | null>(null)
 
 const sections = computed(() => {
-  const pages = [...NAV_GROUPS.flatMap((g) => g.items), SETTINGS_ITEM].filter((i) => matches(i, query.value))
-  const actions = QUICK_ACTIONS.filter((i) => matches(i, query.value))
+  const pages = [...NAV_GROUPS.flatMap((g) => g.items), SETTINGS_ITEM].filter((i) => allowed(i) && matches(i, query.value))
+  const actions = QUICK_ACTIONS.filter((i) => allowed(i) && matches(i, query.value))
   return [
     ...(actions.length ? [{ label: 'Ações', items: actions }] : []),
     ...(pages.length ? [{ label: 'Ir para', items: pages }] : [])

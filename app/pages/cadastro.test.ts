@@ -32,7 +32,7 @@ describe('cadastro', () => {
     await wrapper.get('#company-name').setValue('Empresa Ana')
     await wrapper.get('#name').setValue('Ana')
     await wrapper.get('#email').setValue('ana@empresa.com')
-    await wrapper.get('#password').setValue('segredo123')
+    await wrapper.get('#password').setValue('Segredo@123')
 
     await wrapper.get('form').trigger('submit.prevent')
 
@@ -40,7 +40,7 @@ describe('cadastro', () => {
       companyName: 'Empresa Ana',
       name: 'Ana',
       email: 'ana@empresa.com',
-      password: 'segredo123'
+      password: 'Segredo@123'
     })
   })
 
@@ -56,7 +56,7 @@ describe('cadastro', () => {
     await wrapper.get('#company-name').setValue('Empresa Ana')
     await wrapper.get('#name').setValue('Ana')
     await wrapper.get('#email').setValue('ana@empresa.com')
-    await wrapper.get('#password').setValue('segredo123')
+    await wrapper.get('#password').setValue('Segredo@123')
     await wrapper.get('form').trigger('submit.prevent')
     await wrapper.vm.$nextTick()
 
@@ -94,7 +94,7 @@ describe('cadastro', () => {
     await wrapper.get('#company-name').setValue('Empresa Ana')
     await wrapper.get('#name').setValue('Ana')
     await wrapper.get('#email').setValue('ana@empresa.com')
-    await wrapper.get('#password').setValue('segredo123')
+    await wrapper.get('#password').setValue('Segredo@123')
     await wrapper.get('form').trigger('submit.prevent')
 
     const button = wrapper.get('[data-test="signup-submit"]')
