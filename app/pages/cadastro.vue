@@ -1,13 +1,31 @@
 <script setup lang="ts">
 import { ArrowPathIcon, EyeIcon, EyeSlashIcon } from '@heroicons/vue/24/outline'
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import AuthSplitLayout from '../components/auth/AuthSplitLayout.vue'
 import { apiErrorMessage } from '../lib/apiErrors'
 import { PASSWORD_HINT, passwordProblems } from '../lib/permissions'
+import { brl, formatDocument, formatPhone } from '../lib/subscription'
+import type { Plan } from '../types/api'
 
 definePageMeta({ layout: false })
 
 const auth = useAuth()
+const { $api } = useNuxtApp()
+
+// Plano (preços e dias de teste) vem da API; sem preço definido o cadastro fica fechado.
+const plan = ref<Plan | null>(null)
+const planError = ref(false)
+onMounted(async () => {
+  try {
+    plan.value = (await ($api as (p: string) => Promise<{ plan: Plan }>)('/auth/plan')).plan
+  } catch {
+    planError.value = true
+  }
+})
+
+const cycle = ref<'monthly' | 'annual'>('annual')
+const document = ref('')
+const phone = ref('')
 
 const companyName = ref('')
 const name = ref('')
@@ -30,7 +48,10 @@ const criarConta = async () => {
       companyName: companyName.value,
       name: name.value,
       email: email.value,
-      password: password.value
+      password: password.value,
+      document: document.value,
+      phone: phone.value,
+      cycle: cycle.value
     })
   } catch (error) {
     errorMessage.value = apiErrorMessage(error, 'Não foi possível criar sua conta. Confira os dados e tente de novo.')
@@ -48,13 +69,72 @@ const criarConta = async () => {
         <p class="mt-1 text-[15px] text-ink-2">Comece a acompanhar seus anúncios do Mercado Livre em minutos.</p>
       </div>
 
+      <div v-if="plan && !plan.available" role="status" data-test="cadastro-fechado" class="rounded-card bg-warning-soft px-3 py-2 text-[14px] text-warning">
+        O cadastro de novas contas ainda não está aberto. Volte em breve.
+      </div>
+      <p v-if="planError" role="alert" class="text-[14px] text-danger">Não foi possível carregar os planos agora. Recarregue a página.</p>
+
+      <fieldset v-if="plan?.available" class="space-y-2" data-test="escolha-plano">
+        <legend class="field-label">Plano {{ plan.name }}: tudo liberado, sem limites</legend>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label
+            v-for="option in (['monthly', 'annual'] as const)"
+            :key="option"
+            :data-test="`ciclo-${option}`"
+            class="cursor-pointer rounded-card border p-3"
+            :class="cycle === option ? 'border-primary bg-primary-soft' : 'border-line'"
+          >
+            <input v-model="cycle" type="radio" name="cycle" :value="option" class="sr-only" />
+            <span class="block text-[14px] font-semibold text-ink">{{ option === 'annual' ? 'Anual' : 'Mensal' }}</span>
+            <span class="block text-[18px] font-bold text-ink">
+              {{ brl(option === 'annual' ? plan.annual_price : plan.monthly_price) }}
+              <span class="text-[13px] font-normal text-ink-3">{{ option === 'annual' ? '/ano' : '/mês' }}</span>
+            </span>
+            <span v-if="option === 'annual' && plan.annual_savings" class="block text-[13px] text-success">
+              Economize {{ brl(plan.annual_savings) }} por ano
+            </span>
+          </label>
+        </div>
+        <p class="text-[13px] text-ink-3">
+          {{ plan.trial_days }} dias grátis para testar. Você só paga depois do teste e pode cancelar quando quiser.
+        </p>
+      </fieldset>
+
       <p class="rounded-card bg-info-soft px-3 py-2 text-[13px] text-info">
-        Você será o administrador da empresa e poderá convidar sua equipe em Configurações.
+        Você será o usuário principal (administrador da conta) e poderá cadastrar sua equipe e as permissões de cada um em
+        Configurações › Usuários.
       </p>
 
       <div class="space-y-1.5">
         <label for="company-name" class="field-label">Nome da empresa</label>
         <input id="company-name" v-model="companyName" type="text" autocomplete="organization" required class="input-lg" />
+      </div>
+
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="space-y-1.5">
+          <label for="document" class="field-label">CPF ou CNPJ</label>
+          <input
+            id="document"
+            :value="document"
+            type="text"
+            inputmode="numeric"
+            required
+            class="input-lg"
+            @input="document = formatDocument(($event.target as HTMLInputElement).value)"
+          />
+        </div>
+        <div class="space-y-1.5">
+          <label for="phone" class="field-label">Telefone (com DDD)</label>
+          <input
+            id="phone"
+            :value="phone"
+            type="tel"
+            autocomplete="tel"
+            required
+            class="input-lg"
+            @input="phone = formatPhone(($event.target as HTMLInputElement).value)"
+          />
+        </div>
       </div>
 
       <div class="space-y-1.5">
@@ -96,9 +176,9 @@ const criarConta = async () => {
 
       <p v-if="errorMessage" role="alert" class="text-[15px] text-danger">{{ errorMessage }}</p>
 
-      <button type="submit" :disabled="loading" data-test="signup-submit" class="btn-primary h-11 w-full text-[15px]">
+      <button type="submit" :disabled="loading || !plan?.available" data-test="signup-submit" class="btn-primary h-11 w-full text-[15px]">
         <ArrowPathIcon v-if="loading" class="h-4 w-4 animate-spin" aria-hidden="true" />
-        {{ loading ? 'Criando...' : 'Criar conta' }}
+        {{ loading ? 'Criando...' : plan?.available ? `Começar ${plan.trial_days} dias grátis` : 'Criar conta' }}
       </button>
 
       <p class="text-center text-[15px] text-ink-2">

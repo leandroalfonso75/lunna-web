@@ -17,6 +17,7 @@ export function useAuth() {
       $token.value = value
     },
     setSession: (user, company, mlAccounts) => session.setSession(user, company, mlAccounts),
+    setSubscription: (subscription) => session.setSubscription(subscription),
     clearSession: () => session.clear(),
     navigate: (path) => navigateTo(path)
   })

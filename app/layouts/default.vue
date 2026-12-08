@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import MlSyncAlert from '../components/shell/MlSyncAlert.vue'
+import SubscriptionNotice from '../components/shell/SubscriptionNotice.vue'
+import { SUBSCRIPTION_ITEM, PLATFORM_ITEM } from '../components/shell/navigation'
 import { Dialog, DialogPanel } from '@headlessui/vue'
 import {
   Bars3Icon,
@@ -69,13 +71,21 @@ const NAV_SECTIONS = [
   },
   {
     label: 'Conta',
-    items: [{ to: '/configuracoes', label: 'Configurações', icon: Cog6ToothIcon }]
+    items: [
+      { to: '/configuracoes', label: 'Configurações', icon: Cog6ToothIcon },
+      { ...SUBSCRIPTION_ITEM, adminOnly: true },
+      { ...PLATFORM_ITEM, platformOnly: true }
+    ]
   }
 ]
 
 // Menu só com as seções que o usuário pode ver (permissões por seção, 08/12/2026).
 const visibleNavSections = computed(() =>
-  NAV_SECTIONS.map((section) => ({ ...section, items: section.items.filter((item) => canOpenPath(session.user, item.to)) }))
+  NAV_SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.filter((item: { to: string; adminOnly?: boolean; platformOnly?: boolean }) =>
+      canOpenPath(session.user, item.to) && (!item.adminOnly || session.isAdmin) && (!item.platformOnly || session.isPlatformAdmin))
+  }))
     .filter((section) => section.items.length)
 )
 
@@ -319,6 +329,7 @@ watch(() => route.fullPath, closeDrawer)
       </Dialog>
 
       <main id="conteudo" class="min-w-0">
+        <SubscriptionNotice />
         <MlSyncAlert />
         <slot />
       </main>

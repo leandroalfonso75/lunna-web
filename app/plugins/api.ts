@@ -35,6 +35,14 @@ export default defineNuxtPlugin(() => {
       if (!import.meta.client) return
       useSessionStore().clear()
       navigateTo('/login?motivo=sessao_expirada')
+    },
+
+    // Assinatura inativa (teste vencido, cancelada ou bloqueada): só a tela de assinatura abre.
+    onPaymentRequired: () => {
+      if (!import.meta.client) return
+      const session = useSessionStore()
+      session.setSubscription({ ...(session.subscription ?? {}), access: false } as never)
+      navigateTo('/assinatura')
     }
   })
 

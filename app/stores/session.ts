@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import type { Company, MlAccount, User } from '../types/api'
+import type { Company, MlAccount, Subscription, User } from '../types/api'
 
 /**
  * Escolhe a conta a selecionar: mantém a atual se ainda existir, senão a
@@ -19,12 +19,16 @@ export const useSessionStore = defineStore('session', {
     company: null as Company | null,
     mlAccounts: [] as MlAccount[],
     selectedAccountId: null as string | null,
-    preferredAccountId: null as string | null
+    preferredAccountId: null as string | null,
+    subscription: null as Subscription | null
   }),
 
   getters: {
     isAuthenticated: (state) => !!state.user,
     isAdmin: (state) => state.user?.role === 'admin',
+    isPlatformAdmin: (state) => state.user?.platform_admin === true,
+    /** Pode usar o Lunna? (sem assinatura carregada ainda, não barra; a API barra de todo jeito). */
+    hasAccess: (state) => state.subscription?.access !== false,
     selectedAccount: (state): MlAccount | null =>
       state.mlAccounts.find((a) => a.id === state.selectedAccountId) ?? null
   },
@@ -34,6 +38,10 @@ export const useSessionStore = defineStore('session', {
       this.user = user
       this.company = company
       this.setAccounts(mlAccounts)
+    },
+
+    setSubscription(subscription: Subscription | null | undefined) {
+      this.subscription = subscription ?? null
     },
 
     /** Atualiza só a empresa — usado depois de `PATCH /api/company` (aba Empresa). */
@@ -56,6 +64,7 @@ export const useSessionStore = defineStore('session', {
       this.company = null
       this.mlAccounts = []
       this.selectedAccountId = null
+      this.subscription = null
     }
   }
 })

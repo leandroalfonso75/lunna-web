@@ -7,6 +7,8 @@ export interface ApiClientOptions {
   getToken: () => string | null | undefined
   /** Chamado quando a API responde 401 (sessão expirada/inválida). */
   onUnauthorized?: () => void
+  /** Chamado quando a API responde 402 (assinatura inativa: teste vencido, cancelada ou bloqueada). */
+  onPaymentRequired?: () => void
 }
 
 /**
@@ -17,7 +19,7 @@ export interface ApiClientOptions {
  * isto a cookies/sessão/navegação.
  */
 export function createApiClient(options: ApiClientOptions) {
-  const { baseURL, getToken, onUnauthorized } = options
+  const { baseURL, getToken, onUnauthorized, onPaymentRequired } = options
 
   return ofetch.create({
     baseURL,
@@ -32,6 +34,10 @@ export function createApiClient(options: ApiClientOptions) {
     },
 
     onResponseError({ request, response }) {
+      if (response.status === 402) {
+        onPaymentRequired?.()
+        return
+      }
       if (response.status !== 401 || !onUnauthorized) return
 
       // Sign-in/sign-up tratam os próprios 401 inline (credenciais

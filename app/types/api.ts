@@ -14,6 +14,34 @@ export interface User {
   role: UserRole
   /** Por seção: 'none' | 'view' | 'edit'; e `vendas_cpf` (boolean). Administrador vem com tudo liberado. */
   permissions?: Record<string, 'none' | 'view' | 'edit' | boolean>
+  /** Administrador do Lunna (painel /admin: clientes, assinaturas, preços). */
+  platform_admin?: boolean
+}
+
+export type SubscriptionStatus = 'trialing' | 'active' | 'past_due' | 'canceled' | 'courtesy'
+
+/** Assinatura da empresa (GET /api/me, /api/subscription). `access: false` = só a tela de assinatura abre. */
+export interface Subscription {
+  access: boolean
+  blocked: boolean
+  blocked_reason: string | null
+  status: SubscriptionStatus | null
+  label: string | null
+  cycle: 'monthly' | 'annual' | null
+  price: number | null
+  trial_ends_at: string | null
+  trial_days_left: number | null
+  current_period_ends_at: string | null
+}
+
+/** Plano do Lunna (GET /auth/plan). `available: false` = preços ainda não definidos, cadastro fechado. */
+export interface Plan {
+  available: boolean
+  name?: string
+  monthly_price?: number | null
+  annual_price?: number | null
+  annual_savings?: number
+  trial_days?: number
 }
 
 export interface Company {
@@ -104,6 +132,7 @@ export interface AuthResponse {
   user: User
   company: Company
   ml_accounts: MlAccount[]
+  subscription?: Subscription
 }
 
 /** `GET /api/me`. */
@@ -111,6 +140,7 @@ export interface MeResponse {
   user: User
   company: Company
   ml_accounts: MlAccount[]
+  subscription?: Subscription
 }
 
 /** Toda falha da API do Lunna. */

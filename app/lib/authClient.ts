@@ -1,4 +1,4 @@
-import type { AuthResponse, Company, MeResponse, MlAccount, User } from '../types/api'
+import type { AuthResponse, Company, MeResponse, MlAccount, Subscription, User } from '../types/api'
 
 export interface AuthClientDeps {
   /** Instância `$api` (ver lib/apiClient.ts) — já sabe a base URL. */
@@ -7,6 +7,8 @@ export interface AuthClientDeps {
   setToken: (token: string | null) => void
   /** Persiste a sessão (Pinia `useSessionStore`). */
   setSession: (user: User, company: Company, mlAccounts: MlAccount[]) => void
+  /** Guarda a situação da assinatura (opcional: os testes antigos não passam). */
+  setSubscription?: (subscription: Subscription | undefined) => void
   /** Limpa a sessão. */
   clearSession: () => void
   /** Navegação client-side (`navigateTo`). Opcional para o factory seguir testável sem Nuxt. */
@@ -18,6 +20,10 @@ export interface SignupPayload {
   name: string
   email: string
   password: string
+  /** CPF ou CNPJ (com ou sem pontuação). */
+  document?: string
+  phone?: string
+  cycle?: 'monthly' | 'annual'
 }
 
 /**
@@ -26,7 +32,7 @@ export interface SignupPayload {
  * `composables/useAuth.ts` conecta isto ao cookie real e à store de sessão.
  */
 export function createAuthClient(deps: AuthClientDeps) {
-  const { api, setToken, setSession, clearSession, navigate } = deps
+  const { api, setToken, setSession, setSubscription, clearSession, navigate } = deps
 
   const go = (path: string) => navigate?.(path)
 
@@ -37,7 +43,8 @@ export function createAuthClient(deps: AuthClientDeps) {
     })
     setToken(data.token)
     setSession(data.user, data.company, data.ml_accounts)
-    await go('/')
+    setSubscription?.(data.subscription)
+    await go(data.subscription?.access === false ? '/assinatura' : '/')
     return data
   }
 
@@ -48,11 +55,15 @@ export function createAuthClient(deps: AuthClientDeps) {
         company_name: payload.companyName,
         name: payload.name,
         email: payload.email,
-        password: payload.password
+        password: payload.password,
+        document: payload.document,
+        phone: payload.phone,
+        cycle: payload.cycle
       }
     })
     setToken(data.token)
     setSession(data.user, data.company, data.ml_accounts)
+    setSubscription?.(data.subscription)
     await go('/')
     return data
   }
@@ -71,6 +82,7 @@ export function createAuthClient(deps: AuthClientDeps) {
   async function me() {
     const data: MeResponse = await api('/api/me')
     setSession(data.user, data.company, data.ml_accounts)
+    setSubscription?.(data.subscription)
     return data
   }
 

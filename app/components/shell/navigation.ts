@@ -1,6 +1,7 @@
 import {
   ArchiveBoxIcon, BanknotesIcon, ChartBarIcon, ChatBubbleLeftRightIcon, Cog6ToothIcon, CubeIcon, EnvelopeIcon, HomeIcon,
-  ListBulletIcon, MegaphoneIcon, QuestionMarkCircleIcon, ShoppingBagIcon, SignalIcon, SparklesIcon, TagIcon
+  CreditCardIcon, ListBulletIcon, MegaphoneIcon, QuestionMarkCircleIcon, ShieldCheckIcon, ShoppingBagIcon, SignalIcon, SparklesIcon,
+  TagIcon
 } from '@heroicons/vue/24/outline'
 import type { Component } from 'vue'
 
@@ -48,6 +49,17 @@ export const NAV_GROUPS: NavGroup[] = [
 ]
 
 export const SETTINGS_ITEM: NavItem = { to: '/configuracoes', label: 'Configurações', icon: Cog6ToothIcon, keywords: 'empresa usuários contas impostos' }
+export const SUBSCRIPTION_ITEM: NavItem = { to: '/assinatura', label: 'Assinatura', icon: CreditCardIcon, keywords: 'plano pagamento teste' }
+export const PLATFORM_ITEM: NavItem = { to: '/admin', label: 'Painel do Lunna', icon: ShieldCheckIcon, keywords: 'clientes assinaturas planos preços' }
+
+/** Itens da área "Conta": Configurações; Assinatura (administrador da conta); Painel do Lunna (administrador do Lunna). */
+export function accountItems(user: { role?: string; platform_admin?: boolean } | null | undefined): NavItem[] {
+  return [
+    SETTINGS_ITEM,
+    ...(user?.role === 'admin' ? [SUBSCRIPTION_ITEM] : []),
+    ...(user?.platform_admin ? [PLATFORM_ITEM] : [])
+  ]
+}
 
 /** Atalhos de ação na busca rápida (Ctrl+K), além das páginas. */
 export const QUICK_ACTIONS: NavItem[] = [

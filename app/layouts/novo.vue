@@ -7,7 +7,8 @@ import {
 } from '@heroicons/vue/24/outline'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CommandPalette from '../components/shell/CommandPalette.vue'
-import { NAV_GROUPS, SETTINGS_ITEM, isActivePath } from '../components/shell/navigation'
+import { NAV_GROUPS, accountItems, isActivePath } from '../components/shell/navigation'
+import SubscriptionNotice from '../components/shell/SubscriptionNotice.vue'
 import { useAttention } from '../composables/useAttention'
 import { useLayoutPref } from '../composables/useLayoutPref'
 import { usePageHeader } from '../composables/usePageHeader'
@@ -147,15 +148,17 @@ function toggleTheme() { theme.setTheme(isDark.value ? 'claro' : 'escuro') }
         </div>
       </nav>
 
-      <div class="border-t border-white/10 p-3">
+      <div class="space-y-0.5 border-t border-white/10 p-3">
         <NuxtLink
-          :to="SETTINGS_ITEM.to"
+          v-for="item in accountItems(session.user)"
+          :key="item.to"
+          :to="item.to"
           class="flex items-center gap-3 rounded-card px-2.5 py-1.5 text-[13.5px] font-medium"
-          :class="[isActivePath(route.path, SETTINGS_ITEM.to) ? 'bg-nav-active text-white' : 'text-nav-ink-2 hover:bg-nav-hover hover:text-nav-ink', collapsed ? 'justify-center' : '']"
-          :title="collapsed ? SETTINGS_ITEM.label : undefined"
+          :class="[isActivePath(route.path, item.to) ? 'bg-nav-active text-white' : 'text-nav-ink-2 hover:bg-nav-hover hover:text-nav-ink', collapsed ? 'justify-center' : '']"
+          :title="collapsed ? item.label : undefined"
         >
-          <component :is="SETTINGS_ITEM.icon" class="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
-          <span v-if="!collapsed">{{ SETTINGS_ITEM.label }}</span>
+          <component :is="item.icon" class="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
+          <span v-if="!collapsed">{{ item.label }}</span>
         </NuxtLink>
       </div>
     </aside>
@@ -232,7 +235,7 @@ function toggleTheme() { theme.setTheme(isDark.value ? 'claro' : 'escuro') }
               <button type="button" class="rounded-card p-2 text-nav-ink-2 hover:bg-nav-hover" aria-label="Fechar menu" @click="drawerOpen = false"><XMarkIcon class="h-5 w-5" /></button>
             </div>
             <nav class="flex-1 space-y-4 overflow-y-auto px-3 pb-4" aria-label="Navegação principal">
-              <div v-for="group in [...visibleGroups, { label: 'Conta', items: [SETTINGS_ITEM] }]" :key="group.label">
+              <div v-for="group in [...visibleGroups, { label: 'Conta', items: accountItems(session.user) }]" :key="group.label">
                 <p class="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-nav-ink-2">{{ group.label }}</p>
                 <NuxtLink
                   v-for="item in group.items"
@@ -252,6 +255,7 @@ function toggleTheme() { theme.setTheme(isDark.value ? 'claro' : 'escuro') }
       </Dialog>
 
       <main id="conteudo" class="min-w-0 flex-1">
+        <SubscriptionNotice />
         <MlSyncAlert />
         <slot />
       </main>

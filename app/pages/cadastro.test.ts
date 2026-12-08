@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import CadastroPage from './cadastro.vue'
 
 /**
  * `cadastro.vue` usa `definePageMeta`/`useAuth` (globais auto-importados do
  * Nuxt) — fora do runtime real, stubamos como global antes de montar.
  */
-function mountCadastro(signupMock: ReturnType<typeof vi.fn>) {
+const OPEN_PLAN = { available: true, name: 'Lunna', monthly_price: 199.9, annual_price: 1999, annual_savings: 399.8, trial_days: 14 }
+
+function mountCadastro(signupMock: ReturnType<typeof vi.fn>, plan: Record<string, unknown> = OPEN_PLAN) {
   vi.stubGlobal('definePageMeta', vi.fn())
   vi.stubGlobal('useAuth', () => ({ signup: signupMock }))
+  vi.stubGlobal('useNuxtApp', () => ({ $api: vi.fn().mockResolvedValue({ plan }) }))
 
   return mount(CadastroPage, {
     global: {
@@ -26,9 +29,14 @@ describe('cadastro', () => {
     signupMock = vi.fn().mockResolvedValue(undefined)
   })
 
-  it('envia companyName/name/email/password ao criar conta', async () => {
+  it('envia empresa, CPF/CNPJ, telefone, nome, e-mail, senha e o ciclo escolhido', async () => {
     const wrapper = mountCadastro(signupMock)
+    await flushPromises()
 
+    expect(wrapper.get('[data-test="ciclo-annual"]').text()).toMatch(/Economize R\$\s399,80/)
+    await wrapper.get('[data-test="ciclo-monthly"] input').setValue(true)
+    await wrapper.get('#document').setValue('52998224725')
+    await wrapper.get('#phone').setValue('11987654321')
     await wrapper.get('#company-name').setValue('Empresa Ana')
     await wrapper.get('#name').setValue('Ana')
     await wrapper.get('#email').setValue('ana@empresa.com')
@@ -40,8 +48,20 @@ describe('cadastro', () => {
       companyName: 'Empresa Ana',
       name: 'Ana',
       email: 'ana@empresa.com',
-      password: 'Segredo@123'
+      password: 'Segredo@123',
+      document: '529.982.247-25',
+      phone: '(11) 98765-4321',
+      cycle: 'monthly'
     })
+    expect(wrapper.get('[data-test="signup-submit"]').text()).toContain('Começar 14 dias grátis')
+  })
+
+  it('cadastro fechado enquanto o plano não tem preço', async () => {
+    const wrapper = mountCadastro(signupMock, { available: false })
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="cadastro-fechado"]').text()).toContain('ainda não está aberto')
+    expect(wrapper.get('[data-test="signup-submit"]').attributes('disabled')).toBeDefined()
   })
 
   it('o campo de senha exige mínimo de 8 caracteres', () => {
@@ -52,6 +72,7 @@ describe('cadastro', () => {
   it('mostra a mensagem de erro da API quando o cadastro falha', async () => {
     signupMock.mockRejectedValue({ data: { errors: ['E-mail já cadastrado.'] } })
     const wrapper = mountCadastro(signupMock)
+    await flushPromises()
 
     await wrapper.get('#company-name').setValue('Empresa Ana')
     await wrapper.get('#name').setValue('Ana')
