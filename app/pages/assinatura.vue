@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, watchEffect } from 'vue'
+import DeleteAccount from '../components/settings/DeleteAccount.vue'
 import { usePageHeader } from '../composables/usePageHeader'
 import { brl, cycleLabel, dateBR } from '../lib/subscription'
 import { useSessionStore } from '../stores/session'
@@ -8,10 +9,12 @@ import type { Plan, Subscription } from '../types/api'
 /**
  * Assinatura da empresa: situação, plano, ciclo e preço, fim do teste. Abre mesmo com a assinatura inativa (é para onde
  * o Lunna manda quando o teste venceu ou a conta foi bloqueada). O pagamento online (Asaas) entra na próxima etapa.
+ * No fim, para administradores, a área "Excluir conta" (a mesma do fim de Configurações › Empresa).
  */
 const { $api } = useNuxtApp()
 const session = useSessionStore()
 const auth = useAuth()
+const settingsApi = useSettings()
 
 const subscription = ref<Subscription | null>(null)
 const plan = ref<Plan | null>(null)
@@ -116,6 +119,8 @@ watchEffect(() => {
       </section>
 
       <button v-if="!subscription.access" type="button" class="btn-secondary" @click="auth.logout()">Sair</button>
+
+      <DeleteAccount v-if="session.isAdmin" :settings-api="settingsApi" />
     </template>
   </div>
 </template>
