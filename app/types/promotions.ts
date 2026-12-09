@@ -134,6 +134,8 @@ export interface PromotionItemRow {
   unreachable?: { min_pct: number; full_price_margin: number | null; closest: PromotionOfferShort | null; loss: boolean } | null
   /** O que só o usuário resolve neste anúncio (09/12/2026): limites, sem_custo, prejuizo, catalogo. */
   needs?: string[]
+  /** Tem aviso de catálogo para análise manual. */
+  catalog_alert?: boolean
   scheduled?: { effective_at: string; name: string | null; type: string | null; price: number | null; margin_pct: number | null; label: string | null } | null
   /** Em "Para revisar": a regra que barrou a promoção atual e as que barraram as ofertas. */
   review: {

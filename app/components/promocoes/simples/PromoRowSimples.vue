@@ -14,7 +14,7 @@ import type { PromotionItemRow } from '../../../types/promotions'
 const props = defineProps<{ row: PromotionItemRow; selected: boolean; nested?: boolean; isAdmin?: boolean; busy?: boolean }>()
 /** dismiss/undismiss: "Ciente, nada a fazer" (e desfazer); resolve: "Resolvido, aplicar promoção" (sem custo). */
 const emit = defineEmits<{ toggle: []; dismiss: []; undismiss: []; resolve: [] }>()
-const canDismiss = computed(() => (props.row.needs ?? []).some((n) => n === 'limites' || n === 'prejuizo'))
+const canDismiss = computed(() => (props.row.needs ?? []).some((n) => n === 'limites' || n === 'prejuizo' || n === 'catalogo'))
 const canResolve = computed(() => (props.row.needs ?? []).includes('sem_custo'))
 const canUndo = computed(() => state.value === 'dismissed')
 

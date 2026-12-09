@@ -74,6 +74,8 @@ interface SimpleRowLike {
   /** Tipos de "Precisa de você" vindos da API (a mesma fonte do Resumo e dos filtros). */
   needs?: string[]
   review_dismissed?: boolean
+  /** Tem aviso de catálogo para análise manual (o "Ciente" vale também para ele). */
+  catalog_alert?: boolean
 }
 
 export function simpleState(row: SimpleRowLike): SimpleState {
@@ -88,7 +90,7 @@ export function simpleState(row: SimpleRowLike): SimpleState {
     if (k === 'minima_inalcancavel' && row.unreachable?.loss) return 'needs_you'
   }
   if (row.manual) return 'manual'
-  if ((k === 'para_revisar' || k === 'minima_inalcancavel') && row.review_dismissed) return 'dismissed'
+  if ((k === 'para_revisar' || k === 'minima_inalcancavel' || row.catalog_alert) && row.review_dismissed) return 'dismissed'
   if (k === 'para_revisar') return 'needs_you'
   if (k === 'minima_inalcancavel') return row.unreachable?.loss ? 'dismissed' : 'unreachable'
   if (k === 'programado') return 'scheduled'

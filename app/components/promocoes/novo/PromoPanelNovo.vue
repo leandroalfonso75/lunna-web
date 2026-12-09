@@ -48,6 +48,8 @@ const {
 const session = useSessionStore()
 const followProduct = computed(() => session.company?.promo_limits_follow_product ?? false)
 const simpleRule = computed(() => session.company?.promo_engine === 'nova')
+/** O card da oferta está na tela (o botão dela vai dentro dele; senão fica na linha de ações). */
+const hasCol = (tone: 'ok' | 'blocked' | 'fit') => !!today.value && cols.value.some((c) => c.tone === tone)
 
 /** Ação pedida na linha da lista: abre a confirmação assim que as ofertas chegam (nunca aplica sozinho). */
 watch(() => [props.detail, props.autoAction] as const, ([d, a]) => {
@@ -135,6 +137,8 @@ const name = (o: { name: string | null; label: string }) => o.name || o.label
             <p class="mt-1.5 text-[15px] font-bold" :class="(today.profit ?? 0) < 0 ? 'text-danger' : 'text-success'" data-numeric>{{ brl(today.profit) }} <span class="text-[13px] font-semibold">· {{ pct(today.margin) }}</span></p>
             <p class="text-[12px] text-ink-3">lucro real por unidade (pós Ads)</p>
             <p v-if="today.validity" class="mt-1 text-[12px] text-ink-3" data-test="validade-hoje">Validade: {{ today.validity }}</p>
+            <!-- cada botão fica no card da oferta a que se refere (pedido do usuário em 09/12/2026) -->
+            <button v-if="isAdmin && detail.current" type="button" class="nbtn-ghost nbtn-sm mt-3" :disabled="acting" data-test="sair-card" @click="askLeave">Sair da promoção</button>
           </div>
           <div v-if="cols.length" class="hidden items-center justify-center text-ink-3 md:flex" aria-hidden="true"><ArrowLongRightIcon class="h-7 w-7" /></div>
           <div v-for="c in cols" :key="c.title" class="relative rounded-[12px] border-2 bg-surface p-4" :class="COLUMN_STYLE[c.tone]" :data-test="c.tone === 'fit' ? 'coluna-cabivel' : undefined">
@@ -144,6 +148,23 @@ const name = (o: { name: string | null; label: string }) => o.name || o.label
             <p class="mt-1.5 text-[15px] font-bold" :class="(c.profit ?? 0) < 0 ? 'text-danger' : 'text-success'" data-numeric>{{ brl(c.profit) }} <span class="text-[13px] font-semibold">· {{ pct(c.margin) }}</span></p>
             <p class="text-[12px] text-ink-3">lucro real por unidade (pós Ads)</p>
             <p v-if="c.validity" class="mt-1 text-[12px] text-ink-3" data-test="validade-melhor">Validade: {{ c.validity }}</p>
+            <div v-if="isAdmin" class="mt-3">
+              <template v-if="c.tone === 'ok' && primary === 'best'">
+                <button v-if="lowering" type="button" class="nbtn-secondary w-full" :disabled="acting" data-test="aplicar-melhor" @click="askBest">
+                  Baixar o preço até o alvo ({{ brl(detail.gain) }}/un.)
+                </button>
+                <button v-else type="button" class="nbtn-primary w-full" :disabled="acting" data-test="aplicar-melhor" @click="askBest">
+                  <SparklesIcon class="h-5 w-5" aria-hidden="true" /> Aplicar a melhor oferta
+                </button>
+              </template>
+              <button v-else-if="c.tone === 'blocked' && blocked && !blocked.hard" type="button" class="nbtn-warning w-full" :disabled="acting" data-test="aplicar-mesmo-assim" @click="askForce">
+                Aplicar mesmo assim ({{ brl(blocked.short.price) }})
+              </button>
+              <button v-else-if="c.tone === 'fit' && fitting" type="button" :class="primary === 'fitting' ? 'nbtn-success w-full' : 'nbtn-secondary w-full'" :disabled="acting" data-test="aplicar-cabivel"
+                :title="fitting.soft_reason ?? 'cabe nas regras'" @click="askFitting">
+                Aplicar a cabível ({{ brl(fitting.price) }})
+              </button>
+            </div>
             <span v-if="c.tone === 'ok' && detail.gain" class="absolute -top-3 right-3 rounded-full px-2.5 py-0.5 text-[13px] font-bold shadow-card" :class="detail.gain > 0 ? 'bg-success text-white' : 'bg-surface-2 text-ink-2'" data-numeric>
               {{ detail.gain > 0 ? '+' : '' }}{{ brl(detail.gain) }}/un.{{ detail.gain < 0 ? ' para vender mais barato' : '' }}
             </span>
@@ -156,20 +177,20 @@ const name = (o: { name: string | null; label: string }) => o.name || o.label
 
         <!-- ações -->
         <div v-if="isAdmin" class="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
-          <button v-if="primary === 'best' && lowering" type="button" class="nbtn-secondary nbtn-lg" :disabled="acting" data-test="aplicar-melhor" @click="askBest">
+          <button v-if="primary === 'best' && lowering && !hasCol('ok')" type="button" class="nbtn-secondary nbtn-lg" :disabled="acting" data-test="aplicar-melhor" @click="askBest">
             Baixar o preço até o alvo ({{ brl(detail.gain) }}/un.)
           </button>
-          <button v-else-if="primary === 'best'" type="button" class="nbtn-primary nbtn-lg" :disabled="acting" data-test="aplicar-melhor" @click="askBest">
+          <button v-else-if="primary === 'best' && !hasCol('ok')" type="button" class="nbtn-primary nbtn-lg" :disabled="acting" data-test="aplicar-melhor" @click="askBest">
             <SparklesIcon class="h-5 w-5" aria-hidden="true" /> Aplicar a melhor oferta
           </button>
-          <button v-if="fitting && (primary === 'fitting' || blocked)" type="button" :class="primary === 'fitting' ? 'nbtn-success nbtn-lg' : 'nbtn-secondary'" :disabled="acting" data-test="aplicar-cabivel"
+          <button v-if="fitting && (primary === 'fitting' || blocked) && !hasCol('fit')" type="button" :class="primary === 'fitting' ? 'nbtn-success nbtn-lg' : 'nbtn-secondary'" :disabled="acting" data-test="aplicar-cabivel"
             :title="fitting.soft_reason ?? 'cabe nas regras'" @click="askFitting">
             Aplicar a cabível ({{ brl(fitting.price) }})
           </button>
-          <button v-if="blocked && !blocked.hard" type="button" class="nbtn-warning" :disabled="acting" data-test="aplicar-mesmo-assim" @click="askForce">
+          <button v-if="blocked && !blocked.hard && !hasCol('blocked')" type="button" class="nbtn-warning" :disabled="acting" data-test="aplicar-mesmo-assim" @click="askForce">
             Aplicar mesmo assim ({{ brl(blocked.short.price) }})
           </button>
-          <button v-if="detail.current" type="button" class="nbtn-ghost" :disabled="acting" @click="askLeave">Sair da promoção</button>
+          <button v-if="detail.current && !today" type="button" class="nbtn-ghost" :disabled="acting" @click="askLeave">Sair da promoção</button>
           <button v-if="detail.status.key === 'para_revisar' && !detail.manual" type="button" class="nbtn-secondary" :disabled="acting || reviewBusy"
             :data-test="detail.review_dismissed ? 'voltar-revisar' : 'ciente'"
             :title="detail.review_dismissed ? 'Volta o anúncio para a guia Para revisar' : 'Tira o anúncio de Para revisar sem mudar nada nele (ele volta se sair da revisão e entrar de novo)'"
@@ -234,11 +255,14 @@ const name = (o: { name: string | null; label: string }) => o.name || o.label
       <!-- fora das regras -->
       <div v-if="!detail.review && blockedOffers.length" class="panel p-5" data-test="barradas-resumo">
         <p class="panel-title">Ofertas barradas pelas suas regras ({{ blockedOffers.length }})</p>
-        <p class="panel-sub">O anúncio está na melhor oferta dentro das regras. Estas ficaram de fora; na tabela de ofertas, cada uma tem "Aplicar mesmo assim".</p>
-        <ul class="mt-2 space-y-1">
-          <li v-for="(o, i) in blockedOffers" :key="i">
-            <span class="font-semibold text-ink">{{ name(o) }}</span> · {{ o.price ? brl(o.price) : '—' }}<template v-if="o.margin_pct !== null"> · margem {{ pct(o.margin_pct) }}</template><template v-if="o.profit !== null"> · lucro {{ brl(o.profit) }}</template>
-            · <span class="text-danger">{{ o.reason }}</span>
+        <p class="panel-sub">O anúncio está na melhor oferta dentro das regras. Estas ficaram de fora; cada uma tem o seu "Aplicar mesmo assim".</p>
+        <ul class="mt-2 space-y-2">
+          <li v-for="(o, i) in blockedOffers" :key="i" class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[10px] border border-line px-3 py-2">
+            <span class="min-w-0 flex-1">
+              <span class="font-semibold text-ink">{{ name(o) }}</span> · {{ o.price ? brl(o.price) : '—' }}<template v-if="o.margin_pct !== null"> · margem {{ pct(o.margin_pct) }}</template><template v-if="o.profit !== null"> · lucro {{ brl(o.profit) }}</template>
+              · <span class="text-danger">{{ o.reason }}</span>
+            </span>
+            <button v-if="isAdmin && forceable(o)" type="button" class="nbtn-warning nbtn-sm" :disabled="acting" data-test="aplicar-mesmo-assim-barrada" @click="askForceOffer(o)">Aplicar mesmo assim</button>
           </li>
         </ul>
       </div>
@@ -329,7 +353,6 @@ const name = (o: { name: string | null; label: string }) => o.name || o.label
                 <th scope="col" class="!text-right">Tarifa</th>
                 <th scope="col" class="!text-right">Margem real</th>
                 <th scope="col">Validade</th>
-                <th v-if="isAdmin" scope="col"><span class="sr-only">Ação</span></th>
               </tr>
             </thead>
             <tbody>
@@ -338,6 +361,13 @@ const name = (o: { name: string | null; label: string }) => o.name || o.label
                   <span class="font-semibold" :class="o.valid ? 'text-ink' : ''">{{ name(o) }}</span>
                   <span class="block text-[12px] text-ink-3">{{ o.label }}<template v-if="o.flexible"> · faixa {{ range(o) }}</template><template v-if="o.stock_reserved"> · reserva {{ o.stock_reserved }} un.</template></span>
                   <span v-if="isBest(o)" class="badge-success mt-1">★ Melhor margem</span>
+                  <!-- o botão fica junto da oferta (não numa coluna no fim, que some ao rolar; 09/12/2026) -->
+                  <div v-if="isAdmin" class="mt-1.5">
+                    <button v-if="o.valid && o.action !== 'manter' && JOINABLE.includes(o.type)" type="button" class="nbtn-secondary nbtn-sm" :disabled="acting" data-test="entrar-oferta" @click="askOffer(o)">
+                      {{ o.action === 'editar_preco' ? 'Ajustar' : 'Entrar' }}
+                    </button>
+                    <button v-else-if="forceable(o)" type="button" class="nbtn-warning nbtn-sm" :disabled="acting" data-test="aplicar-mesmo-assim-oferta" @click="askForceOffer(o)">Aplicar mesmo assim</button>
+                  </div>
                 </td>
                 <td class="!py-2.5">
                   {{ ACTION[o.action] }}
@@ -352,12 +382,6 @@ const name = (o: { name: string | null; label: string }) => o.name || o.label
                   <span v-if="o.profit !== null" class="block text-[12px] font-normal text-ink-3">{{ brl(o.profit) }}</span>
                 </td>
                 <td class="!py-2.5 text-[13px]">{{ promotionValidity(o, true) }}</td>
-                <td v-if="isAdmin" class="!py-2.5 text-right">
-                  <button v-if="o.valid && o.action !== 'manter' && JOINABLE.includes(o.type)" type="button" class="nbtn-secondary nbtn-sm" :disabled="acting" @click="askOffer(o)">
-                    {{ o.action === 'editar_preco' ? 'Ajustar' : 'Entrar' }}
-                  </button>
-                  <button v-else-if="forceable(o)" type="button" class="nbtn-warning nbtn-sm" :disabled="acting" data-test="aplicar-mesmo-assim-oferta" @click="askForceOffer(o)">Aplicar mesmo assim</button>
-                </td>
               </tr>
             </tbody>
           </table>

@@ -134,7 +134,7 @@ function siblingsOf(row: PromotionItemRow, kind: Pending['kind']) {
   const same = (c: PromotionItemRow) => {
     if (kind === 'resolve') return (c.needs ?? []).includes('sem_custo')
     if (kind === 'undismiss') return simpleState(c) === 'dismissed'
-    const mine: string[] = (row.needs ?? []).filter((n) => n === 'limites' || n === 'prejuizo')
+    const mine: string[] = (row.needs ?? []).filter((n) => n === 'limites' || n === 'prejuizo' || n === 'catalogo')
     return (c.needs ?? []).some((n) => mine.includes(n))
   }
   return group.children.filter((c) => c.item_id !== row.item_id && same(c)).map((c) => ({ item_id: c.item_id, title: c.title }))
