@@ -1,5 +1,5 @@
 import type {
-  PromotionActionLog, PromotionActionResult, PromotionAutomation, PromotionItemDetail, PromotionRunDetail, PromotionRunsResponse, PromotionSettingsInput,
+  PromotionActionLog, PromotionActionResult, PromotionAutomation, PromotionItemDetail, PromotionOverview, PromotionRunDetail, PromotionRunsResponse, PromotionSettingsInput,
   PromotionSpread, PromotionsFilters, PromotionsResponse, PromotionTarget
 } from '../types/promotions'
 
@@ -36,7 +36,15 @@ export function createPromotionsClient(api: ApiFn) {
           min_margin_pct: field(input.min_margin_pct), max_margin_pct: field(input.max_margin_pct),
           min_price: field(input.min_price), max_price: field(input.max_price),
           apply_to_sku: input.apply_to_sku, apply_to_variations: input.apply_to_variations,
-          rules_note: input.rules_note.trim()
+          rules_note: input.rules_note.trim(),
+          ...(input.only_this ? { only_this: true } : {}),
+          ...(input.temp_enabled === undefined ? {} : input.temp_enabled && input.temp_until
+            ? {
+                temp_limit_mode: input.temp_limit_mode ?? 'margin', temp_until: input.temp_until,
+                temp_min_margin_pct: field(input.temp_min_margin_pct ?? ''), temp_max_margin_pct: field(input.temp_max_margin_pct ?? ''),
+                temp_min_price: field(input.temp_min_price ?? ''), temp_max_price: field(input.temp_max_price ?? '')
+              }
+            : { clear_temp: true })
         }
       })
     },
@@ -49,8 +57,16 @@ export function createPromotionsClient(api: ApiFn) {
       })
     },
     /** "Ciente, nada a ser feito": tira o anúncio de "Para revisar" (dismissed = false devolve). Só administradores. */
-    setReviewDismissed(accountId: string, itemId: string, dismissed: boolean): Promise<PromotionItemDetail> {
-      return api(`/api/promotions/items/${itemId}/review_dismissed`, { method: 'PATCH', query: { account_id: accountId }, body: { dismissed } })
+    setReviewDismissed(accountId: string, itemId: string, dismissed: boolean, alsoItemIds: string[] = []): Promise<PromotionItemDetail & { updated?: number }> {
+      return api(`/api/promotions/items/${itemId}/review_dismissed`, {
+        method: 'PATCH', query: { account_id: accountId }, body: alsoItemIds.length ? { dismissed, also_item_ids: alsoItemIds } : { dismissed }
+      })
+    },
+    /** "Sem custo" → "Resolvido, aplicar promoção": relê o custo e aplica a melhor oferta (ou avisa que o custo não chegou). */
+    costResolved(accountId: string, itemId: string, alsoItemIds: string[] = []): Promise<{ results: { item_id: string; ok: boolean; message: string }[] }> {
+      return api(`/api/promotions/items/${itemId}/cost_resolved`, {
+        method: 'POST', query: { account_id: accountId }, body: alsoItemIds.length ? { also_item_ids: alsoItemIds } : {}
+      })
     },
     /** CSV com todas as promoções da Central e os anúncios de cada uma (ativos e candidatos). */
     export(accountId: string): Promise<Blob> {
@@ -72,6 +88,10 @@ export function createPromotionsClient(api: ApiFn) {
     /** Aplica a melhor oferta em vários anúncios, em fila no servidor. Só administradores. */
     applyBest(accountId: string, itemIds: string[]): Promise<{ queued: number }> {
       return api('/api/promotions/apply_best', { method: 'POST', query: { account_id: accountId }, body: { item_ids: itemIds } })
+    },
+    /** Aba Resumo: regra, rotina, o que o Lunna fez nos últimos 7 dias e as últimas mudanças. */
+    overview(accountId: string): Promise<PromotionOverview> {
+      return api('/api/promotions/overview', { query: { account_id: accountId } })
     },
     actions(accountId: string): Promise<{ actions: PromotionActionLog[] }> {
       return api('/api/promotions/actions', { query: { account_id: accountId } })

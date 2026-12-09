@@ -79,6 +79,14 @@ export interface Company {
   promo_price_target?: 'min' | 'max'
   promo_allow_price_increase?: boolean
   promo_allow_lightning?: boolean
+  /** Regra de escolha das promoções (09/12/2026): "atual" ou "nova" (lucro em R$, menor preço, sem trava de lucro). */
+  promo_engine?: 'atual' | 'nova'
+  /** Limites do produto valem para todas as variações e anúncios do SKU (padrão ligado). */
+  promo_limits_follow_product?: boolean
+  /** Renovar o desconto próprio quando ele vence (regra nova). */
+  promo_renew_own_discount?: boolean
+  /** Teto de desconto sobre o preço cheio (%); null = sem teto. */
+  promo_max_discount_pct?: number | null
   abc_cut_a: number
   abc_cut_b: number
   group_up_pct: number
