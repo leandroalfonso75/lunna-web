@@ -111,5 +111,5 @@ export const SIMPLE_BADGE: Record<SimpleState, string> = {
 /** Rótulos dos tipos de "Precisa de você" (mesma ordem do Resumo). */
 export const NEED_LABEL: Record<string, string> = {
   limites: 'Nenhum preço cabe nos limites', sem_custo: 'Sem custo do produto', prejuizo: 'Prejuízo em qualquer oferta',
-  regra_texto: 'Regras escritas em texto', catalogo: 'Catálogo para análise manual'
+  catalogo: 'Catálogo para análise manual'
 }

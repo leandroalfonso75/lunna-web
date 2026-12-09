@@ -132,7 +132,7 @@ export interface PromotionItemRow {
   /** Status "Programado": a troca que a automação já marcou para quando a promoção atual acabar. */
   /** Status "Mínima inalcançável": nem o preço cheio atinge a mínima; a oferta mais perto dela (a que a automação usa). */
   unreachable?: { min_pct: number; full_price_margin: number | null; closest: PromotionOfferShort | null; loss: boolean } | null
-  /** O que só o usuário resolve neste anúncio (09/12/2026): limites, sem_custo, prejuizo, regra_texto, catalogo. */
+  /** O que só o usuário resolve neste anúncio (09/12/2026): limites, sem_custo, prejuizo, catalogo. */
   needs?: string[]
   scheduled?: { effective_at: string; name: string | null; type: string | null; price: number | null; margin_pct: number | null; label: string | null } | null
   /** Em "Para revisar": a regra que barrou a promoção atual e as que barraram as ofertas. */
@@ -292,7 +292,7 @@ export interface PromotionsResponse {
     /** Regra nova: nenhuma oferta cabe, mas o preço cheio cabe (nada a fazer). */
     full_price?: number
     /** O que só o usuário resolve (aba Resumo). */
-    needs_you?: { total?: number; no_cost: number; review: number; loss: number; text_rules: number; catalog?: number }
+    needs_you?: { total?: number; no_cost: number; review: number; loss: number; text_rules?: number; catalog?: number }
   }
   counts: Record<string, number>
   items: PromotionListRow[]

@@ -55,7 +55,7 @@ const CHIPS = [
   { value: 'revisar_ciente', label: 'Ciente' }
 ]
 /** Subfiltros de "Precisa de você": os mesmos tipos e contagens do Resumo (uma fonte só, `needs` da API). */
-const NEED_CHIPS = ['limites', 'sem_custo', 'prejuizo', 'regra_texto', 'catalogo'].map((k) => ({ value: `precisa_${k}`, key: k, label: NEED_LABEL[k] ?? k }))
+const NEED_CHIPS = ['limites', 'sem_custo', 'prejuizo', 'catalogo'].map((k) => ({ value: `precisa_${k}`, key: k, label: NEED_LABEL[k] ?? k }))
 const inNeeds = computed(() => chip.value.startsWith('precisa_'))
 
 function syncUrl() {
@@ -106,7 +106,7 @@ watch(() => session.selectedAccountId, () => loadOverview())
 /** A conta pode chegar depois da montagem (ou a API estar reiniciando): tenta de novo quando a lista carrega. */
 watch(() => response.value, (r) => { if (r && !overview.value) loadOverview() })
 
-const needs = computed(() => response.value?.summary.needs_you ?? { total: 0, no_cost: 0, review: 0, loss: 0, text_rules: 0, catalog: 0 })
+const needs = computed(() => response.value?.summary.needs_you ?? { total: 0, no_cost: 0, review: 0, loss: 0, catalog: 0 })
 /** Anúncios distintos que precisam de você: o mesmo número do filtro "Precisa de você" em Anúncios. */
 const needsTotal = computed(() => needs.value.total ?? response.value?.counts.precisa_voce ?? 0)
 const resolved = computed(() => {
@@ -119,7 +119,6 @@ const needItems = computed(() => [
   { key: 'review', count: needs.value.review, title: NEED_LABEL.limites, text: 'Os limites do produto não deixam nenhuma oferta nem o preço cheio. Ajuste a margem ou o valor nos limites, ou marque "Ciente".', go: () => openTab('anuncios', 'precisa_limites') },
   { key: 'no_cost', count: needs.value.no_cost, title: NEED_LABEL.sem_custo, text: 'Cadastre o custo no ERP, aguarde até 3 minutos e use "Resolvido, aplicar promoção".', go: () => openTab('anuncios', 'precisa_sem_custo') },
   { key: 'loss', count: needs.value.loss, title: NEED_LABEL.prejuizo, text: 'Nem o preço cheio cobre os custos. Reveja o preço cheio ou o custo, ou marque "Ciente".', go: () => openTab('anuncios', 'precisa_prejuizo') },
-  { key: 'text', count: needs.value.text_rules, title: NEED_LABEL.regra_texto, text: 'A rotina não lê texto: troque por um limite com data no detalhe do anúncio.', go: () => openTab('anuncios', 'precisa_regra_texto') },
   { key: 'catalog', count: needs.value.catalog ?? 0, title: NEED_LABEL.catalogo, text: 'Mesmo voltando ao preço anterior, não estão ganhando o catálogo.', go: () => openTab('anuncios', 'precisa_catalogo') }
 ].filter((n) => n.count > 0))
 

@@ -37,7 +37,6 @@ const note = computed(() => {
       if (r.needs?.includes('prejuizo') || r.unreachable?.loss) return 'prejuízo em qualquer oferta: reveja o custo ou o preço'
       if (r.needs?.includes('limites')) return r.review?.label ?? 'nenhum preço cabe nos limites'
       if (r.needs?.includes('catalogo')) return 'catálogo não está ganhando nem no preço anterior: analise'
-      if (r.needs?.includes('regra_texto')) return 'regra escrita em texto: troque por um limite com data no detalhe'
       return r.review?.label ?? 'nenhum preço cabe nos limites'
     case 'dismissed':
       return 'você marcou ciente; volta a aparecer quando a promoção mudar'
@@ -81,10 +80,9 @@ const limitText = computed(() => {
             {{ row.item_id }} · {{ row.sku ?? 'sem SKU' }}<template v-if="row.listing_type && LISTING[row.listing_type]"> · {{ LISTING[row.listing_type] }}</template>
             · {{ int(row.sold_30d) }} {{ row.sold_30d === 1 ? 'venda' : 'vendas' }} em 30 dias · {{ limitText }}
           </p>
-          <div v-if="row.catalog || row.notes || row.settings.temp_limit?.active" class="mt-1 flex flex-wrap gap-1.5">
+          <div v-if="row.catalog || row.settings.temp_limit?.active" class="mt-1 flex flex-wrap gap-1.5">
             <span v-if="row.catalog" class="badge-success">Catálogo<template v-if="row.catalog_info?.state === 'perdendo'"> · perdendo</template></span>
             <span v-if="row.settings.temp_limit?.active" class="badge-accent">Limite com data</span>
-            <span v-if="row.notes && !row.settings.temp_limit?.active" class="badge-info" :title="row.notes">Regra em texto</span>
           </div>
         </div>
       </div>

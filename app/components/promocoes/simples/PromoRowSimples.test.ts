@@ -50,6 +50,6 @@ describe('PromoRowSimples', () => {
     expect(loss.get('[data-test="situacao-simples"]').text()).toBe('Precisa de você')
     await loss.get('[data-test="ciente"]').trigger('click')
     expect(loss.emitted('dismiss')).toHaveLength(1)
-    expect(simpleState(makeRow({ status: { key: 'ok', label: 'ok', tone: 'ok' }, best: null, needs: ['regra_texto'] }))).toBe('needs_you')
+    expect(simpleState(makeRow({ status: { key: 'ok', label: 'ok', tone: 'ok' }, best: null, needs: ['catalogo'] }))).toBe('needs_you')
   })
 })

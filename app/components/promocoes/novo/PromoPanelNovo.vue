@@ -47,6 +47,7 @@ const {
 /** Limites do produto valem para variações e SKU (Configurações › Promoções, padrão ligado). */
 const session = useSessionStore()
 const followProduct = computed(() => session.company?.promo_limits_follow_product ?? false)
+const simpleRule = computed(() => session.company?.promo_engine === 'nova')
 
 /** Ação pedida na linha da lista: abre a confirmação assim que as ofertas chegam (nunca aplica sozinho). */
 watch(() => [props.detail, props.autoAction] as const, ([d, a]) => {
@@ -457,7 +458,8 @@ const name = (o: { name: string | null; label: string }) => o.name || o.label
             <p class="mt-1 text-[12px] text-ink-3">Até essa data valem estes limites; no dia seguinte o Lunna volta sozinho aos limites de sempre (acima).</p>
           </template>
         </div>
-        <label class="block">
+        <!-- regra simples (09/12/2026): o texto livre saiu (a rotina não lê texto); o "Limite com data" faz esse papel -->
+        <label v-if="!simpleRule" class="block">
           <span class="field-label">Regras específicas deste anúncio{{ groupMode ? ' (todas as variações)' : '' }} · texto livre</span>
           <textarea v-model="form.rules_note" rows="3" class="input h-auto py-2 text-[14px]" maxlength="2000" :disabled="!isAdmin"
             placeholder="Ex.: nunca entrar em oferta relâmpago; manter abaixo de um preço na Black Friday" />
