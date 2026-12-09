@@ -1,5 +1,5 @@
 import type {
-  PromotionActionLog, PromotionActionResult, PromotionAutomation, PromotionItemDetail, PromotionRunDetail, PromotionRunsResponse, PromotionSettingsInput,
+  PromotionActionLog, PromotionActionResult, PromotionAutomation, PromotionItemDetail, PromotionOverview, PromotionRunDetail, PromotionRunsResponse, PromotionSettingsInput,
   PromotionSpread, PromotionsFilters, PromotionsResponse, PromotionTarget
 } from '../types/promotions'
 
@@ -36,7 +36,15 @@ export function createPromotionsClient(api: ApiFn) {
           min_margin_pct: field(input.min_margin_pct), max_margin_pct: field(input.max_margin_pct),
           min_price: field(input.min_price), max_price: field(input.max_price),
           apply_to_sku: input.apply_to_sku, apply_to_variations: input.apply_to_variations,
-          rules_note: input.rules_note.trim()
+          rules_note: input.rules_note.trim(),
+          ...(input.only_this ? { only_this: true } : {}),
+          ...(input.temp_enabled === undefined ? {} : input.temp_enabled && input.temp_until
+            ? {
+                temp_limit_mode: input.temp_limit_mode ?? 'margin', temp_until: input.temp_until,
+                temp_min_margin_pct: field(input.temp_min_margin_pct ?? ''), temp_max_margin_pct: field(input.temp_max_margin_pct ?? ''),
+                temp_min_price: field(input.temp_min_price ?? ''), temp_max_price: field(input.temp_max_price ?? '')
+              }
+            : { clear_temp: true })
         }
       })
     },
@@ -72,6 +80,10 @@ export function createPromotionsClient(api: ApiFn) {
     /** Aplica a melhor oferta em vários anúncios, em fila no servidor. Só administradores. */
     applyBest(accountId: string, itemIds: string[]): Promise<{ queued: number }> {
       return api('/api/promotions/apply_best', { method: 'POST', query: { account_id: accountId }, body: { item_ids: itemIds } })
+    },
+    /** Aba Resumo: regra, rotina, o que o Lunna fez nos últimos 7 dias e as últimas mudanças. */
+    overview(accountId: string): Promise<PromotionOverview> {
+      return api('/api/promotions/overview', { query: { account_id: accountId } })
     },
     actions(accountId: string): Promise<{ actions: PromotionActionLog[] }> {
       return api('/api/promotions/actions', { query: { account_id: accountId } })

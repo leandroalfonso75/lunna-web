@@ -3,6 +3,7 @@ import { ArrowLongRightIcon, ArrowPathIcon, CheckCircleIcon, ExclamationTriangle
 import { SparklesIcon } from '@heroicons/vue/20/solid'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { usePromotionPanel } from '../../../composables/usePromotionPanel'
+import { useSessionStore } from '../../../stores/session'
 import { brl, pct } from '../../../lib/format'
 import { promotionValidity } from '../../../lib/promotionValidity'
 import type { PromotionItemDetail, PromotionSettingsInput, PromotionSpread, PromotionTarget } from '../../../types/promotions'
@@ -43,6 +44,9 @@ const {
   confirm, cancel, JOINABLE, manual, saveManual, form, savedNote, submitLimits, COST_ROWS, today, cols, askFitting,
   blocked, custom, customPrice, customRange, customError, customPreview, askForce, askCustom, ACTION, range, isBest
 } = usePromotionPanel(props, emit)
+/** Limites do produto valem para variações e SKU (Configurações › Promoções, padrão ligado). */
+const session = useSessionStore()
+const followProduct = computed(() => session.company?.promo_limits_follow_product ?? false)
 
 /** Ação pedida na linha da lista: abre a confirmação assim que as ofertas chegam (nunca aplica sozinho). */
 watch(() => [props.detail, props.autoAction] as const, ([d, a]) => {
@@ -422,20 +426,58 @@ const name = (o: { name: string | null; label: string }) => o.name || o.label
           <template v-if="form.limit_mode === 'margin'">Margem real, pós Ads. Acima da máxima o Lunna aplica um desconto maior, para o preço não subir demais.</template>
           <template v-else>Preço da promoção. Oferta abaixo do valor mínimo não entra; nas de faixa, o preço fica até o valor máximo.</template>
         </p>
+        <!-- limite com data (09/12/2026): substitui as regras em texto do tipo "até o dia X, depois volte" -->
+        <div class="rounded-[10px] border border-line p-3" data-test="limite-com-data">
+          <label class="flex items-center gap-2 text-[14px] font-semibold text-ink">
+            <input v-model="form.temp_enabled" type="checkbox" :disabled="!isAdmin" data-test="limite-com-data-ligar" />
+            Limite com data (por um período)
+          </label>
+          <template v-if="form.temp_enabled">
+            <div class="mt-2 grid grid-cols-2 gap-3">
+              <label class="block">
+                <span class="field-label">Limitar por</span>
+                <select v-model="form.temp_limit_mode" class="input" :disabled="!isAdmin">
+                  <option value="margin">Margem (%)</option>
+                  <option value="price">Valor (R$)</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="field-label">Vale até (inclusive)</span>
+                <input v-model="form.temp_until" type="date" class="input" :disabled="!isAdmin" data-test="limite-com-data-ate" />
+              </label>
+              <template v-if="form.temp_limit_mode === 'margin'">
+                <label class="block"><span class="field-label">Margem mínima (%)</span><input v-model="form.temp_min_margin_pct" type="number" step="0.1" class="input" :disabled="!isAdmin" /></label>
+                <label class="block"><span class="field-label">Margem máxima (%)</span><input v-model="form.temp_max_margin_pct" type="number" step="0.1" class="input" placeholder="Sem teto" :disabled="!isAdmin" /></label>
+              </template>
+              <template v-else>
+                <label class="block"><span class="field-label">Valor mínimo (R$)</span><input v-model="form.temp_min_price" type="number" step="0.01" class="input" :disabled="!isAdmin" /></label>
+                <label class="block"><span class="field-label">Valor máximo (R$)</span><input v-model="form.temp_max_price" type="number" step="0.01" class="input" placeholder="Sem teto" :disabled="!isAdmin" /></label>
+              </template>
+            </div>
+            <p class="mt-1 text-[12px] text-ink-3">Até essa data valem estes limites; no dia seguinte o Lunna volta sozinho aos limites de sempre (acima).</p>
+          </template>
+        </div>
         <label class="block">
           <span class="field-label">Regras específicas deste anúncio{{ groupMode ? ' (todas as variações)' : '' }} · texto livre</span>
           <textarea v-model="form.rules_note" rows="3" class="input h-auto py-2 text-[14px]" maxlength="2000" :disabled="!isAdmin"
             placeholder="Ex.: nunca entrar em oferta relâmpago; manter abaixo de um preço na Black Friday" />
           <span class="mt-1 block text-[12px] text-ink-3">Fica guardado com o anúncio e aparece na lista; a rotina automática não mexe em anúncio com regra própria.</span>
         </label>
-        <label v-if="detail.sku_items.length" class="flex items-start gap-2">
+        <label v-if="followProduct && !groupMode && (detail.sku_items.length || detail.variation_items.length)" class="flex items-start gap-2" data-test="so-neste">
+          <input v-model="form.only_this" type="checkbox" class="mt-1" :disabled="!isAdmin" />
+          <span class="text-[13px] text-ink-2">
+            Gravar só neste anúncio (exceção)
+            <span class="block text-[12px] text-ink-3">Sem marcar, os limites valem para todas as variações e anúncios do mesmo SKU (Configurações › Promoções).</span>
+          </span>
+        </label>
+        <label v-if="!followProduct && detail.sku_items.length" class="flex items-start gap-2">
           <input v-model="form.apply_to_sku" type="checkbox" class="mt-1" :disabled="!isAdmin || groupMode" />
           <span class="text-[13px] text-ink-2">
             Aplicar aos outros {{ detail.sku_items.length }} {{ detail.sku_items.length === 1 ? 'anúncio' : 'anúncios' }} do SKU {{ detail.sku }}
             <span class="block text-[12px] text-ink-3">{{ detail.sku_items.map((s) => s.item_id).join(', ') }}</span>
           </span>
         </label>
-        <label v-if="detail.variation_items.length" class="flex items-start gap-2">
+        <label v-if="!followProduct && detail.variation_items.length" class="flex items-start gap-2">
           <input v-model="form.apply_to_variations" type="checkbox" class="mt-1" :disabled="!isAdmin || groupMode" />
           <span class="text-[13px] text-ink-2">
             Aplicar às outras variações do produto ({{ detail.variation_total }} {{ detail.variation_total === 1 ? 'anúncio' : 'anúncios' }})

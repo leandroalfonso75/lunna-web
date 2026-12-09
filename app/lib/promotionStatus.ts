@@ -15,7 +15,8 @@ const BY_KEY: Record<string, { cls: string; icon: Component }> = {
   para_revisar: { cls: 'badge-danger', icon: ExclamationTriangleIcon },
   programado: { cls: 'badge-accent', icon: ClockIcon },
   minima_inalcancavel: { cls: 'badge-warning', icon: NoSymbolIcon },
-  sem_custo: { cls: 'badge-neutral', icon: MinusCircleIcon }
+  sem_custo: { cls: 'badge-neutral', icon: MinusCircleIcon },
+  preco_cheio: { cls: 'badge-success', icon: CheckCircleIcon }
 }
 const BY_TONE: Record<string, string> = { ok: 'badge-success', warn: 'badge-warning', bad: 'badge-danger', neutral: 'badge-neutral' }
 
@@ -57,4 +58,38 @@ export function rowAction(row: RowLike, isAdmin: boolean): RowAction {
   if (row.status.key === 'para_revisar' && row.review?.fitting) return 'fitting'
   if (row.status.key === 'para_revisar' || row.status.key === 'abaixo_minima') return 'review'
   return 'details'
+}
+
+/**
+ * Regra nova (09/12/2026): o que acontece com o anúncio, numa frase, para a linha enxuta. A rotina diária resolve sozinha;
+ * só "Para revisar", "Sem custo" e prejuízo em qualquer oferta pedem o usuário.
+ */
+export type SimpleState = 'ok' | 'next_run' | 'scheduled' | 'full_price' | 'needs_you' | 'no_cost' | 'manual' | 'unreachable'
+
+interface SimpleRowLike {
+  manual: boolean
+  status: { key: string }
+  best: { action: string } | null
+  unreachable?: { loss: boolean } | null
+}
+
+export function simpleState(row: SimpleRowLike): SimpleState {
+  const k = row.status.key
+  if (k === 'sem_custo') return 'no_cost'
+  if (row.manual) return 'manual'
+  if (k === 'para_revisar') return 'needs_you'
+  if (k === 'minima_inalcancavel') return row.unreachable?.loss ? 'needs_you' : 'unreachable'
+  if (k === 'programado') return 'scheduled'
+  if (k === 'preco_cheio') return 'full_price'
+  if (['trocar', 'baixar_alvo', 'sem_promocao', 'acima_maxima', 'abaixo_minima'].includes(k) && row.best && row.best.action !== 'manter') return 'next_run'
+  return 'ok'
+}
+
+export const SIMPLE_LABEL: Record<SimpleState, string> = {
+  ok: 'Na melhor', next_run: 'Muda na próxima rodada', scheduled: 'Programado', full_price: 'Fica no preço cheio',
+  needs_you: 'Precisa de você', no_cost: 'Sem custo', manual: 'Não automatizado', unreachable: 'Na mais perto da mínima'
+}
+export const SIMPLE_BADGE: Record<SimpleState, string> = {
+  ok: 'badge-success', next_run: 'badge-info', scheduled: 'badge-accent', full_price: 'badge-success',
+  needs_you: 'badge-danger', no_cost: 'badge-neutral', manual: 'badge-warning', unreachable: 'badge-warning'
 }

@@ -119,7 +119,8 @@ export function usePromotionPanel(props: PromotionPanelProps, emit: PromotionPan
   }
 
   const form = reactive<PromotionSettingsInput>({
-    limit_mode: 'margin', min_margin_pct: '', max_margin_pct: '', min_price: '', max_price: '', apply_to_sku: false, apply_to_variations: false, rules_note: ''
+    limit_mode: 'margin', min_margin_pct: '', max_margin_pct: '', min_price: '', max_price: '', apply_to_sku: false, apply_to_variations: false, rules_note: '',
+    only_this: false, temp_enabled: false, temp_limit_mode: 'margin', temp_min_margin_pct: '', temp_max_margin_pct: '', temp_min_price: '', temp_max_price: '', temp_until: ''
   })
 
   const str = (v: number | null) => (v === null ? '' : String(v))
@@ -153,6 +154,15 @@ export function usePromotionPanel(props: PromotionPanelProps, emit: PromotionPan
     form.apply_to_variations = props.groupMode ? true : d.settings.apply_to_variations
     if (props.groupMode) form.apply_to_sku = true
     form.rules_note = d.settings.rules_note ?? ''
+    const t = d.settings.temp_limit
+    form.only_this = false
+    form.temp_enabled = !!t
+    form.temp_limit_mode = t?.mode ?? 'margin'
+    form.temp_min_margin_pct = str(t?.min_margin_pct ?? null)
+    form.temp_max_margin_pct = str(t?.max_margin_pct ?? null)
+    form.temp_min_price = str(t?.min_price ?? null)
+    form.temp_max_price = str(t?.max_price ?? null)
+    form.temp_until = t?.until ?? ''
   }, { immediate: true })
 
   /** Linhas do quadro de custos: hoje (promoção atual ou preço cheio) e depois da melhor oferta. */
