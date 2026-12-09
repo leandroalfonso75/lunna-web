@@ -57,8 +57,16 @@ export function createPromotionsClient(api: ApiFn) {
       })
     },
     /** "Ciente, nada a ser feito": tira o anúncio de "Para revisar" (dismissed = false devolve). Só administradores. */
-    setReviewDismissed(accountId: string, itemId: string, dismissed: boolean): Promise<PromotionItemDetail> {
-      return api(`/api/promotions/items/${itemId}/review_dismissed`, { method: 'PATCH', query: { account_id: accountId }, body: { dismissed } })
+    setReviewDismissed(accountId: string, itemId: string, dismissed: boolean, alsoItemIds: string[] = []): Promise<PromotionItemDetail & { updated?: number }> {
+      return api(`/api/promotions/items/${itemId}/review_dismissed`, {
+        method: 'PATCH', query: { account_id: accountId }, body: alsoItemIds.length ? { dismissed, also_item_ids: alsoItemIds } : { dismissed }
+      })
+    },
+    /** "Sem custo" → "Resolvido, aplicar promoção": relê o custo e aplica a melhor oferta (ou avisa que o custo não chegou). */
+    costResolved(accountId: string, itemId: string, alsoItemIds: string[] = []): Promise<{ results: { item_id: string; ok: boolean; message: string }[] }> {
+      return api(`/api/promotions/items/${itemId}/cost_resolved`, {
+        method: 'POST', query: { account_id: accountId }, body: alsoItemIds.length ? { also_item_ids: alsoItemIds } : {}
+      })
     },
     /** CSV com todas as promoções da Central e os anúncios de cada uma (ativos e candidatos). */
     export(accountId: string): Promise<Blob> {

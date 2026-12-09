@@ -41,4 +41,15 @@ describe('PromoRowSimples', () => {
     expect(simpleState(makeRow({ status: { key: 'minima_inalcancavel', label: 'Mínima inalcançável', tone: 'warn' }, unreachable: { min_pct: 25, full_price_margin: -3, closest: null, loss: true } }))).toBe('needs_you')
     expect(simpleState(makeRow({ status: { key: 'ok', label: 'Na melhor', tone: 'ok' }, best: null }))).toBe('ok')
   })
+
+  it('Precisa de você vem da API (needs): sem custo mostra "Resolvido, aplicar promoção"; prejuízo mostra "Ciente"', async () => {
+    const noCost = mount(PromoRowSimples, { props: { row: makeRow({ status: { key: 'sem_custo', label: 'Sem custo', tone: 'neutral' }, needs: ['sem_custo'] }), selected: false, isAdmin: true } })
+    await noCost.get('[data-test="resolvido-aplicar"]').trigger('click')
+    expect(noCost.emitted('resolve')).toHaveLength(1)
+    const loss = mount(PromoRowSimples, { props: { row: makeRow({ status: { key: 'minima_inalcancavel', label: 'x', tone: 'warn' }, needs: ['prejuizo'] }), selected: false, isAdmin: true } })
+    expect(loss.get('[data-test="situacao-simples"]').text()).toBe('Precisa de você')
+    await loss.get('[data-test="ciente"]').trigger('click')
+    expect(loss.emitted('dismiss')).toHaveLength(1)
+    expect(simpleState(makeRow({ status: { key: 'ok', label: 'ok', tone: 'ok' }, best: null, needs: ['regra_texto'] }))).toBe('needs_you')
+  })
 })

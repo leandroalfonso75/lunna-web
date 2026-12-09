@@ -64,21 +64,33 @@ export function rowAction(row: RowLike, isAdmin: boolean): RowAction {
  * Regra nova (09/12/2026): o que acontece com o anúncio, numa frase, para a linha enxuta. A rotina diária resolve sozinha;
  * só "Para revisar", "Sem custo" e prejuízo em qualquer oferta pedem o usuário.
  */
-export type SimpleState = 'ok' | 'next_run' | 'scheduled' | 'full_price' | 'needs_you' | 'no_cost' | 'manual' | 'unreachable'
+export type SimpleState = 'ok' | 'next_run' | 'scheduled' | 'full_price' | 'needs_you' | 'no_cost' | 'manual' | 'unreachable' | 'dismissed'
 
 interface SimpleRowLike {
   manual: boolean
   status: { key: string }
   best: { action: string } | null
   unreachable?: { loss: boolean } | null
+  /** Tipos de "Precisa de você" vindos da API (a mesma fonte do Resumo e dos filtros). */
+  needs?: string[]
+  review_dismissed?: boolean
 }
 
 export function simpleState(row: SimpleRowLike): SimpleState {
   const k = row.status.key
+  const needs = row.needs
   if (k === 'sem_custo') return 'no_cost'
+  if (needs) {
+    if (needs.some((n) => n !== 'sem_custo')) return 'needs_you'
+  } else {
+    if (row.manual) return 'manual'
+    if (k === 'para_revisar') return 'needs_you'
+    if (k === 'minima_inalcancavel' && row.unreachable?.loss) return 'needs_you'
+  }
   if (row.manual) return 'manual'
+  if ((k === 'para_revisar' || k === 'minima_inalcancavel') && row.review_dismissed) return 'dismissed'
   if (k === 'para_revisar') return 'needs_you'
-  if (k === 'minima_inalcancavel') return row.unreachable?.loss ? 'needs_you' : 'unreachable'
+  if (k === 'minima_inalcancavel') return row.unreachable?.loss ? 'dismissed' : 'unreachable'
   if (k === 'programado') return 'scheduled'
   if (k === 'preco_cheio') return 'full_price'
   if (['trocar', 'baixar_alvo', 'sem_promocao', 'acima_maxima', 'abaixo_minima'].includes(k) && row.best && row.best.action !== 'manter') return 'next_run'
@@ -87,9 +99,17 @@ export function simpleState(row: SimpleRowLike): SimpleState {
 
 export const SIMPLE_LABEL: Record<SimpleState, string> = {
   ok: 'Na melhor', next_run: 'Muda na próxima rodada', scheduled: 'Programado', full_price: 'Fica no preço cheio',
-  needs_you: 'Precisa de você', no_cost: 'Sem custo', manual: 'Não automatizado', unreachable: 'Na mais perto da mínima'
+  needs_you: 'Precisa de você', no_cost: 'Sem custo', manual: 'Não automatizado', unreachable: 'Na mais perto da mínima',
+  dismissed: 'Ciente, nada a fazer'
 }
 export const SIMPLE_BADGE: Record<SimpleState, string> = {
   ok: 'badge-success', next_run: 'badge-info', scheduled: 'badge-accent', full_price: 'badge-success',
-  needs_you: 'badge-danger', no_cost: 'badge-neutral', manual: 'badge-warning', unreachable: 'badge-warning'
+  needs_you: 'badge-danger', no_cost: 'badge-neutral', manual: 'badge-warning', unreachable: 'badge-warning',
+  dismissed: 'badge-neutral'
+}
+
+/** Rótulos dos tipos de "Precisa de você" (mesma ordem do Resumo). */
+export const NEED_LABEL: Record<string, string> = {
+  limites: 'Nenhum preço cabe nos limites', sem_custo: 'Sem custo do produto', prejuizo: 'Prejuízo em qualquer oferta',
+  regra_texto: 'Regras escritas em texto', catalogo: 'Catálogo para análise manual'
 }

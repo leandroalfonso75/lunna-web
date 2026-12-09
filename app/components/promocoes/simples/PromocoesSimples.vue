@@ -6,10 +6,13 @@ import EmptyAccountState from '../../painel/EmptyAccountState.vue'
 import PromotionRoutinePanel from '../PromotionRoutinePanel.vue'
 import PromoPanelNovo from '../novo/PromoPanelNovo.vue'
 import PromoRowSimples from './PromoRowSimples.vue'
+import VariationsDialog from './VariationsDialog.vue'
+import { useToast } from '../../../composables/useToast'
+import { apiErrorMessage } from '../../../lib/apiErrors'
 import { usePageHeader } from '../../../composables/usePageHeader'
 import { usePromotions } from '../../../composables/usePromotions'
 import { brl, dateTimeShort, int, pct } from '../../../lib/format'
-import { SIMPLE_BADGE, SIMPLE_LABEL, simpleState } from '../../../lib/promotionStatus'
+import { NEED_LABEL, SIMPLE_BADGE, SIMPLE_LABEL, simpleState } from '../../../lib/promotionStatus'
 import { useSessionStore } from '../../../stores/session'
 import type { PromotionGroupRow, PromotionItemRow, PromotionOverview } from '../../../types/promotions'
 
@@ -44,13 +47,16 @@ const histView = ref<'mudancas' | 'rodadas'>('mudancas')
 
 const CHIPS = [
   { value: '', label: 'Todos' },
-  { value: 'para_revisar', label: 'Precisa de você', tone: 'bg-danger' },
-  { value: 'sem_custo', label: 'Sem custo' },
+  { value: 'precisa_voce', label: 'Precisa de você', tone: 'bg-danger' },
   { value: 'programado', label: 'Programados', tone: 'bg-accent' },
   { value: 'preco_cheio', label: 'Fica no preço cheio' },
   { value: 'catalogo', label: 'Catálogo' },
-  { value: 'campanhas', label: 'Campanhas do ML' }
+  { value: 'campanhas', label: 'Campanhas do ML' },
+  { value: 'revisar_ciente', label: 'Ciente' }
 ]
+/** Subfiltros de "Precisa de você": os mesmos tipos e contagens do Resumo (uma fonte só, `needs` da API). */
+const NEED_CHIPS = ['limites', 'sem_custo', 'prejuizo', 'regra_texto', 'catalogo'].map((k) => ({ value: `precisa_${k}`, key: k, label: NEED_LABEL[k] ?? k }))
+const inNeeds = computed(() => chip.value.startsWith('precisa_'))
 
 function syncUrl() {
   const query: Record<string, string> = { aba: tab.value }
@@ -100,8 +106,9 @@ watch(() => session.selectedAccountId, () => loadOverview())
 /** A conta pode chegar depois da montagem (ou a API estar reiniciando): tenta de novo quando a lista carrega. */
 watch(() => response.value, (r) => { if (r && !overview.value) loadOverview() })
 
-const needs = computed(() => response.value?.summary.needs_you ?? { no_cost: 0, review: 0, loss: 0, text_rules: 0 })
-const needsTotal = computed(() => needs.value.review + needs.value.no_cost + needs.value.loss + (response.value?.catalog_alerts?.length ?? 0))
+const needs = computed(() => response.value?.summary.needs_you ?? { total: 0, no_cost: 0, review: 0, loss: 0, text_rules: 0, catalog: 0 })
+/** Anúncios distintos que precisam de você: o mesmo número do filtro "Precisa de você" em Anúncios. */
+const needsTotal = computed(() => needs.value.total ?? response.value?.counts.precisa_voce ?? 0)
 const resolved = computed(() => {
   const w = overview.value?.week
   if (!w) return null
@@ -109,11 +116,72 @@ const resolved = computed(() => {
   return { done: sum(w.done), simulated: sum(w.simulated), detail: w.done, refused: w.refused }
 })
 const needItems = computed(() => [
-  { key: 'review', count: needs.value.review, title: 'Nenhum preço cabe nos limites', text: 'Os limites do produto não deixam nenhuma oferta nem o preço cheio. Ajuste a margem ou o valor nos limites.', go: () => openTab('anuncios', 'para_revisar') },
-  { key: 'no_cost', count: needs.value.no_cost, title: 'Sem custo do produto', text: 'Sem custo não dá para calcular a margem. Cadastre o custo no ERP ou em Produtos.', go: () => openTab('anuncios', 'sem_custo') },
-  { key: 'loss', count: needs.value.loss, title: 'Prejuízo em qualquer oferta', text: 'Nem o preço cheio cobre os custos. Reveja o preço cheio ou o custo.', go: () => openTab('anuncios', 'minima_inalcancavel') },
-  { key: 'text', count: needs.value.text_rules, title: 'Regras escritas em texto', text: 'A rotina não lê texto: troque por um limite com data no detalhe do anúncio.', go: null }
+  { key: 'review', count: needs.value.review, title: NEED_LABEL.limites, text: 'Os limites do produto não deixam nenhuma oferta nem o preço cheio. Ajuste a margem ou o valor nos limites, ou marque "Ciente".', go: () => openTab('anuncios', 'precisa_limites') },
+  { key: 'no_cost', count: needs.value.no_cost, title: NEED_LABEL.sem_custo, text: 'Cadastre o custo no ERP, aguarde até 3 minutos e use "Resolvido, aplicar promoção".', go: () => openTab('anuncios', 'precisa_sem_custo') },
+  { key: 'loss', count: needs.value.loss, title: NEED_LABEL.prejuizo, text: 'Nem o preço cheio cobre os custos. Reveja o preço cheio ou o custo, ou marque "Ciente".', go: () => openTab('anuncios', 'precisa_prejuizo') },
+  { key: 'text', count: needs.value.text_rules, title: NEED_LABEL.regra_texto, text: 'A rotina não lê texto: troque por um limite com data no detalhe do anúncio.', go: () => openTab('anuncios', 'precisa_regra_texto') },
+  { key: 'catalog', count: needs.value.catalog ?? 0, title: NEED_LABEL.catalogo, text: 'Mesmo voltando ao preço anterior, não estão ganhando o catálogo.', go: () => openTab('anuncios', 'precisa_catalogo') }
 ].filter((n) => n.count > 0))
+
+// ---- ações por anúncio, com a pergunta das outras variações (09/12/2026) ----
+const toast = useToast()
+type Pending = { kind: 'dismiss' | 'undismiss' | 'resolve'; row: PromotionItemRow; siblings: { item_id: string; title: string }[] }
+const pending = ref<Pending | null>(null)
+const busyIds = ref<string[]>([])
+/** Outras variações do mesmo produto (mesmo grupo) na mesma situação. */
+function siblingsOf(row: PromotionItemRow, kind: Pending['kind']) {
+  const group = (response.value?.items ?? []).find((r) => 'group' in r && r.children.some((c) => c.item_id === row.item_id)) as PromotionGroupRow | undefined
+  if (!group) return []
+  const same = (c: PromotionItemRow) => {
+    if (kind === 'resolve') return (c.needs ?? []).includes('sem_custo')
+    if (kind === 'undismiss') return simpleState(c) === 'dismissed'
+    const mine: string[] = (row.needs ?? []).filter((n) => n === 'limites' || n === 'prejuizo')
+    return (c.needs ?? []).some((n) => mine.includes(n))
+  }
+  return group.children.filter((c) => c.item_id !== row.item_id && same(c)).map((c) => ({ item_id: c.item_id, title: c.title }))
+}
+function ask(kind: Pending['kind'], row: PromotionItemRow) {
+  const siblings = siblingsOf(row, kind)
+  if (!siblings.length && kind !== 'resolve') return run({ kind, row, siblings }, false)
+  pending.value = { kind, row, siblings }
+}
+const dialogText = computed(() => {
+  const p = pending.value
+  if (!p) return { title: '', message: '', warning: undefined as string | undefined }
+  if (p.kind === 'resolve') {
+    return { title: 'Resolvido, aplicar promoção', message: 'O Lunna relê o custo do produto e já tenta aderir à melhor promoção pelas suas regras.',
+      warning: 'Depois de informar o custo no ERP, aguarde até 3 minutos para a sincronização antes de confirmar. Se o custo ainda não tiver chegado, o Lunna avisa e não aplica nada.' }
+  }
+  if (p.kind === 'undismiss') return { title: 'Voltar a mostrar', message: 'O anúncio volta para "Precisa de você".', warning: undefined }
+  return { title: 'Ciente, nada a ser feito', message: 'O anúncio sai de "Precisa de você" enquanto continuar na mesma promoção. Quando ela acabar e entrar outra, ele pode voltar a aparecer.', warning: undefined }
+})
+async function run(p: Pending, all: boolean) {
+  const accountId = session.selectedAccountId
+  if (!accountId) return
+  const also = all ? p.siblings.map((s) => s.item_id) : []
+  const ids = [p.row.item_id, ...also]
+  busyIds.value = [...busyIds.value, ...ids]
+  try {
+    if (p.kind === 'resolve') {
+      const { results } = await promos.client.costResolved(accountId, p.row.item_id, also)
+      const ok = results.filter((r) => r.ok).length
+      const first = results[0]
+      if (results.length === 1 && first) toast[first.ok ? 'success' : 'error'](first.message)
+      else toast.show(ok === results.length ? 'success' : 'error', `${ok} de ${results.length} anúncios resolvidos. ${results.find((r) => !r.ok)?.message ?? ''}`.trim(), 10000)
+    } else {
+      await promos.client.setReviewDismissed(accountId, p.row.item_id, p.kind === 'dismiss', also)
+      toast.success(p.kind === 'dismiss'
+        ? `Ciente: ${ids.length === 1 ? 'o anúncio saiu' : `${ids.length} anúncios saíram`} de "Precisa de você" enquanto durar a promoção.`
+        : `${ids.length === 1 ? 'O anúncio voltou' : `${ids.length} anúncios voltaram`} para "Precisa de você".`)
+    }
+    pending.value = null
+    promos.refreshNow()
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível concluir agora. Tente de novo.'))
+  } finally {
+    busyIds.value = busyIds.value.filter((x) => !ids.includes(x))
+  }
+}
 
 const routineLine = computed(() => {
   const r = overview.value?.routine
@@ -147,7 +215,7 @@ function toggle(row: PromotionItemRow) {
 }
 /** Situação do produto: a mais urgente entre as variações, na língua da regra nova. */
 function groupState(g: PromotionGroupRow) {
-  const order = ['needs_you', 'no_cost', 'next_run', 'scheduled', 'manual', 'unreachable', 'full_price', 'ok'] as const
+  const order = ['needs_you', 'no_cost', 'next_run', 'scheduled', 'manual', 'unreachable', 'dismissed', 'full_price', 'ok'] as const
   const states = g.children.map((c) => simpleState(c))
   const top = order.find((s) => states.includes(s)) ?? 'ok'
   const counts = order.map((s) => [s, states.filter((x) => x === s).length] as const).filter(([, n]) => n > 0)
@@ -244,7 +312,7 @@ function openAlert(itemId: string) {
               <template v-if="response">de {{ int(response.summary.items) }} anúncios ativos<template v-if="response.summary.scheduled"> · {{ int(response.summary.scheduled) }} com troca programada</template></template>
             </p>
           </button>
-          <button type="button" class="panel p-5 text-left transition-all hover:-translate-y-0.5 hover:shadow-lift" data-test="kpi-precisa" @click="openTab('anuncios', 'para_revisar')">
+          <button type="button" class="panel p-5 text-left transition-all hover:-translate-y-0.5 hover:shadow-lift" data-test="kpi-precisa" @click="openTab('anuncios', 'precisa_voce')">
             <p class="flex items-center gap-2 text-[14px] font-semibold text-ink-2">
               <ExclamationTriangleIcon class="h-5 w-5" :class="needsTotal ? 'text-danger' : 'text-ink-3'" aria-hidden="true" /> Precisa de você
             </p>
@@ -256,7 +324,7 @@ function openAlert(itemId: string) {
         <div class="grid gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
           <section class="panel p-5" data-test="precisa-de-voce">
             <h2 class="section-title">Precisa de você</h2>
-            <p v-if="!needItems.length && !response?.catalog_alerts?.length" class="mt-3 flex items-center gap-2 text-[14px] text-ink-2">
+            <p v-if="!needItems.length" class="mt-3 flex items-center gap-2 text-[14px] text-ink-2">
               <CheckBadgeIcon class="h-6 w-6 text-success" aria-hidden="true" /> Tudo resolvido. A rotina cuida do resto.
             </p>
             <ul class="mt-2 divide-y divide-line">
@@ -266,14 +334,11 @@ function openAlert(itemId: string) {
                   <p class="font-semibold text-ink">{{ n.title }}</p>
                   <p class="text-[13px] text-ink-3">{{ n.text }}</p>
                 </div>
-                <button v-if="n.go" type="button" class="nbtn-secondary nbtn-sm" @click="n.go()">Ver <ChevronRightIcon class="h-4 w-4" aria-hidden="true" /></button>
+                <button type="button" class="nbtn-secondary nbtn-sm" :data-test="`ver-${n.key}`" @click="n.go()">Ver <ChevronRightIcon class="h-4 w-4" aria-hidden="true" /></button>
               </li>
               <li v-if="response?.catalog_alerts?.length" class="py-3" data-test="avisos-catalogo">
                 <details>
-                  <summary class="flex cursor-pointer flex-wrap items-start gap-3">
-                    <span class="flex h-9 min-w-9 items-center justify-center rounded-full bg-danger-soft px-2 text-[15px] font-bold text-danger" data-numeric>{{ response.catalog_alerts.length }}</span>
-                    <span class="min-w-0 flex-1"><span class="block font-semibold text-ink">Catálogo para análise manual</span><span class="text-[13px] text-ink-3">Mesmo voltando ao preço anterior, não estão ganhando. Clique para ver.</span></span>
-                  </summary>
+                  <summary class="cursor-pointer text-[13px] font-semibold text-primary">Avisos do catálogo ({{ response.catalog_alerts.length }}): ver e marcar como visto</summary>
                   <ul class="mt-2 space-y-1.5 pl-12">
                     <li v-for="a in response.catalog_alerts" :key="a.id" class="flex flex-wrap items-center gap-2 text-[14px]">
                       <button type="button" class="font-semibold text-primary hover:underline" @click="openAlert(a.item_id)">{{ a.title || a.item_id }}</button>
@@ -320,7 +385,7 @@ function openAlert(itemId: string) {
       <!-- ===== ANÚNCIOS ===== -->
       <div v-else-if="tab === 'anuncios'" class="space-y-3" data-test="aba-anuncios">
         <div class="flex flex-wrap items-center gap-2">
-          <button v-for="c in CHIPS" :key="c.value" type="button" :class="chip === c.value ? 'chip-active' : 'chip'" :data-test="`filtro-${c.value || 'todos'}`" @click="applyChip(c.value)">
+          <button v-for="c in CHIPS" :key="c.value" type="button" :class="chip === c.value || (c.value === 'precisa_voce' && inNeeds) ? 'chip-active' : 'chip'" :data-test="`filtro-${c.value || 'todos'}`" @click="applyChip(c.value)">
             <span v-if="c.tone" class="h-2 w-2 rounded-full" :class="c.tone" aria-hidden="true" />{{ c.label }}
             <span v-if="c.value === 'campanhas' && response" class="chip-count" data-numeric>{{ int(response.promotions.length) }}</span>
             <span v-else-if="response && c.value && response.counts[c.value] !== undefined" class="chip-count" data-numeric>{{ int(response.counts[c.value] ?? 0) }}</span>
@@ -330,6 +395,15 @@ function openAlert(itemId: string) {
             <input :value="filters.q" type="search" class="input h-10 w-full pl-10" placeholder="Buscar anúncio, título ou SKU" aria-label="Buscar anúncios"
               @input="promos.change({ q: ($event.target as HTMLInputElement).value }, true)" />
           </div>
+        </div>
+        <div v-if="inNeeds" class="flex flex-wrap items-center gap-2 rounded-panel bg-danger-soft/40 px-3 py-2" data-test="subfiltros-precisa">
+          <span class="text-[13px] font-semibold text-ink-2">Tipo:</span>
+          <button type="button" :class="chip === 'precisa_voce' ? 'chip-active' : 'chip'" data-test="filtro-precisa_voce-todos" @click="applyChip('precisa_voce')">
+            Todos os tipos<span v-if="response" class="chip-count" data-numeric>{{ int(response.counts.precisa_voce ?? 0) }}</span>
+          </button>
+          <button v-for="n in NEED_CHIPS" :key="n.value" type="button" :class="chip === n.value ? 'chip-active' : 'chip'" :data-test="`filtro-${n.value}`" @click="applyChip(n.value)">
+            {{ n.label }}<span v-if="response" class="chip-count" data-numeric>{{ int(response.counts[n.value] ?? 0) }}</span>
+          </button>
         </div>
         <span v-if="filters.promotionId && chip !== 'campanhas'" class="badge-info !py-1.5 !text-[14px]">
           Campanha: {{ promotionName }}
@@ -357,10 +431,10 @@ function openAlert(itemId: string) {
           <table class="ntable table-fixed">
             <thead>
               <tr>
-                <th scope="col" class="sticky top-16 z-10 w-[44%]">Anúncio</th>
-                <th scope="col" class="sticky top-16 z-10 w-[20%]">Hoje</th>
+                <th scope="col" class="sticky top-16 z-10 w-[38%]">Anúncio</th>
+                <th scope="col" class="sticky top-16 z-10 w-[18%]">Hoje</th>
                 <th scope="col" class="sticky top-16 z-10 w-[24%]">Situação</th>
-                <th scope="col" class="sticky top-16 z-10 w-[12%] !text-right"><span class="sr-only">Detalhes</span></th>
+                <th scope="col" class="sticky top-16 z-10 w-[20%] !text-right"><span class="sr-only">Ações</span></th>
               </tr>
             </thead>
             <tbody>
@@ -419,7 +493,8 @@ function openAlert(itemId: string) {
                   </tr>
                   <template v-if="isOpen(row)">
                     <template v-for="child in row.children" :key="child.item_id">
-                      <PromoRowSimples :row="child" :selected="selected === child.item_id" nested @toggle="toggle(child)" />
+                      <PromoRowSimples :row="child" :selected="selected === child.item_id" nested :is-admin="session.isAdmin" :busy="busyIds.includes(child.item_id)"
+                        @toggle="toggle(child)" @dismiss="ask('dismiss', child)" @undismiss="ask('undismiss', child)" @resolve="ask('resolve', child)" />
                       <tr v-if="selected === child.item_id && groupPanel !== row.key">
                         <td colspan="4" class="!bg-bg !p-4 shadow-[inset_4px_0_0_var(--primary)]">
                           <PromoPanelNovo
@@ -434,7 +509,8 @@ function openAlert(itemId: string) {
                   </template>
                 </template>
                 <template v-else>
-                  <PromoRowSimples :row="row" :selected="selected === row.item_id" @toggle="toggle(row)" />
+                  <PromoRowSimples :row="row" :selected="selected === row.item_id" :is-admin="session.isAdmin" :busy="busyIds.includes(row.item_id)"
+                    @toggle="toggle(row)" @dismiss="ask('dismiss', row)" @undismiss="ask('undismiss', row)" @resolve="ask('resolve', row)" />
                   <tr v-if="selected === row.item_id">
                     <td colspan="4" class="!bg-bg !p-4 shadow-[inset_4px_0_0_var(--primary)]">
                       <PromoPanelNovo
@@ -498,5 +574,8 @@ function openAlert(itemId: string) {
         </div>
       </div>
     </template>
+
+    <VariationsDialog v-if="pending" :title="dialogText.title" :message="dialogText.message" :warning="dialogText.warning" :siblings="pending.siblings"
+      :busy="busyIds.includes(pending.row.item_id)" @choose="(all) => pending && run(pending, all)" @cancel="pending = null" />
   </div>
 </template>

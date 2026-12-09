@@ -11,8 +11,12 @@ import type { PromotionItemRow } from '../../../types/promotions'
  * só, com uma frase do que o Lunna vai fazer. Tudo o mais (ofertas, custos, limites, escolher outra) fica no detalhe,
  * que abre ao clicar.
  */
-const props = defineProps<{ row: PromotionItemRow; selected: boolean; nested?: boolean }>()
-const emit = defineEmits<{ toggle: [] }>()
+const props = defineProps<{ row: PromotionItemRow; selected: boolean; nested?: boolean; isAdmin?: boolean; busy?: boolean }>()
+/** dismiss/undismiss: "Ciente, nada a fazer" (e desfazer); resolve: "Resolvido, aplicar promoção" (sem custo). */
+const emit = defineEmits<{ toggle: []; dismiss: []; undismiss: []; resolve: [] }>()
+const canDismiss = computed(() => (props.row.needs ?? []).some((n) => n === 'limites' || n === 'prejuizo'))
+const canResolve = computed(() => (props.row.needs ?? []).includes('sem_custo'))
+const canUndo = computed(() => state.value === 'dismissed')
 
 const LISTING: Record<string, string> = { gold_special: 'Clássico', gold_pro: 'Premium', free: 'Grátis' }
 const state = computed(() => simpleState(props.row))
@@ -30,8 +34,13 @@ const note = computed(() => {
     case 'full_price':
       return r.current ? 'nenhuma oferta cabe; volta ao preço cheio quando esta acabar' : 'nenhuma oferta cabe; o preço cheio cabe nos limites'
     case 'needs_you':
-      if (r.unreachable?.loss) return 'prejuízo em qualquer oferta: reveja o custo ou o preço'
+      if (r.needs?.includes('prejuizo') || r.unreachable?.loss) return 'prejuízo em qualquer oferta: reveja o custo ou o preço'
+      if (r.needs?.includes('limites')) return r.review?.label ?? 'nenhum preço cabe nos limites'
+      if (r.needs?.includes('catalogo')) return 'catálogo não está ganhando nem no preço anterior: analise'
+      if (r.needs?.includes('regra_texto')) return 'regra escrita em texto: troque por um limite com data no detalhe'
       return r.review?.label ?? 'nenhum preço cabe nos limites'
+    case 'dismissed':
+      return 'você marcou ciente; volta a aparecer quando a promoção mudar'
     case 'no_cost':
       return 'cadastre o custo para o Lunna decidir'
     case 'manual':
@@ -105,10 +114,21 @@ const limitText = computed(() => {
     </td>
 
     <td class="text-right">
-      <button type="button" class="nbtn-ghost nbtn-sm" :aria-expanded="selected" data-test="linha-detalhes" @click.stop="emit('toggle')">
-        {{ selected ? 'Fechar' : 'Detalhes' }}
-        <ChevronDownIcon v-if="selected" class="h-4 w-4" aria-hidden="true" /><ChevronRightIcon v-else class="h-4 w-4" aria-hidden="true" />
-      </button>
+      <div class="flex flex-col items-end gap-1.5">
+        <button v-if="isAdmin && canResolve" type="button" class="nbtn-success nbtn-sm" :disabled="busy" data-test="resolvido-aplicar" @click.stop="emit('resolve')">
+          <span v-if="busy" class="nbtn-spin" aria-hidden="true" />{{ busy ? 'Aplicando…' : 'Resolvido, aplicar promoção' }}
+        </button>
+        <button v-if="isAdmin && canDismiss" type="button" class="nbtn-secondary nbtn-sm" :disabled="busy" data-test="ciente" @click.stop="emit('dismiss')">
+          Ciente, nada a fazer
+        </button>
+        <button v-if="isAdmin && canUndo" type="button" class="text-[12px] font-semibold text-ink-2 hover:text-primary hover:underline" :disabled="busy" data-test="desfazer-ciente" @click.stop="emit('undismiss')">
+          Voltar a mostrar
+        </button>
+        <button type="button" class="nbtn-ghost nbtn-sm" :aria-expanded="selected" data-test="linha-detalhes" @click.stop="emit('toggle')">
+          {{ selected ? 'Fechar' : 'Detalhes' }}
+          <ChevronDownIcon v-if="selected" class="h-4 w-4" aria-hidden="true" /><ChevronRightIcon v-else class="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
     </td>
   </tr>
 </template>
