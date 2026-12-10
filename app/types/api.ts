@@ -111,13 +111,15 @@ export interface Company {
   group_up_pct: number
   group_down_pct: number
   /** Plano de ação com IA via OpenRouter (DECISOES.md §10) — por empresa. */
-  ai_model: string | null
+  /** @deprecated IA única do Lunna (10/12/2026): a API não manda mais. */
+  ai_model?: string | null
   /** modelo da OpenRouter para gerar imagens (Curva ABC › Gerar fotos) */
   ai_image_model?: string | null
   /** `true` quando a empresa tem chave **e** modelo configurados. */
   ai_configured: boolean
   /** `"…" + últimos 4 caracteres da chave`, ou `null` sem chave. A chave em si nunca vem da API. */
-  ai_key_hint: string | null
+  /** @deprecated IA única do Lunna (10/12/2026): a API não manda mais. */
+  ai_key_hint?: string | null
 }
 
 /**

@@ -70,25 +70,18 @@ describe('AiPlanPanel', () => {
     expect(wrapper.get('button').attributes('disabled')).toBeDefined()
   })
 
-  it('admin sem IA configurada vê o texto de ajuda com link para Configurações › Empresa', () => {
-    const wrapper = mountPanel(ADMIN, company())
-    const help = wrapper.get('[data-test="ai-nao-configurada"]')
-    expect(help.text()).toContain('Configure a OpenRouter em Configurações › Empresa para gerar planos.')
-    expect(wrapper.get('a').attributes('href')).toBe('/configuracoes?aba=empresa')
+  it('sem a IA do Lunna configurada, todos veem que ela está indisponível (sem link para configurar)', () => {
+    for (const user of [ADMIN, MEMBER]) {
+      const wrapper = mountPanel(user, company())
+      expect(wrapper.get('[data-test="ai-nao-configurada"]').text()).toContain('A IA está indisponível no momento')
+      expect(wrapper.find('a').exists()).toBe(false)
+    }
   })
 
-  it('membro sem IA configurada vê o texto pedindo para um administrador configurar', () => {
-    const wrapper = mountPanel(MEMBER, company())
-    const help = wrapper.get('[data-test="ai-nao-configurada"]')
-    expect(help.text()).toBe('Peça a um administrador para configurar a OpenRouter.')
-    expect(wrapper.find('a').exists()).toBe(false)
-  })
-
-  it('com IA configurada, o botão fica habilitado, some o texto de ajuda e mostra o modelo em uso', () => {
-    const wrapper = mountPanel(ADMIN, company({ ai_configured: true, ai_model: 'anthropic/claude-sonnet-4.5' }))
+  it('com IA configurada, o botão fica habilitado e some o texto de ajuda', () => {
+    const wrapper = mountPanel(ADMIN, company({ ai_configured: true }))
     expect(wrapper.get('button').attributes('disabled')).toBeUndefined()
     expect(wrapper.find('[data-test="ai-nao-configurada"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain('Modelo: anthropic/claude-sonnet-4.5')
   })
 
   it('ao abrir, carrega o plano salvo do anúncio (polling retomado se ainda estiver gerando)', () => {

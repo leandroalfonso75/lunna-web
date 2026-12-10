@@ -26,6 +26,31 @@ export interface AdminCompanyUpdate {
   subscription?: { status?: SubscriptionStatus; cycle?: 'monthly' | 'annual'; trial_ends_at?: string; notes?: string }
 }
 
+/** IA única do Lunna (Painel do Lunna › Inteligência artificial, 10/12/2026). A chave nunca volta da API: só os 4 últimos. */
+export interface AdminAi {
+  configured: boolean
+  key_hint: string | null
+  text_model: string
+  vision_model: string | null
+  image_model: string
+  updated_by: string | null
+  updated_at: string | null
+  alert: { model: string | null; message: string; at: string } | null
+}
+export interface AdminAiUsageMonth {
+  companies: { company_id: string; company: string; calls: number; cost_usd: number }[]
+  total_cost_usd: number
+  calls: number
+}
+export interface AdminAiResponse { ai: AdminAi; usage: { atual: AdminAiUsageMonth; anterior: AdminAiUsageMonth } }
+export interface AdminAiUpdate {
+  openrouter_api_key?: string
+  remove_openrouter_api_key?: boolean
+  ai_text_model?: string
+  ai_vision_model?: string | null
+  ai_image_model?: string
+}
+
 /** Painel do administrador do Lunna (/api/admin/*): clientes, assinaturas e preços do plano. */
 export function createAdminClient(api: ApiFn) {
   return {
@@ -50,6 +75,13 @@ export function createAdminClient(api: ApiFn) {
     },
     plan(): Promise<{ plan: Plan }> {
       return api('/api/admin/plan')
+    },
+    ai(): Promise<AdminAiResponse> {
+      return api('/api/admin/ai')
+    },
+    /** Confere os modelos na OpenRouter antes de salvar (a API devolve 422 com o motivo). */
+    updateAi(body: AdminAiUpdate): Promise<AdminAiResponse> {
+      return api('/api/admin/ai', { method: 'PATCH', body })
     },
     updatePlan(body: { monthly_price?: number | null; annual_price?: number | null; trial_days?: number; name?: string }): Promise<{ plan: Plan }> {
       return api('/api/admin/plan', { method: 'PATCH', body })
