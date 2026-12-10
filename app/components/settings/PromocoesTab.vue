@@ -32,7 +32,13 @@ const automation = computed<PromotionAutomation | null>(() => {
     allow_margin_drop: c.promo_allow_margin_drop ?? false,
     margin_drop_tolerance: c.promo_margin_drop_tolerance ?? null,
     allow_lightning: c.promo_allow_lightning ?? false,
-    include_catalog: c.promo_include_catalog ?? false
+    include_catalog: c.promo_include_catalog ?? false,
+    engine: c.promo_engine ?? 'atual',
+    limits_follow_product: c.promo_limits_follow_product ?? true,
+    renew_own_discount: c.promo_renew_own_discount ?? true,
+    max_discount_pct: c.promo_max_discount_pct ?? null,
+    min_margin_pct: c.min_margin_pct ?? null,
+    max_margin_pct: c.max_margin_pct ?? null
   }
 })
 
@@ -40,7 +46,9 @@ const KEYS: Record<keyof PromotionAutomation, keyof CompanyUpdatePayload> = {
   routine_enabled: 'promo_routine_enabled', routine_mode: 'promo_routine_mode', schedule_hour: 'promo_schedule_hour',
   schedule_days: 'promo_schedule_days', margin_basis: 'promo_margin_basis', price_target: 'promo_price_target',
   allow_price_increase: 'promo_allow_price_increase', allow_margin_drop: 'promo_allow_margin_drop',
-  margin_drop_tolerance: 'promo_margin_drop_tolerance', allow_lightning: 'promo_allow_lightning', include_catalog: 'promo_include_catalog'
+  margin_drop_tolerance: 'promo_margin_drop_tolerance', allow_lightning: 'promo_allow_lightning', include_catalog: 'promo_include_catalog',
+  engine: 'promo_engine', limits_follow_product: 'promo_limits_follow_product', renew_own_discount: 'promo_renew_own_discount',
+  max_discount_pct: 'promo_max_discount_pct', min_margin_pct: 'min_margin_pct', max_margin_pct: 'max_margin_pct'
 }
 
 async function save(patch: Partial<PromotionAutomation>) {

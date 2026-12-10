@@ -68,6 +68,19 @@ export interface PromotionSettings {
   effective_min_pct: number
   /** Margem máxima que vale (a dele ou a geral; null = sem teto). */
   effective_max_pct: number | null
+  /** Limite temporário com data (09/12/2026): vale até `until` e depois voltam os limites de sempre. */
+  temp_limit?: PromotionTempLimit | null
+}
+
+export interface PromotionTempLimit {
+  mode: 'margin' | 'price'
+  min_margin_pct: number | null
+  max_margin_pct: number | null
+  min_price: number | null
+  max_price: number | null
+  /** Data (AAAA-MM-DD) até quando vale, inclusive. */
+  until: string
+  active: boolean
 }
 
 /** Referência da redução de margem do anúncio ("travar a escada", 27/11/2026). */
@@ -119,6 +132,10 @@ export interface PromotionItemRow {
   /** Status "Programado": a troca que a automação já marcou para quando a promoção atual acabar. */
   /** Status "Mínima inalcançável": nem o preço cheio atinge a mínima; a oferta mais perto dela (a que a automação usa). */
   unreachable?: { min_pct: number; full_price_margin: number | null; closest: PromotionOfferShort | null; loss: boolean } | null
+  /** O que só o usuário resolve neste anúncio (09/12/2026): limites, sem_custo, prejuizo, catalogo. */
+  needs?: string[]
+  /** Tem aviso de catálogo para análise manual. */
+  catalog_alert?: boolean
   scheduled?: { effective_at: string; name: string | null; type: string | null; price: number | null; margin_pct: number | null; label: string | null } | null
   /** Em "Para revisar": a regra que barrou a promoção atual e as que barraram as ofertas. */
   review: {
@@ -222,6 +239,31 @@ export interface PromotionAutomation {
   margin_drop_tolerance: number | null
   allow_lightning: boolean
   include_catalog: boolean
+  /** Regra de escolha (09/12/2026). */
+  engine?: 'atual' | 'nova'
+  limits_follow_product?: boolean
+  renew_own_discount?: boolean
+  max_discount_pct?: number | null
+  /** Margem mínima e máxima gerais (Configurações). */
+  min_margin_pct?: number | null
+  max_margin_pct?: number | null
+}
+
+/** Aba Resumo (GET /api/promotions/overview, 09/12/2026). */
+export interface PromotionOverview {
+  engine: 'atual' | 'nova'
+  /** Este ambiente não grava promoções no Mercado Livre (só simula). */
+  writes_blocked: boolean
+  routine: {
+    enabled: boolean
+    mode: 'simulation' | 'apply'
+    hour: number
+    days: number[]
+    last_run: { at: string; mode: string; status: string; totals: Record<string, number> } | null
+    next_at: string | null
+  }
+  week: { days: number; done: Record<string, number>; simulated: Record<string, number>; refused: number }
+  recent: { id: number; item_id: string; title: string | null; kind: string; source: string; at: string; simulated: boolean; text: string }[]
 }
 
 /** Anúncio de catálogo que seguiu sem ganhar depois de voltar ao preço anterior. */
@@ -249,6 +291,10 @@ export interface PromotionsResponse {
     scheduled?: number
     unreachable?: number
     without_cost: number
+    /** Regra nova: nenhuma oferta cabe, mas o preço cheio cabe (nada a fazer). */
+    full_price?: number
+    /** O que só o usuário resolve (aba Resumo). */
+    needs_you?: { total?: number; no_cost: number; review: number; loss: number; text_rules?: number; catalog?: number }
   }
   counts: Record<string, number>
   items: PromotionListRow[]
@@ -380,4 +426,14 @@ export interface PromotionSettingsInput {
   apply_to_sku: boolean
   apply_to_variations: boolean
   rules_note: string
+  /** Gravar só neste anúncio, mesmo com "limites do produto valem para variações e SKU" ligado (exceção). */
+  only_this?: boolean
+  /** Limite com data (09/12/2026): vale até temp_until; sem data, apaga o limite temporário. */
+  temp_enabled?: boolean
+  temp_limit_mode?: 'margin' | 'price'
+  temp_min_margin_pct?: string | number
+  temp_max_margin_pct?: string | number
+  temp_min_price?: string | number
+  temp_max_price?: string | number
+  temp_until?: string
 }

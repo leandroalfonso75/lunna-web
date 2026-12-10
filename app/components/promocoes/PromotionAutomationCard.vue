@@ -21,7 +21,9 @@ const DAYS = [
 const form = reactive({
   enabled: false, mode: 'simulation' as 'simulation' | 'apply', hour: 3, days: [] as number[],
   basis: 'after_ads' as 'after_ads' | 'before_ads', target: 'min' as 'min' | 'max', allowIncrease: false,
-  allowDrop: false, tolerance: '' as string | number, allowLightning: false, includeCatalog: false
+  allowDrop: false, tolerance: '' as string | number, allowLightning: false, includeCatalog: false,
+  engine: 'atual' as 'atual' | 'nova', follow: true, renew: true, maxDiscount: '' as string | number,
+  minMargin: '' as string | number, maxMargin: '' as string | number
 })
 const error = ref('')
 watch(() => props.automation, (a) => {
@@ -36,7 +38,31 @@ watch(() => props.automation, (a) => {
   form.tolerance = a.margin_drop_tolerance === null ? '' : String(a.margin_drop_tolerance)
   form.allowLightning = a.allow_lightning
   form.includeCatalog = a.include_catalog
+  form.engine = a.engine ?? 'atual'
+  form.follow = a.limits_follow_product ?? true
+  form.renew = a.renew_own_discount ?? true
+  form.maxDiscount = a.max_discount_pct === null || a.max_discount_pct === undefined ? '' : String(a.max_discount_pct)
+  form.minMargin = a.min_margin_pct === null || a.min_margin_pct === undefined ? '' : String(a.min_margin_pct)
+  form.maxMargin = a.max_margin_pct === null || a.max_margin_pct === undefined ? '' : String(a.max_margin_pct)
 }, { immediate: true })
+
+const nova = computed(() => form.engine === 'nova')
+const num = (v: string | number) => (String(v).trim() === '' ? null : Number(String(v).replace(',', '.')))
+
+function saveMargins() {
+  error.value = ''
+  const min = num(form.minMargin)
+  const max = num(form.maxMargin)
+  if (min === null || Number.isNaN(min)) { error.value = 'Informe a margem mínima.'; return }
+  if (max !== null && (Number.isNaN(max) || max < min)) { error.value = 'A margem máxima precisa ser maior que a mínima (ou fique em branco).'; return }
+  emit('save', { min_margin_pct: min, max_margin_pct: max })
+}
+function saveMaxDiscount() {
+  error.value = ''
+  const v = num(form.maxDiscount)
+  if (v !== null && (Number.isNaN(v) || v <= 0 || v > 95)) { error.value = 'O teto de desconto vai de 1% a 95% (ou fique em branco para não ter teto).'; return }
+  emit('save', { max_discount_pct: v })
+}
 
 const locked = computed(() => !props.isAdmin || props.saving)
 const everyDay = computed(() => form.days.length === 7)
@@ -71,6 +97,44 @@ const scheduleText = computed(() => {
 
 <template>
   <div class="card automation space-y-5 p-5 text-[13px]" data-test="automacao">
+    <!-- regra principal (09/12/2026): margens, alvo e a regra de escolha, no topo -->
+    <section class="space-y-3 rounded-card border border-line p-4" data-test="regra-principal">
+      <div class="flex flex-wrap items-end gap-x-6 gap-y-3">
+        <div class="flex flex-wrap items-end gap-2">
+          <label class="block">
+            <span class="block text-[11px] text-ink-3">Margem mínima (%)</span>
+            <input v-model="form.minMargin" type="number" step="0.1" class="input h-8 w-[110px] text-[12px]" :disabled="locked" data-test="margem-minima" />
+          </label>
+          <label class="block">
+            <span class="block text-[11px] text-ink-3">Margem máxima (%)</span>
+            <input v-model="form.maxMargin" type="number" step="0.1" class="input h-8 w-[110px] text-[12px]" :disabled="locked" placeholder="sem teto" data-test="margem-maxima" />
+          </label>
+          <button v-if="isAdmin" type="button" class="btn-primary h-8 px-3 text-[12px]" :disabled="saving" data-test="salvar-margens" @click="saveMargins">Salvar margens</button>
+        </div>
+        <fieldset>
+          <legend class="text-[11px] text-ink-3">O preço final fica mais perto da</legend>
+          <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+            <label class="flex items-center gap-1.5"><input v-model="form.target" type="radio" value="min" :disabled="locked" data-test="alvo-minima" @change="emit('save', { price_target: 'min' })" /> Margem mínima</label>
+            <label class="flex items-center gap-1.5"><input v-model="form.target" type="radio" value="max" :disabled="locked" @change="emit('save', { price_target: 'max' })" /> Margem máxima</label>
+          </div>
+        </fieldset>
+      </div>
+      <p class="text-[12px] text-ink-3">Valem para todos os anúncios; cada produto pode ter limites próprios no detalhe dele em Promoções. A outra margem continua valendo como barreira.</p>
+      <fieldset>
+        <legend class="font-semibold text-ink">Regra de escolha da promoção</legend>
+        <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+          <label class="flex items-center gap-1.5"><input v-model="form.engine" type="radio" value="nova" :disabled="locked" data-test="regra-nova" @change="emit('save', { engine: 'nova' })" /> Simples (recomendada)</label>
+          <label class="flex items-center gap-1.5"><input v-model="form.engine" type="radio" value="atual" :disabled="locked" data-test="regra-anterior" @change="emit('save', { engine: 'atual' })" /> Anterior</label>
+        </div>
+        <p v-if="nova" class="mt-1 text-[12px] text-ink-3">
+          Escolhe a promoção mais perto do alvo pelo lucro por unidade em reais (sem os centavos); no empate, o menor preço. Enquanto a promoção atual vale, só
+          troca se baixar o preço dentro dos limites. O desconto próprio só entra quando nenhuma promoção do Mercado Livre cabe. Sem trava de lucro.
+        </p>
+        <p v-else class="mt-1 text-[12px] text-ink-3">A regra anterior, com trava de lucro e tolerância de redução. A tela de Promoções continua a de antes.</p>
+      </fieldset>
+      <p v-if="error" class="text-[11px] text-danger" role="alert">{{ error }}</p>
+    </section>
+
     <div class="automation-top">
       <!-- rotina automática -->
       <section class="space-y-3 rounded-card bg-surface-2/50 p-4" data-test="rotina">
@@ -83,17 +147,18 @@ const scheduleText = computed(() => {
           <div class="flex items-center gap-1 rounded-full bg-surface p-0.5 text-[12px]" role="radiogroup" aria-label="Modo da rotina">
             <button type="button" role="radio" :aria-checked="form.mode === 'simulation'" class="rounded-full px-3 py-1 transition-colors" :disabled="locked"
               :class="form.mode === 'simulation' ? 'bg-primary-soft font-semibold text-primary' : 'text-ink-2'" @click="form.mode = 'simulation'; emit('save', { routine_mode: 'simulation' })">
-              Simulação
+              Modo de teste
             </button>
             <button type="button" role="radio" :aria-checked="form.mode === 'apply'" class="rounded-full px-3 py-1 transition-colors" :disabled="locked" data-test="modo-aplicar"
               :class="form.mode === 'apply' ? 'bg-primary-soft font-semibold text-primary' : 'text-ink-2'" @click="form.mode = 'apply'; emit('save', { routine_mode: 'apply' })">
-              Aplicação real
+              Aplicar no Mercado Livre
             </button>
           </div>
         </div>
         <p class="text-[12px] text-ink-3">
-          A rotina relê a Central do Mercado Livre e só faz duas coisas: entra numa promoção se o anúncio ficou sem nenhuma, e troca quando surge uma campanha
-          do Mercado Livre mais atraente que a atual. Em simulação, só registra o que faria.
+          <template v-if="nova">Uma vez por dia, a rotina relê a Central do Mercado Livre e aplica a regra de escolha em todos os anúncios. Em modo de teste, só registra o que faria.</template>
+          <template v-else>A rotina relê a Central do Mercado Livre e só faz duas coisas: entra numa promoção se o anúncio ficou sem nenhuma, e troca quando surge uma campanha
+          do Mercado Livre mais atraente que a atual. Em simulação, só registra o que faria.</template>
         </p>
         <div class="flex flex-wrap items-end gap-x-4 gap-y-2">
           <label class="block">
@@ -121,7 +186,7 @@ const scheduleText = computed(() => {
 
       <!-- regras de margem e preço -->
       <section class="space-y-3" data-test="regras">
-        <fieldset>
+        <fieldset v-if="!nova">
           <legend class="font-semibold text-ink">Margem mínima e máxima calculadas sobre</legend>
           <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
             <label class="flex items-center gap-1.5"><input v-model="form.basis" type="radio" value="after_ads" :disabled="locked" data-test="base-pos-ads" @change="emit('save', { margin_basis: 'after_ads' })" /> Lucro pós Ads</label>
@@ -129,15 +194,32 @@ const scheduleText = computed(() => {
           </div>
           <p class="text-[12px] text-ink-3">Os dois lucros aparecem na lista; esta escolha define qual vale para os limites.</p>
         </fieldset>
-        <fieldset>
-          <legend class="font-semibold text-ink">O preço final da promoção deve ficar mais perto da</legend>
-          <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-            <label class="flex items-center gap-1.5"><input v-model="form.target" type="radio" value="min" :disabled="locked" data-test="alvo-minima" @change="emit('save', { price_target: 'min' })" /> Margem mínima</label>
-            <label class="flex items-center gap-1.5"><input v-model="form.target" type="radio" value="max" :disabled="locked" @change="emit('save', { price_target: 'max' })" /> Margem máxima</label>
+        <template v-if="nova">
+          <label class="flex items-start gap-2">
+            <input v-model="form.follow" type="checkbox" class="mt-0.5" :disabled="locked" data-test="limites-produto" @change="emit('save', { limits_follow_product: form.follow })" />
+            <span>
+              <span class="font-semibold text-ink">Limites do produto valem para todas as variações e anúncios do mesmo SKU</span>
+              <span class="block text-[12px] text-ink-3">Mudou o limite de um anúncio, muda em todos do produto, sem marcar nada. No detalhe dá para gravar só no anúncio, como exceção.</span>
+            </span>
+          </label>
+          <label class="flex items-start gap-2">
+            <input v-model="form.renew" type="checkbox" class="mt-0.5" :disabled="locked" data-test="renovar-desconto" @change="emit('save', { renew_own_discount: form.renew })" />
+            <span>
+              <span class="font-semibold text-ink">Renovar o desconto próprio quando ele vencer</span>
+              <span class="block text-[12px] text-ink-3">O anúncio não cai no preço cheio: logo depois do fim, o Lunna escolhe de novo a melhor promoção (ou renova o desconto).</span>
+            </span>
+          </label>
+          <div>
+            <span class="font-semibold text-ink">Teto de desconto sobre o preço cheio</span>
+            <div class="mt-1 flex flex-wrap items-end gap-2">
+              <input v-model="form.maxDiscount" type="number" step="1" min="1" max="95" class="input h-8 w-[110px] text-[12px]" :disabled="locked" placeholder="sem teto" data-test="teto-desconto" />
+              <span class="text-[12px] text-ink-3">%</span>
+              <button v-if="isAdmin" type="button" class="btn-primary h-8 px-3 text-[12px]" :disabled="saving" data-test="salvar-teto" @click="saveMaxDiscount">Salvar</button>
+            </div>
+            <span class="block text-[12px] text-ink-3">Barreira de segurança além da margem: nenhuma promoção passa deste desconto (ex.: 40).</span>
           </div>
-          <p class="text-[12px] text-ink-3">A outra margem continua valendo como barreira.</p>
-        </fieldset>
-        <label class="flex items-start gap-2">
+        </template>
+        <label v-else class="flex items-start gap-2">
           <input v-model="form.allowIncrease" type="checkbox" class="mt-0.5" :disabled="locked" data-test="permitir-aumento" @change="emit('save', { allow_price_increase: form.allowIncrease })" />
           <span>
             <span class="font-semibold text-ink">Permitir o aumento do preço para adesão de nova promoção, desde que respeitada a margem máxima</span>
@@ -148,7 +230,7 @@ const scheduleText = computed(() => {
     </div>
 
     <div class="automation-bottom border-t border-line pt-5">
-      <div>
+      <div v-if="!nova">
         <label class="flex items-start gap-2">
           <input v-model="form.allowDrop" type="checkbox" class="mt-0.5" :disabled="locked" data-test="permitir-reducao" @change="!form.allowDrop && saveDrop()" />
           <span>
@@ -185,6 +267,18 @@ const scheduleText = computed(() => {
         </span>
       </label>
     </div>
+
+    <details v-if="nova" class="border-t border-line pt-4" data-test="avancado">
+      <summary class="cursor-pointer font-semibold text-ink">Avançado</summary>
+      <fieldset class="mt-2">
+        <legend class="font-semibold text-ink">Margem mínima e máxima calculadas sobre</legend>
+        <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+          <label class="flex items-center gap-1.5"><input v-model="form.basis" type="radio" value="after_ads" :disabled="locked" @change="emit('save', { margin_basis: 'after_ads' })" /> Lucro pós Ads</label>
+          <label class="flex items-center gap-1.5"><input v-model="form.basis" type="radio" value="before_ads" :disabled="locked" @change="emit('save', { margin_basis: 'before_ads' })" /> Lucro antes do Ads</label>
+        </div>
+        <p class="text-[12px] text-ink-3">Os dois lucros aparecem no detalhe do anúncio; esta escolha define qual vale para os limites.</p>
+      </fieldset>
+    </details>
   </div>
 </template>
 

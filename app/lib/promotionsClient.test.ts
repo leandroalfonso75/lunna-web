@@ -30,6 +30,15 @@ describe('createPromotionsClient', () => {
       body: expect.objectContaining({ min_margin_pct: '8', max_margin_pct: '12', min_price: '' })
     }))
 
+    // limite com data e "só neste anúncio" (09/12/2026); desligado apaga o limite temporário
+    const base = { limit_mode: 'margin' as const, min_margin_pct: 8, max_margin_pct: '', min_price: '', max_price: '', apply_to_sku: false, apply_to_variations: false, rules_note: '' }
+    await client.saveSettings('acc1', 'MLB1', { ...base, only_this: true, temp_enabled: true, temp_limit_mode: 'margin', temp_min_margin_pct: 5, temp_until: '2026-12-20' })
+    expect(api).toHaveBeenLastCalledWith('/api/promotions/items/MLB1/settings', expect.objectContaining({
+      body: expect.objectContaining({ only_this: true, temp_limit_mode: 'margin', temp_min_margin_pct: '5', temp_until: '2026-12-20' })
+    }))
+    await client.saveSettings('acc1', 'MLB1', { ...base, temp_enabled: false })
+    expect(api).toHaveBeenLastCalledWith('/api/promotions/items/MLB1/settings', expect.objectContaining({ body: expect.objectContaining({ clear_temp: true }) }))
+
     await client.apply('acc1', 'MLB1')
     expect(api).toHaveBeenLastCalledWith('/api/promotions/items/MLB1/apply', { method: 'POST', query: { account_id: 'acc1' }, body: {} })
 
