@@ -33,5 +33,13 @@ export default defineNuxtConfig({
     }
   },
 
-  css: ['~/assets/css/tokens.css']
+  css: ['~/assets/css/tokens.css'],
+
+  // 11/12/2026: as páginas sempre conferem a versão no servidor (no-cache), senão o navegador guarda a página de
+  // entrada e continua com a versão anterior depois de uma publicação; os arquivos de /_nuxt têm o hash no nome e
+  // podem ficar guardados de vez.
+  routeRules: {
+    '/**': { headers: { 'cache-control': 'no-cache' } },
+    '/_nuxt/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } }
+  }
 })

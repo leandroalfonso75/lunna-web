@@ -84,10 +84,13 @@ async function resetField(key: string) {
 // Exportar para o ERP (produto criado no Lunna, 11/12/2026): prévia com confirmação; SKU já existente → vincular.
 const exportPreview = ref<ErpExportPreview | null>(null)
 const exporting = ref(false)
+/** Motivo da recusa, dentro da própria confirmação (11/12/2026: o aviso sumia e parecia que nada tinha acontecido). */
+const exportError = ref('')
 async function openExport() {
   if (!product.value) return
   exporting.value = true
   try {
+    exportError.value = ''
     exportPreview.value = await client.erpExportPreview(product.value.id)
   } catch (e) {
     toast.error(apiErrorMessage(e, 'Não foi possível preparar a exportação agora.'))
@@ -98,16 +101,18 @@ async function openExport() {
 async function confirmExport() {
   if (!product.value || !exportPreview.value || exporting.value) return
   exporting.value = true
+  exportError.value = ''
   const link = exportPreview.value.status === 'exists'
   try {
     const r = await client.erpExport(product.value.id, link)
     exportPreview.value = null
-    toast.success(link ? 'Produto vinculado ao cadastro que já existia no ERP.' : 'Produto criado no ERP.')
+    toast.success(link ? `Produto vinculado ao cadastro do ERP (código ${r.olist_id}).` : `Produto criado no ERP (código ${r.olist_id}).`)
     r.warnings.forEach((w) => toast.error(w))
     product.value = r.product
     await navigateTo(`/produtos/ficha/${r.olist_id}`, { replace: true })
   } catch (e) {
-    toast.error(apiErrorMessage(e, 'O ERP não aceitou a exportação.'))
+    exportError.value = apiErrorMessage(e, 'O ERP não aceitou a exportação. Nada foi criado.')
+    toast.error(exportError.value)
   } finally {
     exporting.value = false
   }
@@ -250,9 +255,11 @@ const extras = computed(() => {
         <p v-if="exportPreview.preview.ignored.length" class="text-[13px] text-ink-3"><strong>Fica só no Lunna</strong> (o ERP não tem esse campo): {{ exportPreview.preview.ignored.join('; ') }}.</p>
         <p class="text-[12px] text-ink-3">Depois de criado, estoque e custo passam a vir do ERP, como nos demais produtos.</p>
       </template>
+      <p v-if="exporting" class="text-[13px] text-ink-2" role="status" data-test="exportar-erp-enviando">Enviando ao ERP… pode levar alguns segundos; não feche a página.</p>
+      <p v-if="exportError" class="rounded-card border border-danger bg-danger-soft p-3 text-[13px] text-danger" role="alert" data-test="exportar-erp-erro">{{ exportError }}</p>
       <div class="flex gap-2">
         <button type="button" class="btn-primary" :disabled="exporting" data-test="exportar-erp-ok" @click="confirmExport">{{ exporting ? 'Enviando…' : exportPreview.status === 'exists' ? 'Vincular ao cadastro do ERP' : 'Criar no ERP' }}</button>
-        <button type="button" class="btn-secondary" :disabled="exporting" @click="exportPreview = null">Cancelar</button>
+        <button type="button" class="btn-secondary" :disabled="exporting" @click="exportPreview = null; exportError = ''">Cancelar</button>
       </div>
     </section>
 
