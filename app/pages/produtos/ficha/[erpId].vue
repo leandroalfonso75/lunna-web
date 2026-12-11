@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowLeftIcon, ArrowPathIcon, ArrowTopRightOnSquareIcon, ArrowUturnLeftIcon, ExclamationTriangleIcon, MegaphoneIcon, PencilSquareIcon, PhotoIcon } from '@heroicons/vue/24/outline'
 import ErpProductEditor from '../../../components/produtos/ErpProductEditor.vue'
-import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { usePageHeader } from '../../../composables/usePageHeader'
 import { apiErrorMessage } from '../../../lib/apiErrors'
 import { KIND_LABELS, catalogClient, type ErpCatalogProduct, type ErpExportPreview, type ErpStockInfo } from '../../../lib/catalogProducts'
@@ -112,6 +112,9 @@ async function confirmExport() {
     exporting.value = false
   }
 }
+
+// vindo do Criar Produto com IA ("Exportar para o ERP"): abre a confirmação assim que a ficha carregar
+watch(product, (v) => { if (v && lunna.value && route.query.exportar === '1' && !exportPreview.value && !exporting.value) openExport() }, { once: true })
 
 async function reimport() {
   if (!product.value || reimporting.value) return

@@ -17,7 +17,8 @@ import {
  * "Criar Produto com IA" (26/11/2026): cadastro do produto no Lunna em etapas — referências (no Kit, os SKUs que o
  * compõem ou "Não tenho / não quero SKUs de referência"), variações (cada uma pode ser um kit, com itens comuns a todas),
  * rascunho pela IA e revisão por seção, com "Para conferir". Campos fiscais: a IA só sugere, o usuário confirma.
- * Promoção, tipo de anúncio e envio ficam para a publicação do anúncio. Exportar para o ERP vem na próxima etapa.
+ * Promoção, tipo de anúncio e envio ficam para a publicação do anúncio. Exportar para o ERP (11/12/2026): com o produto
+ * pronto, abre a ficha dele com a confirmação da exportação (o que vai, o que fica de fora, SKU já existente).
  */
 const props = defineProps<{ product: CatalogProduct }>()
 const emit = defineEmits<{ saved: [CatalogProduct]; deleted: [] }>()
@@ -358,7 +359,7 @@ const TABS = [
       <template v-if="canEdit">
         <button type="button" class="btn-secondary h-9" :disabled="saving" data-test="produto-salvar" @click="save()">{{ saving ? 'Salvando…' : 'Salvar' }}</button>
         <button type="button" class="btn-primary h-9" :disabled="saving || problems.length > 0 || !form.name" data-test="produto-pronto" @click="save('pronto')">Marcar como pronto</button>
-        <button type="button" class="btn-secondary h-9" disabled title="Próxima etapa: exportar o produto para o ERP conectado à empresa" data-test="produto-exportar">Exportar para o ERP</button>
+        <button type="button" class="btn-secondary h-9" :disabled="saving || product.status !== 'pronto' || dirty" :title="product.status !== 'pronto' ? 'Marque o produto como pronto para exportar ao ERP' : dirty ? 'Salve as alterações antes de exportar' : 'Criar o produto no ERP conectado à empresa (com confirmação)'" data-test="produto-exportar" @click="navigateTo(`/produtos/ficha/lunna-${product.id}?exportar=1`)">Exportar para o ERP</button>
         <!-- Anunciar / Publicar (30/11/2026): escolhe o canal e prepara os anúncios; nada vai ao canal antes de Publicar -->
         <button type="button" class="btn-primary h-9" :disabled="saving" :title="dirty ? 'Salva o produto e abre o Anunciar' : 'Anunciar o produto num canal de venda'" data-test="produto-anunciar" @click="anunciar">Anunciar</button>
       </template>
