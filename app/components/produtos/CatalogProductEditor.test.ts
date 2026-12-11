@@ -281,4 +281,16 @@ describe('CatalogProductEditor', () => {
     expect(w.find('[data-test="kit-usar-fotos"]').exists()).toBe(false)
     expect((w.get('[data-test="produto-anexar"]').element as HTMLInputElement).disabled).toBe(false)
   })
+
+  it('produto já criado: referências de criação ocultas atrás do botão; em rascunho novo ficam abertas', async () => {
+    const novo = mount(CatalogProductEditor, { props: { product: product() } })
+    expect(novo.find('[data-test="produto-referencias"]').exists()).toBe(true)
+    expect(novo.find('[data-test="mostrar-referencias"]').exists()).toBe(false)
+
+    const criado = mount(CatalogProductEditor, { props: { product: product({ status: 'pronto', ai_generated_at: '2026-12-10T22:00:00Z' }) } })
+    expect(criado.find('[data-test="produto-referencias"]').exists()).toBe(false)
+    await criado.get('[data-test="mostrar-referencias"]').trigger('click')
+    expect(criado.find('[data-test="produto-referencias"]').exists()).toBe(true)
+    expect(criado.get('[data-test="mostrar-referencias"]').text()).toContain('Ocultar referências')
+  })
 })

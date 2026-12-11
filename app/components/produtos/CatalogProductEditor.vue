@@ -21,6 +21,9 @@ import {
  */
 const props = defineProps<{ product: CatalogProduct }>()
 const emit = defineEmits<{ saved: [CatalogProduct]; deleted: [] }>()
+/** Produto já criado (a IA já gerou ou não está mais em rascunho): as referências de criação ficam ocultas por padrão. */
+const createdAlready = computed(() => !!props.product.ai_generated_at || props.product.status !== 'rascunho')
+const showRefs = ref(false)
 
 const { $api } = useNuxtApp()
 const client = catalogClient($api as never)
@@ -376,7 +379,11 @@ const TABS = [
       @build="onKitBuild"
     />
 
-    <!-- 1. referências -->
+    <!-- 1. referências: na criação ficam abertas (é a entrada de dados); no produto já criado, atrás do botão (11/12/2026) -->
+    <button v-if="createdAlready" type="button" class="btn-secondary self-start" :aria-expanded="showRefs" data-test="mostrar-referencias" @click="showRefs = !showRefs">
+      {{ showRefs ? 'Ocultar referências de criação do produto' : 'Mostrar referências de criação do produto' }}
+    </button>
+    <template v-if="!createdAlready || showRefs">
     <section class="card space-y-4 p-5" data-test="produto-referencias">
       <div>
         <p class="text-[15px] font-semibold text-ink">1. Referências</p>
@@ -448,6 +455,7 @@ const TABS = [
         <textarea v-model="form.notes" rows="2" class="input h-auto py-2" :disabled="!canEdit" placeholder="Ex.: produto sem garantia de fábrica; destacar que vem com difusor." />
       </label>
     </section>
+    </template>
 
     <!-- 2. variações -->
     <section v-if="showGrid" class="card space-y-4 p-5" data-test="produto-variacoes">
