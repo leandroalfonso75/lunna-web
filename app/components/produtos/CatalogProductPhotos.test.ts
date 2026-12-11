@@ -56,6 +56,16 @@ describe('CatalogProductPhotos', () => {
     expect(api).toHaveBeenCalledWith('/api/catalog_products/9/images', { method: 'POST', body: { white: true, scenes: ['uso', 'detalhe'], arts: ['diferencial'], pessoas: false } })
   })
 
+  it('geração que parou (serviço caiu): mostra a mensagem e o botão "Tentar de novo"', async () => {
+    const parada = product({ images_info: { ...product().images_info, job: { state: 'failed', message: 'A geração das fotos parou; tente de novo.' } } } as Partial<CatalogProduct>)
+    const w = mount(CatalogProductPhotos, { props: { product: parada, canEdit: true } })
+    await flushPromises()
+    expect(w.text()).toContain('A geração das fotos parou; tente de novo.')
+    const btn = w.get('[data-test="fotos-gerar-botao"]')
+    expect(btn.text()).toContain('Tentar de novo')
+    expect(btn.attributes('disabled')).toBeUndefined()
+  })
+
   it('sem permissão de edição não mostra os botões', () => {
     const w = mount(CatalogProductPhotos, { props: { product: product(), canEdit: false } })
     expect(w.find('[data-test="fotos-gerar"]').exists()).toBe(false)
