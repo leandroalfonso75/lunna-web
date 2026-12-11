@@ -54,6 +54,12 @@ export interface CatalogProduct {
   images_info?: ImagesInfo | null
 }
 
+export interface ErpExportPreview {
+  status: 'ready' | 'exists'
+  existing: { id: number; sku: string; name: string } | null
+  preview: { sends: string[]; ignored: string[] }
+}
+
 export interface CatalogSummary { id: number; kind: CatalogKind; status: CatalogStatus; name: string | null; sku: string | null; price: number | null; variations_count: number; components_count: number; updated_at: string; ai_generated_at: string | null; review_count: number; exported: boolean
   /** Mesmas colunas da lista do ERP (11/12/2026): custo e estoque cadastrados no Lunna e a capa. */
   cost?: number | null; stock?: number | null; cover_asset_id?: number | null }
@@ -297,6 +303,10 @@ export function catalogClient(api: Api) {
     byErp: (erpId: number | string) => api<ErpCatalogProduct>(`/api/catalog_products/erp/${erpId}`),
     /** Relê agora no ERP a ficha vinda dele (admin; só leitura no ERP). */
     reimport: (id: number) => api<ErpCatalogProduct>(`/api/catalog_products/${id}/reimport`, { method: 'POST' }),
+    /** Exportar o produto criado no Lunna para o ERP (11/12/2026): prévia e criação/vínculo. */
+    erpExportPreview: (id: number) => api<ErpExportPreview>(`/api/catalog_products/${id}/erp_export`),
+    erpExport: (id: number, link = false) =>
+      api<{ status: 'created' | 'linked'; olist_id: number; warnings: string[]; product: ErpCatalogProduct }>(`/api/catalog_products/${id}/erp_export`, { method: 'POST', body: { link } }),
     /** Salva a edição da ficha do ERP: mode 'lunna' (só no Lunna) ou 'erp' (Lunna e ERP); dryRun = só a prévia do que muda. */
     erpEdit: (id: number, body: ErpEditBody, mode: 'lunna' | 'erp', dryRun = false) =>
       api<ErpEditResult>(`/api/catalog_products/${id}/erp_edit`, { method: 'POST', body: { ...body, mode, dry_run: dryRun } }),

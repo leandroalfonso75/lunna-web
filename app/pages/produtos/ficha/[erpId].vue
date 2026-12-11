@@ -4,7 +4,7 @@ import ErpProductEditor from '../../../components/produtos/ErpProductEditor.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { usePageHeader } from '../../../composables/usePageHeader'
 import { apiErrorMessage } from '../../../lib/apiErrors'
-import { KIND_LABELS, catalogClient, type ErpCatalogProduct, type ErpStockInfo } from '../../../lib/catalogProducts'
+import { KIND_LABELS, catalogClient, type ErpCatalogProduct, type ErpExportPreview, type ErpStockInfo } from '../../../lib/catalogProducts'
 import { brl, dateTimeShort } from '../../../lib/format'
 import { useToast } from '../../../composables/useToast'
 import { useSessionStore } from '../../../stores/session'
@@ -81,6 +81,38 @@ async function resetField(key: string) {
 }
 
 /** "Reimportar do ERP": relê agora a ficha (dados, fotos, variações e kit); a atualização automática também roda sozinha. */
+// Exportar para o ERP (produto criado no Lunna, 11/12/2026): prévia com confirmação; SKU já existente → vincular.
+const exportPreview = ref<ErpExportPreview | null>(null)
+const exporting = ref(false)
+async function openExport() {
+  if (!product.value) return
+  exporting.value = true
+  try {
+    exportPreview.value = await client.erpExportPreview(product.value.id)
+  } catch (e) {
+    toast.error(apiErrorMessage(e, 'Não foi possível preparar a exportação agora.'))
+  } finally {
+    exporting.value = false
+  }
+}
+async function confirmExport() {
+  if (!product.value || !exportPreview.value || exporting.value) return
+  exporting.value = true
+  const link = exportPreview.value.status === 'exists'
+  try {
+    const r = await client.erpExport(product.value.id, link)
+    exportPreview.value = null
+    toast.success(link ? 'Produto vinculado ao cadastro que já existia no ERP.' : 'Produto criado no ERP.')
+    r.warnings.forEach((w) => toast.error(w))
+    product.value = r.product
+    await navigateTo(`/produtos/ficha/${r.olist_id}`, { replace: true })
+  } catch (e) {
+    toast.error(apiErrorMessage(e, 'O ERP não aceitou a exportação.'))
+  } finally {
+    exporting.value = false
+  }
+}
+
 async function reimport() {
   if (!product.value || reimporting.value) return
   reimporting.value = true
@@ -191,6 +223,7 @@ const extras = computed(() => {
       </div>
       <div v-if="p && session.isAdmin && !editing" class="flex shrink-0 flex-wrap gap-2">
         <NuxtLink v-if="lunna" :to="`/produtos/ia/${p.id}`" class="btn-secondary" data-test="ficha-abrir-ia">Fotos e textos com IA</NuxtLink>
+        <button v-if="lunna" type="button" class="btn-secondary" :disabled="exporting" data-test="ficha-exportar-erp" @click="openExport">Exportar para o ERP</button>
         <button v-else type="button" class="btn-secondary" :disabled="reimporting" data-test="reimportar-erp" @click="reimport">
           <ArrowPathIcon class="h-4 w-4" :class="{ 'animate-spin': reimporting }" aria-hidden="true" />
           {{ reimporting ? 'Relendo no ERP…' : `Reimportar do ${p.erp_name ?? 'ERP'}` }}
@@ -202,6 +235,23 @@ const extras = computed(() => {
         <NuxtLink :to="`/produtos/anunciar/${p.id}`" class="btn-primary" data-test="ficha-anunciar">Anunciar</NuxtLink>
       </div>
     </header>
+
+    <section v-if="exportPreview && p" class="card space-y-3 border-primary p-5" role="dialog" aria-label="Exportar para o ERP" data-test="exportar-erp-confirmar">
+      <template v-if="exportPreview.status === 'exists' && exportPreview.existing">
+        <p class="text-[15px] font-semibold text-ink">O SKU {{ exportPreview.existing.sku }} já existe no ERP</p>
+        <p class="text-[13px] text-ink-2">Cadastro encontrado: <strong>{{ exportPreview.existing.name }}</strong> (código {{ exportPreview.existing.id }}). Para não duplicar, nada será criado: o produto do Lunna passa a usar esse cadastro (estoque e custo vêm do ERP).</p>
+      </template>
+      <template v-else>
+        <p class="text-[15px] font-semibold text-ink">Criar este produto no ERP?</p>
+        <p class="text-[13px] text-ink-2"><strong>Vai para o ERP:</strong> {{ exportPreview.preview.sends.join(', ') }}.</p>
+        <p v-if="exportPreview.preview.ignored.length" class="text-[13px] text-ink-3"><strong>Fica só no Lunna</strong> (o ERP não tem esse campo): {{ exportPreview.preview.ignored.join('; ') }}.</p>
+        <p class="text-[12px] text-ink-3">Depois de criado, estoque e custo passam a vir do ERP, como nos demais produtos.</p>
+      </template>
+      <div class="flex gap-2">
+        <button type="button" class="btn-primary" :disabled="exporting" data-test="exportar-erp-ok" @click="confirmExport">{{ exporting ? 'Enviando…' : exportPreview.status === 'exists' ? 'Vincular ao cadastro do ERP' : 'Criar no ERP' }}</button>
+        <button type="button" class="btn-secondary" :disabled="exporting" @click="exportPreview = null">Cancelar</button>
+      </div>
+    </section>
 
     <p v-if="loading && !p" class="card p-8 text-center text-ink-3">Carregando a ficha…</p>
     <div v-else-if="error" class="card p-8 text-center" role="alert">
