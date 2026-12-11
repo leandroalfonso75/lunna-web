@@ -225,7 +225,7 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
       <div class="flex flex-wrap items-center gap-3">
         <label v-if="targets.length > 1" class="flex items-center gap-1.5 text-[13px]"><input v-model="allTargets" type="checkbox" /> Para o produto e todas as variações com foto real</label>
         <button type="button" class="btn-primary h-10 px-5" :disabled="busy || running || (!white && !scenes.length && !arts.length)" data-test="fotos-gerar-botao" @click="generate">
-          <SparklesIcon class="h-4 w-4" aria-hidden="true" /> {{ running ? 'Gerando…' : 'Gerar fotos' }}
+          <SparklesIcon class="h-4 w-4" aria-hidden="true" /> {{ running ? 'Gerando…' : job.state === 'failed' ? 'Tentar de novo' : 'Gerar fotos' }}
         </button>
         <span v-if="running" class="text-[13px] text-ink-2" data-test="fotos-andamento">
           <ArrowPathIcon class="mr-1 inline h-4 w-4 animate-spin" aria-hidden="true" />{{ job.done ?? 0 }} de {{ job.total ?? '…' }} prontas · cada cena leva cerca de 20 s (mais a conferência)
