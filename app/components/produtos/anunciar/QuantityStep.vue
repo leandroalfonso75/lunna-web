@@ -7,7 +7,7 @@ import { resizeListings, type Listing, type Slot } from '../../../lib/catalogPub
  * Vem com a quantidade do rascunho. O mesmo número mantém tudo; mais acrescenta linhas vazias; menos pede confirmação
  * antes de tirar linhas já preenchidas.
  */
-const props = defineProps<{ listings: Listing[]; slots: Slot[]; max: number }>()
+const props = defineProps<{ listings: Listing[]; slots: Slot[]; max: number; titlePool?: string[] }>()
 const emit = defineEmits<{ confirm: [Listing[]] }>()
 
 const qty = ref(Math.max(props.listings.length, 1))
@@ -20,7 +20,7 @@ const cutFilled = computed(() => props.listings.slice(n.value).filter(filled).le
 function submit() {
   if (n.value < props.listings.length && cutFilled.value && !confirmingCut.value) { confirmingCut.value = true; return }
   confirmingCut.value = false
-  emit('confirm', resizeListings(props.listings, n.value, props.slots))
+  emit('confirm', resizeListings(props.listings, n.value, props.slots, props.titlePool ?? []))
 }
 </script>
 
@@ -30,6 +30,7 @@ function submit() {
     <p class="text-[13px] text-ink-3">
       Cada anúncio leva todas as variações do produto{{ slots.length > 1 ? ` (${slots.length})` : '' }}.
       <template v-if="listings.some(filled)">O rascunho tem {{ listings.length }} {{ listings.length === 1 ? 'anúncio' : 'anúncios' }}; o que já foi preenchido fica.</template>
+      <template v-if="titlePool?.length"> Os títulos sugeridos na criação do produto ({{ titlePool.length }}) preenchem os anúncios, um em cada; os que sobrarem ficam para os próximos anúncios.</template>
     </p>
     <form class="flex flex-wrap items-center gap-2" @submit.prevent="submit">
       <input v-model.number="qty" type="number" min="1" :max="max" class="input h-10 w-24 text-center text-[16px]" aria-label="Quantidade de anúncios" data-test="quantidade-passo-input" @input="confirmingCut = false" />

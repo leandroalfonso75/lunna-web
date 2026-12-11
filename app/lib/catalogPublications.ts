@@ -54,6 +54,8 @@ export interface Channel { key: string; name: string; connected: boolean; accoun
 export interface PublicationContext {
   product: { id: number; name: string | null; kind: string; sku: string | null; source: string; erp_id: number | null; brand: string | null; model: string | null; variation_axes: string[]; condition: string; cost: number | null }
   slots: Slot[]; channels: Channel[]; flex_available: boolean | null; listing_types: Record<ListingType, string>; max_listings: number
+  /** Títulos sugeridos na criação ainda não publicados neste canal (preenchem os anúncios na ordem). */
+  title_pool?: string[]
   company: { min_margin_pct: number | null; max_margin_pct: number | null }
   photos: PhotoGroup[]; max_pictures: number
 }
@@ -116,12 +118,25 @@ export function newListing(slots: Slot[], base?: Partial<Listing>): Listing {
   return { key: Math.random().toString(16).slice(2, 10), title: '', price: base?.price ?? null, type: base?.type ?? 'classico', eans: { ...(base?.eans ?? {}) } }
 }
 
-/** Ajusta a quantidade de anúncios: mantém os que existem, acrescenta linhas novas (com o preço do primeiro) ou corta do fim. */
-export function resizeListings(listings: Listing[], qty: number, slots: Slot[]): Listing[] {
+/**
+ * Ajusta a quantidade de anúncios: mantém os que existem, acrescenta linhas novas (com o preço do primeiro) ou corta do
+ * fim. Títulos (11/12/2026): os anúncios sem título recebem, na ordem, os títulos sugeridos na criação do produto que
+ * ainda não foram usados (nem publicados neste canal, nem já em outro anúncio do rascunho). Faltando sugestões, os
+ * excedentes ficam em branco para "Sugerir títulos"; as que sobram ficam guardadas para anúncios futuros.
+ */
+export function resizeListings(listings: Listing[], qty: number, slots: Slot[], pool: string[] = []): Listing[] {
   const n = Math.max(1, Math.floor(qty))
-  if (n <= listings.length) return listings.slice(0, n)
   const first = listings[0]
-  return [...listings, ...Array.from({ length: n - listings.length }, () => newListing(slots, { price: first?.price ?? null, type: first?.type ?? 'classico' }))]
+  const out = n <= listings.length ? listings.slice(0, n) : [...listings, ...Array.from({ length: n - listings.length }, () => newListing(slots, { price: first?.price ?? null, type: first?.type ?? 'classico' }))]
+  const norm = (t: string) => t.trim().replace(/\s+/g, ' ').toLowerCase()
+  const taken = new Set(out.map((l) => norm(l.title ?? '')).filter(Boolean))
+  const free = pool.filter((t) => t.trim() && !taken.has(norm(t)))
+  return out.map((l) => (l.title?.trim() || !free.length ? l : { ...l, title: free.shift() ?? '' }))
+}
+
+/** Quantos anúncios ficaram sem título (para pedir "Sugerir títulos"). */
+export function emptyTitles(listings: Listing[]): number {
+  return listings.filter((l) => !l.title?.trim()).length
 }
 
 // "Quantos anúncios?" respondido nesta visita (aba): recarregar a página no meio da edição não pergunta de novo; entrar

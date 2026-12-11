@@ -6,6 +6,7 @@ import EmptyAccountState from '../components/painel/EmptyAccountState.vue'
 import ItemsTable from '../components/painel/ItemsTable.vue'
 import ListingFilterSelect from '../components/painel/ListingFilterSelect.vue'
 import PageHeader from '../components/painel/PageHeader.vue'
+import PublishedBanner from '../components/painel/PublishedBanner.vue'
 import NvTabs from '../components/nv/NvTabs.vue'
 import { useLayoutPref } from '../composables/useLayoutPref'
 import { useSessionStore } from '../stores/session'
@@ -70,6 +71,7 @@ function salesSummary(v: string) {
   <EmptyAccountState v-if="!session.selectedAccount" />
   <div v-else class="page space-y-6">
     <PageHeader />
+    <PublishedBanner />
 
     <div :class="isNew ? 'flex flex-wrap items-start gap-x-8 gap-y-3 rounded-panel border border-line bg-surface px-4 py-3 shadow-card' : 'space-y-2'" data-test="filtros-anuncios">
       <ListingFilterSelect

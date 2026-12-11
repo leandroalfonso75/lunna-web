@@ -32,7 +32,9 @@ const preview = ref<ErpEditChange[] | null>(null)
 const outcome = ref<ErpEditResult['erp'] | null>(null)
 
 type Input = { key: string; label: string; type?: 'text' | 'number' | 'textarea' | 'bool' | 'origin'; step?: string; hint?: string; wide?: boolean }
-const GROUPS: { title: string; fields: Input[] }[] = [
+/** Produto criado no Lunna (ainda fora do ERP): salva só no Lunna e o estoque/custo são editáveis aqui (11/12/2026). */
+const lunnaOnly = computed(() => (props.product as unknown as { source?: string }).source === 'lunna')
+const BASE_GROUPS: { title: string; fields: Input[] }[] = [
   { title: 'Identificação', fields: [
     { key: 'name', label: 'Nome', wide: true }, { key: 'sku', label: 'SKU' }, { key: 'gtin', label: 'GTIN / EAN' }, { key: 'unit', label: 'Unidade' },
     { key: 'brand', label: 'Marca' }, { key: 'category', label: 'Categoria' }, { key: 'supplier', label: 'Fornecedor' }, { key: 'warranty', label: 'Garantia' }
@@ -54,6 +56,9 @@ const GROUPS: { title: string; fields: Input[] }[] = [
   ] },
   { title: 'Descrição e observações', fields: [{ key: 'description', label: 'Descrição', type: 'textarea', wide: true }, { key: 'notes', label: 'Observações', type: 'textarea', wide: true }] }
 ]
+const GROUPS = computed(() => lunnaOnly.value
+  ? [{ title: 'Estoque e custo no Lunna', fields: [{ key: 'initial_stock', label: 'Estoque (unidades)', type: 'number', step: '1', hint: 'Usado no Anunciar enquanto o produto não está no ERP.' }, { key: 'cost_price', label: 'Custo (R$)', type: 'number', step: '0.01' }] as Input[] }, ...BASE_GROUPS]
+  : BASE_GROUPS)
 const ORIGINS = [
   [0, '0 · Nacional'], [1, '1 · Estrangeira (importação direta)'], [2, '2 · Estrangeira (mercado interno)'], [3, '3 · Nacional, conteúdo importado > 40%'],
   [4, '4 · Nacional (processos básicos)'], [5, '5 · Nacional, conteúdo importado ≤ 40%'], [6, '6 · Estrangeira sem similar (importação direta)'],
@@ -108,7 +113,9 @@ async function saveLunna() {
   busy.value = true
   try {
     const r = await client.erpEdit(draft.id, body.value, 'lunna')
-    toast.success(`Salvo apenas no Lunna (${r.changes.length} ${r.changes.length === 1 ? 'alteração' : 'alterações'}). Fica marcado como ajustado no Lunna; o ${erp.value} não muda.`)
+    toast.success(lunnaOnly.value
+      ? `Salvo no Lunna (${r.changes.length} ${r.changes.length === 1 ? 'alteração' : 'alterações'}).`
+      : `Salvo apenas no Lunna (${r.changes.length} ${r.changes.length === 1 ? 'alteração' : 'alterações'}). Fica marcado como ajustado no Lunna; o ${erp.value} não muda.`)
     emit('saved', r.product)
   } catch (e) {
     toast.error(apiErrorMessage(e, 'Não foi possível salvar.'))
@@ -251,8 +258,8 @@ const show = (v: unknown) => {
       <div class="flex flex-wrap items-center justify-end gap-2">
         <p class="mr-auto text-[13px] text-ink-2">{{ dirty ? 'Há alterações não salvas.' : 'Nenhuma alteração ainda.' }}</p>
         <button type="button" class="btn-secondary" :disabled="busy" data-test="editar-cancelar" @click="cancel">Cancelar</button>
-        <button type="button" class="btn-secondary" :disabled="!dirty || busy || uploading > 0" data-test="salvar-lunna" @click="saveLunna">Salvar apenas no Lunna</button>
-        <button type="button" class="btn-primary" :disabled="!dirty || busy || uploading > 0" data-test="salvar-lunna-erp" @click="askErp">Salvar no Lunna e {{ erp }}</button>
+        <button type="button" :class="lunnaOnly ? 'btn-primary' : 'btn-secondary'" :disabled="!dirty || busy || uploading > 0" data-test="salvar-lunna" @click="saveLunna">{{ lunnaOnly ? 'Salvar' : 'Salvar apenas no Lunna' }}</button>
+        <button v-if="!lunnaOnly" type="button" class="btn-primary" :disabled="!dirty || busy || uploading > 0" data-test="salvar-lunna-erp" @click="askErp">Salvar no Lunna e {{ erp }}</button>
       </div>
     </div>
 

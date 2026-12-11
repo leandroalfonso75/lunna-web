@@ -19,9 +19,21 @@ const header = usePageHeader()
 // Produtos cadastrados no Lunna ("Criar Produto com IA", 26/11/2026)
 const { $api } = useNuxtApp()
 const lunnaProducts = ref<CatalogSummary[]>([])
+const lunnaQ = ref('')
+const lunnaThumbs = ref<Record<number, string>>({})
+const catalog = catalogClient($api as never)
 onMounted(async () => {
-  lunnaProducts.value = (await catalogClient($api as never).list().catch(() => ({ products: [] as CatalogSummary[] }))).products
+  lunnaProducts.value = (await catalog.list().catch(() => ({ products: [] as CatalogSummary[] }))).products
+  for (const p of lunnaProducts.value) {
+    if (p.cover_asset_id) catalog.assetBlob(p.cover_asset_id).then((b) => { lunnaThumbs.value = { ...lunnaThumbs.value, [p.id]: URL.createObjectURL(b) } }).catch(() => {})
+  }
 })
+/** "Criados no Lunna" (11/12/2026): busca própria e as mesmas colunas da lista do ERP; pronto abre a mesma ficha dos demais. */
+const lunnaFiltered = computed(() => {
+  const q = lunnaQ.value.trim().toLowerCase()
+  return q ? lunnaProducts.value.filter((p) => [p.name, p.sku].some((v) => (v ?? '').toLowerCase().includes(q))) : lunnaProducts.value
+})
+const lunnaLink = (p: CatalogSummary) => (p.status === 'pronto' ? `/produtos/ficha/lunna-${p.id}` : `/produtos/ia/${p.id}`)
 const olist = useOlistProducts()
 const { name: erp } = useErpName()
 const session = useSessionStore()
@@ -115,20 +127,58 @@ watchEffect(() => {
     </header>
 
     <section v-if="lunnaProducts.length" class="card overflow-hidden" data-test="produtos-lunna">
-      <p class="border-b border-line bg-surface-2 px-4 py-2 text-[13px] font-semibold text-ink">Criados no Lunna <span class="font-normal text-ink-3">· ainda não exportados para o ERP</span></p>
-      <ul class="divide-y divide-line">
-        <li v-for="p in lunnaProducts" :key="p.id">
-          <NuxtLink :to="`/produtos/ia/${p.id}`" class="flex flex-wrap items-center gap-3 px-4 py-2 text-[13px] hover:bg-surface-2" data-test="produto-lunna">
-            <span class="min-w-0 flex-1 truncate font-semibold text-ink">{{ p.name || 'Sem nome' }}</span>
-            <span class="text-ink-3">{{ KIND_LABELS[p.kind] }}<template v-if="p.variations_count"> · {{ p.variations_count }} variações</template><template v-if="p.components_count"> · {{ p.components_count }} itens</template></span>
-            <span v-if="p.sku" class="font-mono text-[12px] text-ink-3">{{ p.sku }}</span>
-            <span v-if="p.price" class="text-ink-2">{{ brl(p.price) }}</span>
-            <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="p.status === 'pronto' ? 'bg-success-soft text-success' : 'bg-surface-2 text-ink-2'">{{ STATUS_LABELS[p.status] }}</span>
-            <span v-if="p.review_count" class="text-[12px] text-warning">{{ p.review_count }} para conferir</span>
-            <span class="text-[12px] text-ink-3">{{ dateTimeShort(p.updated_at) }}</span>
-          </NuxtLink>
-        </li>
-      </ul>
+      <div class="flex flex-wrap items-center gap-3 border-b border-line bg-surface-2 px-4 py-2">
+        <p class="text-[13px] font-semibold text-ink">
+          Criados no Lunna <span class="rounded-full bg-primary-soft px-2 py-0.5 text-[12px] text-primary" data-test="produtos-lunna-contador">{{ lunnaFiltered.length }}<template v-if="lunnaQ"> de {{ lunnaProducts.length }}</template></span>
+          <span class="font-normal text-ink-3"> · ainda não exportados para o ERP</span>
+        </p>
+        <div class="relative ml-auto w-full max-w-xs">
+          <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
+          <input v-model="lunnaQ" type="search" class="input h-9 pl-9 text-[13px]" placeholder="Buscar por nome ou SKU" aria-label="Buscar produtos criados no Lunna" data-test="produtos-lunna-busca" />
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[1100px] border-collapse text-[13px]">
+          <thead class="bg-surface-2">
+            <tr class="border-b border-line text-left text-ink-2">
+              <th scope="col" class="w-8 px-2 py-2" />
+              <th scope="col" class="px-3 py-2 font-semibold">SKU</th>
+              <th scope="col" class="px-3 py-2 font-semibold">Produto</th>
+              <th scope="col" class="px-3 py-2 font-semibold">Situação</th>
+              <th scope="col" class="px-3 py-2 text-right font-semibold">Preço</th>
+              <th scope="col" class="px-3 py-2 text-right font-semibold">Promocional</th>
+              <th scope="col" class="px-3 py-2 text-right font-semibold">Custo</th>
+              <th scope="col" class="px-3 py-2 text-right font-semibold">Estoque Lunna<span class="block text-[11px] font-normal text-ink-3">disponível</span></th>
+              <th scope="col" class="px-3 py-2 text-right font-semibold">Estoque Full<span class="block text-[11px] font-normal text-ink-3">Mercado Livre</span></th>
+              <th scope="col" class="px-3 py-2 text-right font-semibold">Estoque total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="!lunnaFiltered.length"><td colspan="10" class="px-3 py-6 text-center text-ink-3">Nenhum produto com essa busca.</td></tr>
+            <tr v-for="p in lunnaFiltered" :key="p.id" class="cursor-pointer border-b border-line hover:bg-surface-2" data-test="produto-lunna" @click="navigateTo(lunnaLink(p))">
+              <td class="px-2 py-2" />
+              <td class="whitespace-nowrap px-3 py-2 font-mono text-[12px] text-ink-2">{{ p.sku || '—' }}</td>
+              <td class="px-3 py-2">
+                <NuxtLink :to="lunnaLink(p)" class="flex items-center gap-3" @click.stop>
+                  <img v-if="lunnaThumbs[p.id]" :src="lunnaThumbs[p.id]" alt="" class="h-12 w-12 shrink-0 rounded object-cover" />
+                  <span v-else class="h-12 w-12 shrink-0 rounded bg-surface-2" aria-hidden="true" />
+                  <span class="min-w-0">
+                    <span class="block font-semibold text-ink">{{ p.name || 'Sem nome' }}</span>
+                    <span class="text-[12px] text-ink-3">{{ KIND_LABELS[p.kind] }}<template v-if="p.variations_count"> · {{ p.variations_count }} variações</template><template v-if="p.components_count"> · {{ p.components_count }} itens</template><template v-if="p.review_count"> · <span class="text-warning">{{ p.review_count }} para conferir</span></template></span>
+                  </span>
+                </NuxtLink>
+              </td>
+              <td class="px-3 py-2"><span :class="p.status === 'pronto' ? 'pill-success' : 'pill-neutral'">{{ STATUS_LABELS[p.status] }}</span></td>
+              <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ p.price !== null ? brl(p.price) : '—' }}</td>
+              <td class="px-3 py-2 text-right text-ink-3">—</td>
+              <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ p.cost !== null && p.cost !== undefined ? brl(p.cost) : '—' }}</td>
+              <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums" :class="!p.stock ? 'text-warning' : ''" :title="!p.stock ? 'Sem estoque: informe na ficha para anunciar' : ''">{{ p.stock !== null && p.stock !== undefined ? int(p.stock) : '—' }}</td>
+              <td class="px-3 py-2 text-right text-ink-3">—</td>
+              <td class="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums">{{ p.stock !== null && p.stock !== undefined ? int(p.stock) : '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <div v-if="olist.olist.value && !olist.connected.value" class="card p-8 text-center" data-test="olist-desconectado">

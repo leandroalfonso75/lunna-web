@@ -54,7 +54,9 @@ export interface CatalogProduct {
   images_info?: ImagesInfo | null
 }
 
-export interface CatalogSummary { id: number; kind: CatalogKind; status: CatalogStatus; name: string | null; sku: string | null; price: number | null; variations_count: number; components_count: number; updated_at: string; ai_generated_at: string | null; review_count: number; exported: boolean }
+export interface CatalogSummary { id: number; kind: CatalogKind; status: CatalogStatus; name: string | null; sku: string | null; price: number | null; variations_count: number; components_count: number; updated_at: string; ai_generated_at: string | null; review_count: number; exported: boolean
+  /** Mesmas colunas da lista do ERP (11/12/2026): custo e estoque cadastrados no Lunna e a capa. */
+  cost?: number | null; stock?: number | null; cover_asset_id?: number | null }
 
 export const KIND_LABELS: Record<CatalogKind, string> = { simple: 'Simples', variations: 'Com variações', kit: 'Kit' }
 export const STATUS_LABELS: Record<CatalogStatus, string> = { rascunho: 'Rascunho', em_revisao: 'Em revisão', pronto: 'Pronto' }
@@ -235,6 +237,8 @@ export const ERP_EDIT_FIELDS = [
   'location', 'preparation_days', 'seo_title', 'seo_description', 'keywords', 'video_url'
 ] as const
 export type ErpEditField = (typeof ERP_EDIT_FIELDS)[number]
+/** Produto criado no Lunna (ainda fora do ERP, 11/12/2026): na mesma ficha, estoque e custo também são editáveis. */
+export const LUNNA_ONLY_FIELDS = ['initial_stock', 'cost_price'] as const
 
 const norm = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim())
 const sameValue = (a: unknown, b: unknown) => {
@@ -252,7 +256,8 @@ const compsKey = (list: Component[] | undefined) => JSON.stringify((list ?? []).
 export function buildErpEditBody(original: ErpCatalogProduct, draft: ErpCatalogProduct, photoIds: number[], addedPhotos: number[] = []): ErpEditBody {
   const body: ErpEditBody = {}
   const fields: Record<string, unknown> = {}
-  for (const f of ERP_EDIT_FIELDS) {
+  const keys: readonly string[] = (original as unknown as { source?: string }).source === 'lunna' ? [...ERP_EDIT_FIELDS, ...LUNNA_ONLY_FIELDS] : ERP_EDIT_FIELDS
+  for (const f of keys) {
     const a = (original as unknown as Record<string, unknown>)[f], b = (draft as unknown as Record<string, unknown>)[f]
     if (!sameValue(a, b)) fields[f] = b
   }

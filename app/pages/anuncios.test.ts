@@ -12,6 +12,7 @@ import { buildItemsQuery, type ItemsControlsState } from '../lib/itemsQuery'
 const AnunciosPage = (await import('./anuncios.vue')).default
 const stubs = {
   PageHeader: true,
+  PublishedBanner: true,
   ItemsTable: { props: ['createdOlderThan', 'sales', 'kind'], template: '<div v-if="kind" data-test="items-stub-traditional">{{ createdOlderThan ?? "nenhum" }}|{{ sales ?? "nenhum" }}</div><template v-else><div data-test="items-stub">{{ createdOlderThan ?? "nenhum" }}</div><div data-test="items-sales">{{ sales ?? "nenhum" }}</div></template>' },
   CatalogTable: { props: ['createdOlderThan', 'sales'], template: '<div data-test="catalog-stub">{{ createdOlderThan ?? "nenhum" }}</div><div data-test="catalog-sales">{{ sales ?? "nenhum" }}</div>' }
 }

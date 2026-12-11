@@ -15,6 +15,8 @@ import { useSessionStore } from '../../../stores/session'
  * estoque do kit é o do componente que acaba primeiro (não editáveis).
  * 28/11/2026: anúncios vinculados por canal de venda e "Editar" (salvar apenas no Lunna ou no Lunna e no ERP); campo
  * salvo só no Lunna aparece como "ajustado no Lunna", com o valor do ERP e a opção de voltar a ele.
+ * 11/12/2026 (pedido do dono): o produto criado no Lunna, depois de pronto, usa esta mesma ficha
+ * (`/produtos/ficha/lunna-<id>`), com estoque e custo do Lunna e "Salvar" só no Lunna enquanto não estiver no ERP.
  */
 const route = useRoute()
 const { $api } = useNuxtApp()
@@ -101,7 +103,10 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    product.value = await client.byErp(String(route.params.erpId))
+    const param = String(route.params.erpId)
+    product.value = param.startsWith('lunna-')
+      ? (await client.get(param.slice(6))) as unknown as ErpCatalogProduct
+      : await client.byErp(param)
     loadThumbs()
   } catch (e) {
     error.value = apiErrorMessage(e, 'Não foi possível abrir a ficha.')
@@ -114,7 +119,7 @@ onBeforeUnmount(() => Object.values(thumbs.value).forEach((u) => URL.revokeObjec
 
 watchEffect(() => {
   header.state.title = product.value?.name ?? 'Ficha do produto'
-  header.state.subtitle = product.value ? `Produtos · ficha do ${product.value.erp_name ?? 'ERP'}` : 'Produtos'
+  header.state.subtitle = product.value ? (lunna.value ? 'Produtos · criado no Lunna' : `Produtos · ficha do ${product.value.erp_name ?? 'ERP'}`) : 'Produtos'
   header.state.sync = null
   header.state.generatedAt = null
   header.state.refreshing = loading.value
@@ -122,6 +127,8 @@ watchEffect(() => {
 })
 
 const p = computed(() => product.value)
+/** Produto criado no Lunna (ainda fora do ERP): mesma ficha, estoque e custo do Lunna. */
+const lunna = computed(() => (product.value as unknown as { source?: string } | null)?.source === 'lunna')
 const photos = computed(() => (p.value?.assets ?? []).filter((a) => a.kind === 'foto' && !a.variation_key))
 const variationPhotos = (key?: string) => (p.value?.assets ?? []).filter((a) => a.kind === 'foto' && a.variation_key === key)
 const stockOf = (key?: string): ErpStockInfo | null => (key && p.value?.erp_stock?.variations[key]) || null
@@ -178,11 +185,13 @@ const extras = computed(() => {
         <div v-if="p" class="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
           <span class="pill-primary">{{ KIND_LABELS[p.kind] }}</span>
           <span class="pill-neutral font-mono">{{ p.sku }}</span>
-          <span>Copiado do {{ p.erp_name ?? 'ERP' }} (id {{ p.erp_id }})<template v-if="p.erp_synced_at"> em {{ dateTimeShort(p.erp_synced_at) }}</template> · o ERP manda nos dados; atualiza sozinha quando o produto muda lá</span>
+          <span v-if="lunna">Criado no Lunna · ainda não exportado para o ERP</span>
+          <span v-else>Copiado do {{ p.erp_name ?? 'ERP' }} (id {{ p.erp_id }})<template v-if="p.erp_synced_at"> em {{ dateTimeShort(p.erp_synced_at) }}</template> · o ERP manda nos dados; atualiza sozinha quando o produto muda lá</span>
         </div>
       </div>
       <div v-if="p && session.isAdmin && !editing" class="flex shrink-0 flex-wrap gap-2">
-        <button type="button" class="btn-secondary" :disabled="reimporting" data-test="reimportar-erp" @click="reimport">
+        <NuxtLink v-if="lunna" :to="`/produtos/ia/${p.id}`" class="btn-secondary" data-test="ficha-abrir-ia">Fotos e textos com IA</NuxtLink>
+        <button v-else type="button" class="btn-secondary" :disabled="reimporting" data-test="reimportar-erp" @click="reimport">
           <ArrowPathIcon class="h-4 w-4" :class="{ 'animate-spin': reimporting }" aria-hidden="true" />
           {{ reimporting ? 'Relendo no ERP…' : `Reimportar do ${p.erp_name ?? 'ERP'}` }}
         </button>
@@ -221,18 +230,18 @@ const extras = computed(() => {
 
       <!-- indicadores -->
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div class="card p-4"><p class="text-[13px] font-semibold text-ink-2">Preço de venda</p><p class="mt-1 text-[24px] font-bold text-ink" data-numeric>{{ p.price !== null ? brl(Number(p.price)) : '—' }}</p><p class="text-[13px] text-ink-3"><span v-if="isAdjusted('price')" class="pill-warning !py-0 text-[11px]">ajustado no Lunna</span><template v-else>no {{ p.erp_name ?? 'ERP' }}</template></p></div>
+        <div class="card p-4"><p class="text-[13px] font-semibold text-ink-2">Preço de venda</p><p class="mt-1 text-[24px] font-bold text-ink" data-numeric>{{ p.price !== null ? brl(Number(p.price)) : '—' }}</p><p class="text-[13px] text-ink-3"><span v-if="isAdjusted('price')" class="pill-warning !py-0 text-[11px]">ajustado no Lunna</span><template v-else>{{ lunna ? 'no Lunna' : `no ${p.erp_name ?? 'ERP'}` }}</template></p></div>
         <div class="card p-4" data-test="ficha-estoque">
           <p class="text-[13px] font-semibold text-ink-2">{{ p.kind === 'kit' ? 'Estoque do kit' : 'Estoque disponível' }}</p>
           <p class="mt-1 text-[24px] font-bold text-ink" data-numeric>{{ qty(p.kind === 'variations' ? p.erp_stock?.total_stock : p.erp_stock?.stock) }}</p>
-          <p class="text-[13px] text-ink-3">{{ p.kind === 'kit' ? 'o do componente que acaba primeiro' : p.kind === 'variations' ? 'somando as variações (kits pelo componente)' : 'no depósito do ERP' }}</p>
+          <p class="text-[13px] text-ink-3">{{ lunna ? 'cadastrado no Lunna (usado no Anunciar)' : p.kind === 'kit' ? 'o do componente que acaba primeiro' : p.kind === 'variations' ? 'somando as variações (kits pelo componente)' : 'no depósito do ERP' }}</p>
         </div>
         <div class="card p-4" data-test="ficha-custo">
-          <p class="text-[13px] font-semibold text-ink-2">Custo (PEPS)</p>
+          <p class="text-[13px] font-semibold text-ink-2">{{ lunna ? 'Custo' : 'Custo (PEPS)' }}</p>
           <p class="mt-1 text-[24px] font-bold text-ink" data-numeric>{{ p.erp_stock?.cost !== null && p.erp_stock?.cost !== undefined ? brl(p.erp_stock.cost) : '—' }}</p>
-          <p class="text-[13px] text-ink-3">{{ p.kind === 'kit' ? 'soma dos componentes' : p.kind === 'variations' ? 'por variação, na tabela abaixo' : 'custo das entradas de estoque' }}</p>
+          <p class="text-[13px] text-ink-3">{{ lunna ? 'cadastrado no Lunna' : p.kind === 'kit' ? 'soma dos componentes' : p.kind === 'variations' ? 'por variação, na tabela abaixo' : 'custo das entradas de estoque' }}</p>
         </div>
-        <div class="card p-4"><p class="text-[13px] font-semibold text-ink-2">Fotos</p><p class="mt-1 text-[24px] font-bold text-ink" data-numeric>{{ p.assets.filter((a) => a.kind === 'foto').length }}</p><p class="text-[13px] text-ink-3"><span v-if="isAdjusted('images')" class="pill-warning !py-0 text-[11px]">ajustadas no Lunna</span><template v-else>baixadas para o Lunna, na ordem do ERP</template></p></div>
+        <div class="card p-4"><p class="text-[13px] font-semibold text-ink-2">Fotos</p><p class="mt-1 text-[24px] font-bold text-ink" data-numeric>{{ p.assets.filter((a) => a.kind === 'foto').length }}</p><p class="text-[13px] text-ink-3"><span v-if="isAdjusted('images')" class="pill-warning !py-0 text-[11px]">ajustadas no Lunna</span><template v-else>{{ lunna ? 'aprovadas no Criar Produto com IA' : 'baixadas para o Lunna, na ordem do ERP' }}</template></p></div>
       </div>
 
       <div v-if="p.erp_warnings?.length" class="flex gap-3 rounded-panel border border-warning bg-warning-soft px-4 py-3 text-[14px] text-ink" data-test="ficha-avisos">

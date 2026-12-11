@@ -13,10 +13,12 @@ const DEBOUNCE_MS = 300
 function initialFilters(route: { query: Record<string, unknown> }): ItemsControlsState {
   const alert = route.query.alert
   const id = route.query.id
+  const q = route.query.q
   return {
     status: 'active',
     alert: typeof alert === 'string' ? alert : null,
-    q: '',
+    // ?q= (ex.: depois de publicar, o SKU do produto): a lista já abre buscando
+    q: typeof q === 'string' ? q : '',
     type: '',
     shipping: '',
     id: typeof id === 'string' ? id : null,

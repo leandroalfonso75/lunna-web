@@ -375,11 +375,28 @@ function startPolling() {
     try {
       const res = await client.get(pub.value.id)
       apply(res)
-      if (res.publication?.status !== 'publicando') stopPolling()
+      if (res.publication?.status !== 'publicando') {
+        stopPolling()
+        afterPublish(res.publication)
+      }
     } catch { /* tenta de novo no próximo ciclo */ }
   }, 3000)
 }
 function stopPolling() { if (poll) { clearInterval(poll); poll = null } }
+
+// Terminou de publicar (11/12/2026, pedido do dono): sai do Anunciar e abre a lista de Anúncios já filtrada pelo SKU do
+// produto, com o aviso dos anúncios criados (códigos e links) e, se algum falhou, o caminho de volta só para eles.
+function afterPublish(p: { status: string; results?: Record<string, unknown>; data?: { listings?: Listing[] } } | null | undefined) {
+  if (!p || !['publicado', 'parcial'].includes(p.status)) return
+  const res = (p.results ?? {}) as Record<string, ListingResult>
+  const listings = form.listings.length ? form.listings : (p.data?.listings ?? [])
+  const ids = listings.flatMap((l) => Object.values(res[l.key]?.items ?? {}).map((it) => it.id).filter(Boolean)) as string[]
+  const failed = listings.filter((l) => res[l.key]?.status === 'erro').length
+  const query: Record<string, string> = { publicados: ids.join(','), produto: String(route.params.id) }
+  if (ctx.value?.product.sku) query.q = ctx.value.product.sku
+  if (failed) query.falhas = String(failed)
+  router.push({ path: '/anuncios', query })
+}
 watch(() => pub.value?.status, (s) => { if (s === 'publicando' && !poll) startPolling() })
 
 const results = computed(() => (pub.value?.results ?? {}) as Record<string, ListingResult>)
@@ -480,7 +497,7 @@ watchEffect(() => {
       </section>
 
       <!-- quantos anúncios: passo próprio; o card Anúncios só abre depois -->
-      <QuantityStep v-if="!showAll" :listings="form.listings" :slots="ctx.slots" :max="ctx.max_listings" @confirm="confirmQuantity" />
+      <QuantityStep v-if="!showAll" :listings="form.listings" :slots="ctx.slots" :max="ctx.max_listings" :title-pool="ctx.title_pool ?? []" @confirm="confirmQuantity" />
 
       <template v-if="showAll">
       <!-- categoria -->

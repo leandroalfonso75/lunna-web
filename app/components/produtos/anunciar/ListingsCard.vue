@@ -26,6 +26,7 @@ const qty = computed({
 const SHOW = 6
 const expanded = reactive<Record<string, boolean>>({})
 const suggestMode = ref<'vazios' | 'todos'>('vazios')
+const emptyCount = computed(() => props.listings.filter((l) => !l.title?.trim()).length)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 function patch(i: number, change: Partial<Listing>) {
@@ -114,6 +115,10 @@ const previewErrors = computed(() => props.preview?.rows.filter((r) => r.errors.
       </div>
     </div>
 
+    <p v-if="canEdit && emptyCount" class="rounded-card border border-warning bg-warning-soft px-3 py-2 text-[13px] text-ink" data-test="titulos-vazios">
+      {{ emptyCount === 1 ? '1 anúncio está' : `${emptyCount} anúncios estão` }} sem título: os títulos sugeridos na criação do produto acabaram.
+      Use "Sugerir títulos" com "Só os vazios" para preencher.
+    </p>
     <div class="overflow-x-auto">
       <table class="w-full min-w-[1000px] text-[13px]" data-test="anuncios-tabela">
         <thead>
