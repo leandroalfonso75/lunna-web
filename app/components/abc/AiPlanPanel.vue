@@ -11,7 +11,7 @@ import { useSessionStore } from '../../stores/session'
  * `item_id`).
  *
  * DECISOES.md §10: cada empresa configura a própria chave/modelo da
- * OpenRouter em Configurações › Empresa — sem isso o botão fica desabilitado.
+ * IA do Lunna configurada no Painel do Lunna (desde 10/12/2026) — sem isso o botão fica desabilitado.
  */
 const props = defineProps<{ itemId: string }>()
 
@@ -47,18 +47,10 @@ function buttonLabel(): string {
         <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" aria-hidden="true" />
         Gerando…
       </span>
-      <span v-else-if="aiConfigured && session.company?.ai_model" class="text-[13px] text-ink-3">
-        Modelo: {{ session.company.ai_model }}
-      </span>
     </div>
 
-    <p v-if="!aiConfigured && session.isAdmin" data-test="ai-nao-configurada" class="mt-2 text-[13px] text-ink-3">
-      Configure a OpenRouter em
-      <NuxtLink to="/configuracoes?aba=empresa" class="btn-link">Configurações › Empresa</NuxtLink>
-      para gerar planos.
-    </p>
-    <p v-else-if="!aiConfigured" data-test="ai-nao-configurada" class="mt-2 text-[13px] text-ink-3">
-      Peça a um administrador para configurar a OpenRouter.
+    <p v-if="!aiConfigured" data-test="ai-nao-configurada" class="mt-2 text-[13px] text-ink-3">
+      A IA está indisponível no momento; o administrador do Lunna foi avisado.
     </p>
 
     <!-- Largura de leitura (~72ch) para não estirar o texto corrido na tela toda. -->

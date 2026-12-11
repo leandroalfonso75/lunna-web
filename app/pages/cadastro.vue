@@ -109,7 +109,8 @@ const criarConta = async () => {
           </label>
         </div>
         <p class="text-[13px] text-ink-3">
-          {{ plan.trial_days }} dias grátis para testar. Você só paga depois do teste e pode cancelar quando quiser.
+          {{ plan.trial_days }} dias grátis para testar. Pagamento só com cartão de crédito: você cadastra o cartão durante o
+          teste e a primeira cobrança acontece no fim dele. Pode cancelar quando quiser.
         </p>
       </fieldset>
 

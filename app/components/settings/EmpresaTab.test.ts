@@ -71,74 +71,18 @@ describe('EmpresaTab', () => {
     expect(wrapper.get('[data-test="salvar-empresa"]').attributes('disabled')).toBeDefined()
   })
 
-  it('mostra "Não configurada" sem chave e "Configurada" com a dica da chave quando há uma', async () => {
-    const { wrapper } = mountEmpresaTab(COMPANY_COM_IA)
-    await flushPromises()
-
-    const status = wrapper.get('[data-test="ai-status"]')
-    expect(status.text()).toContain('Configurada')
-    expect(status.text()).toContain('…a1b2')
-  })
-
-  it('chave da API vazia não é enviada no Salvar', async () => {
-    const { wrapper, settingsApi } = mountEmpresaTab()
-    await flushPromises()
-
-    await wrapper.get('#tax-pct').setValue('12')
-    await wrapper.get('form').trigger('submit.prevent')
-    await flushPromises()
-
-    const payload = settingsApi.updateCompany.mock.calls[0]?.[0]
-    expect(payload).not.toHaveProperty('openrouter_api_key')
-  })
-
-  it('preencher a chave habilita Salvar mesmo sem mexer em outro campo, e ela entra no payload', async () => {
-    const { wrapper, settingsApi } = mountEmpresaTab()
-    await flushPromises()
-
-    expect(wrapper.get('[data-test="salvar-empresa"]').attributes('disabled')).toBeDefined()
-
-    await wrapper.get('#ai-api-key').setValue('sk-or-nova-chave')
-    expect(wrapper.get('[data-test="salvar-empresa"]').attributes('disabled')).toBeUndefined()
-
-    await wrapper.get('form').trigger('submit.prevent')
-    await flushPromises()
-
-    const payload = settingsApi.updateCompany.mock.calls[0]?.[0]
-    expect(payload?.openrouter_api_key).toBe('sk-or-nova-chave')
-  })
-
-  it('o campo da chave volta a ficar vazio depois de salvar', async () => {
-    const { wrapper } = mountEmpresaTab()
-    await flushPromises()
-
-    await wrapper.get('#ai-api-key').setValue('sk-or-nova-chave')
-    await wrapper.get('form').trigger('submit.prevent')
-    await flushPromises()
-
-    expect((wrapper.get('#ai-api-key').element as HTMLInputElement).value).toBe('')
-  })
-
-  it('"Remover chave" só aparece quando há chave configurada, pede confirmação inline e envia remove_openrouter_api_key', async () => {
+  it('não mostra mais a seção da IA (chave e modelos ficam no Painel do Lunna desde 10/12/2026)', async () => {
     const { wrapper, settingsApi } = mountEmpresaTab(COMPANY_COM_IA)
     await flushPromises()
 
-    expect(wrapper.find('[data-test="remover-chave-ai"]').exists()).toBe(true)
-
-    await wrapper.get('[data-test="remover-chave-ai"]').trigger('click')
-    expect(wrapper.text()).toContain('Remover a chave? O plano com IA deixa de funcionar.')
-
-    await wrapper.get('[data-test="confirmar-remover-chave-ai"]').trigger('click')
+    expect(wrapper.text()).not.toContain('OpenRouter')
+    expect(wrapper.find('#ai-api-key').exists()).toBe(false)
+    await wrapper.get('#tax-pct').setValue('12')
+    await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
-
-    expect(settingsApi.updateCompany).toHaveBeenCalledWith({ remove_openrouter_api_key: true })
-  })
-
-  it('sem chave configurada, não mostra o botão "Remover chave"', async () => {
-    const { wrapper } = mountEmpresaTab()
-    await flushPromises()
-
-    expect(wrapper.find('[data-test="remover-chave-ai"]').exists()).toBe(false)
+    const payload = settingsApi.updateCompany.mock.calls[0]?.[0]
+    expect(payload).not.toHaveProperty('openrouter_api_key')
+    expect(payload).not.toHaveProperty('ai_model')
   })
 
   it('ao salvar com sucesso, atualiza a store de sessão com a company retornada', async () => {

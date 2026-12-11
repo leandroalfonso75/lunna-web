@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watchEffect } from 'vue'
 import AdminCompanyDetail from '../../components/admin/AdminCompanyDetail.vue'
+import AdminAiForm from '../../components/admin/AdminAiForm.vue'
 import AdminPlanForm from '../../components/admin/AdminPlanForm.vue'
 import { usePageHeader } from '../../composables/usePageHeader'
 import { createAdminClient, type AdminCompany } from '../../lib/adminClient'
 import { brl, cycleLabel, dateBR, formatDocument, formatPhone } from '../../lib/subscription'
+import { useToast } from '../../composables/useToast'
 
 /**
  * Painel do administrador do Lunna (só `platform_admin`; o middleware e a API barram os demais): clientes (empresas),
@@ -13,8 +15,9 @@ import { brl, cycleLabel, dateBR, formatDocument, formatPhone } from '../../lib/
 const { $api } = useNuxtApp()
 const admin = createAdminClient($api as never)
 const route = useRoute()
+const toast = useToast()
 
-const tab = computed(() => (route.query.aba === 'plano' ? 'plano' : 'clientes'))
+const tab = computed(() => (route.query.aba === 'plano' ? 'plano' : route.query.aba === 'ia' ? 'ia' : 'clientes'))
 
 const companies = ref<AdminCompany[]>([])
 const summary = ref<{ total: number; blocked: number; by_status: Record<string, number> } | null>(null)
@@ -50,6 +53,13 @@ function pillClass(c: AdminCompany): string {
   return 'pill-success'
 }
 
+function onDeleted(id: string) {
+  companies.value = companies.value.filter((c) => c.id !== id)
+  openId.value = null
+  toast.success('Conta excluída.')
+  load()
+}
+
 function onUpdated(updated: AdminCompany) {
   const i = companies.value.findIndex((c) => c.id === updated.id)
   if (i >= 0) companies.value[i] = updated
@@ -70,15 +80,17 @@ watchEffect(() => {
   <div class="page max-w-6xl space-y-6">
     <header>
       <h1 class="page-title">Painel do Lunna</h1>
-      <p class="page-subtitle">Clientes, assinaturas e preços do plano. Só administradores do Lunna veem esta página.</p>
+      <p class="page-subtitle">Clientes, assinaturas, preços do plano e a inteligência artificial do Lunna. Só administradores do Lunna veem esta página.</p>
     </header>
 
     <nav class="tab-bar" aria-label="Abas do painel do Lunna">
       <NuxtLink to="/admin" :class="tab === 'clientes' ? 'tab-active' : 'tab'" data-test="aba-clientes">Clientes</NuxtLink>
       <NuxtLink to="/admin?aba=plano" :class="tab === 'plano' ? 'tab-active' : 'tab'" data-test="aba-plano">Plano e preços</NuxtLink>
+      <NuxtLink to="/admin?aba=ia" :class="tab === 'ia' ? 'tab-active' : 'tab'" data-test="aba-ia">Inteligência artificial</NuxtLink>
     </nav>
 
     <AdminPlanForm v-if="tab === 'plano'" :admin="admin" />
+    <AdminAiForm v-else-if="tab === 'ia'" :admin="admin" />
 
     <template v-else>
       <div v-if="summary" class="flex flex-wrap gap-2 text-[13px]" data-test="resumo-clientes">
@@ -121,7 +133,7 @@ watchEffect(() => {
               </p>
             </div>
           </button>
-          <AdminCompanyDetail v-if="openId === c.id" :admin="admin" :company-id="c.id" @updated="onUpdated" />
+          <AdminCompanyDetail v-if="openId === c.id" :admin="admin" :company-id="c.id" @updated="onUpdated" @deleted="onDeleted" />
         </li>
       </ul>
     </template>
