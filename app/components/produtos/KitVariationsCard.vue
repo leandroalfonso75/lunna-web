@@ -5,8 +5,9 @@ import { brl } from '../../lib/format'
 import { catalogClient, type KitParts } from '../../lib/catalogProducts'
 
 /**
- * Kit = 1 produto com variações + 1 produto simples (pedido do usuário em 26/11/2026). Pergunta acima das Referências;
- * com "Sim", duas colunas: o SKU do produto simples e o SKU pai do produto com variações. O Lunna confere os dois, importa
+ * Composição do kit (13/12/2026: três tipos — produtos diferentes, 1 com variações + 1 simples, 1 produto com várias
+ * unidades). Kit = 1 produto com variações + 1 produto simples (pedido do usuário em 26/11/2026);
+ * nessa opção, duas colunas: o SKU do produto simples e o SKU pai do produto com variações. O Lunna confere os dois, importa
  * as variações do pai e mostra a prévia dos kits (variação 1 + simples, variação 2 + simples…), com as variações que
  * entram marcadas e o preço sugerido (soma dos preços cheios). "Montar kits" leva tudo para a grade de variações.
  * Sem sugestão de SKU (27/11/2026): o padrão da loja piloto não vale para outras lojas.
@@ -21,8 +22,32 @@ const props = defineProps<{
   enabled: boolean
   simpleSku: string | null; simpleQty: number; parentSku: string | null; parentQty: number
   builtCount: number; canEdit: boolean
+  /** kit de 1 produto simples com mais de uma unidade (13/12/2026) */
+  units?: boolean
 }>()
-const emit = defineEmits<{ toggle: [boolean]; build: [KitBuild] }>()
+const emit = defineEmits<{ toggle: [boolean]; build: [KitBuild]; units: [boolean] }>()
+
+/** Tipo do kit (13/12/2026): produtos diferentes, 1 com variações + 1 simples, ou 1 produto com várias unidades. */
+type KitMode = 'diferentes' | 'variacoes' | 'unidades'
+const mode = computed<KitMode>(() => (props.enabled ? 'variacoes' : props.units ? 'unidades' : 'diferentes'))
+const pendingMode = ref<KitMode | null>(null)
+function choose(next: KitMode) {
+  if (next === mode.value) return
+  if (next === 'variacoes') { emit('units', false); answer(true); return }
+  if (props.enabled) {
+    // sair dos kits montados pede confirmação (segundo clique)
+    if (props.builtCount > 0 && pendingMode.value !== next) { pendingMode.value = next; confirmOff.value = true; return }
+    pendingMode.value = null
+    confirmOff.value = false
+    emit('toggle', false)
+  }
+  emit('units', next === 'unidades')
+}
+const MODES: { key: KitMode; label: string; hint: string }[] = [
+  { key: 'diferentes', label: 'Produtos diferentes', hint: 'Ex.: shampoo + condicionador + máscara, cada um com a sua quantidade.' },
+  { key: 'variacoes', label: '1 produto com variações + 1 produto simples', hint: 'Ex.: Secador 127V/220V + Difusor vira dois kits, cada um com o seu SKU, numa só ficha com variações.' },
+  { key: 'unidades', label: '1 produto simples com mais de uma unidade', hint: 'Ex.: kit com 4 unidades da mesma presilha. Informe o SKU e a quantidade.' }
+]
 
 const { $api } = useNuxtApp()
 const client = catalogClient($api as never)
@@ -106,14 +131,15 @@ function answer(yes: boolean) {
   <section class="card space-y-4 p-5" data-test="kit-variacoes">
     <div>
       <p class="text-[15px] font-semibold text-ink">Composição do kit</p>
-      <p class="mt-1 text-[13px] text-ink">Este kit é <strong>1 produto com variações + 1 produto simples</strong>?</p>
-      <p class="text-[12px] text-ink-3">Ex.: Secador 127V/220V + Difusor vira dois kits, "Secador 127V + Difusor" e "Secador 220V + Difusor", cada um com o seu SKU, numa só ficha com variações.</p>
-      <div class="mt-2 flex gap-2" role="radiogroup" aria-label="Kit de produto com variações mais produto simples">
-        <button type="button" role="radio" :aria-checked="!enabled" class="h-9 rounded-md border px-4 text-[13px]" :class="!enabled ? 'border-primary bg-primary-soft font-semibold text-primary' : 'border-line text-ink-2'" :disabled="!canEdit" data-test="kit-variacoes-nao" @click="answer(false)">Não</button>
-        <button type="button" role="radio" :aria-checked="enabled" class="h-9 rounded-md border px-4 text-[13px]" :class="enabled ? 'border-primary bg-primary-soft font-semibold text-primary' : 'border-line text-ink-2'" :disabled="!canEdit" data-test="kit-variacoes-sim" @click="answer(true)">Sim</button>
+      <p class="mt-1 text-[13px] text-ink">Como é este kit?</p>
+      <div class="mt-2 grid gap-2 md:grid-cols-3" role="radiogroup" aria-label="Tipo do kit">
+        <button v-for="m in MODES" :key="m.key" type="button" role="radio" :aria-checked="mode === m.key" class="rounded-card border p-3 text-left" :class="mode === m.key ? 'border-primary bg-primary-soft' : 'border-line hover:bg-surface-2'" :disabled="!canEdit" :data-test="`kit-tipo-${m.key}`" @click="choose(m.key)">
+          <span class="block text-[13px]" :class="mode === m.key ? 'font-semibold text-primary' : 'text-ink'">{{ m.label }}</span>
+          <span class="mt-0.5 block text-[12px] text-ink-3">{{ m.hint }}</span>
+        </button>
       </div>
       <p v-if="confirmOff" class="mt-2 rounded-card border border-warning bg-warning-soft px-3 py-2 text-[12px] text-ink" data-test="kit-variacoes-confirmar">
-        Responder "Não" tira os {{ builtCount }} kits montados (SKU, EAN, preço e estoque de cada um). Clique em "Não" de novo para confirmar.
+        Trocar o tipo tira os {{ builtCount }} kits montados (SKU, EAN, preço e estoque de cada um). Clique de novo na opção para confirmar.
       </p>
     </div>
 

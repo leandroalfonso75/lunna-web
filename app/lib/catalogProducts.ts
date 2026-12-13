@@ -21,7 +21,7 @@ export interface ArtText { titulo: string; apoio?: string; itens?: ArtItem[]; li
 export interface ImagesJob { state?: 'queued' | 'running' | 'done' | 'failed'; total?: number; done?: number; message?: string | null; warnings?: string[]; cost_usd?: number; started_at?: string }
 export interface ImagesInfo { job: ImagesJob; daily_limit: number; remaining_today: number; color_product: boolean; kit?: boolean; arts?: { key: string; label: string }[]; scenes: { key: string; label: string; default: boolean }[] }
 export interface ComponentInfo { name: string; cost: number | null; price: number | null; gtin: string | null }
-export interface SkuHit { sku: string; name: string; gtin: string | null; unit: string | null; price: number | null; cost: number | null; kit: boolean }
+export interface SkuHit { sku: string; name: string; gtin: string | null; unit: string | null; price: number | null; cost: number | null; kit: boolean; source?: 'erp' | 'lunna' }
 
 /** `GET /api/catalog_products/kit_parts`: conferência dos dois SKUs e as variações do pai, com os SKUs sugeridos. */
 export interface KitPart { sku: string; name?: string; gtin?: string | null; cost?: number | null; price?: number | null; ok: boolean; error?: string }
@@ -57,7 +57,7 @@ export interface CatalogProduct {
 export interface ErpExportPreview {
   status: 'ready' | 'exists'
   existing: { id: number; sku: string; name: string } | null
-  preview: { sends: string[]; ignored: string[] }
+  preview: { sends: string[]; ignored: string[]; warnings?: string[] }
 }
 
 export interface CatalogSummary { id: number; kind: CatalogKind; status: CatalogStatus; name: string | null; sku: string | null; price: number | null; variations_count: number; components_count: number; updated_at: string; ai_generated_at: string | null; review_count: number; exported: boolean
@@ -333,7 +333,7 @@ export function catalogClient(api: Api) {
     regenerateImage: (assetId: number) => api<CatalogProduct>(`/api/catalog_product_assets/${assetId}/regenerate`, { method: 'POST' }),
     removeAsset: (assetId: number) => api<unknown>(`/api/catalog_product_assets/${assetId}`, { method: 'DELETE' }),
     assetBlob: (assetId: number) => api<Blob>(`/api/catalog_product_assets/${assetId}`, { responseType: 'blob' }),
-    skuSearch: (q: string) => api<{ items: SkuHit[] }>('/api/catalog_products/sku_search', { query: { q } }),
+    skuSearch: (q: string, exclude?: number | null) => api<{ items: SkuHit[] }>('/api/catalog_products/sku_search', { query: exclude ? { q, exclude } : { q } }),
     kitParts: (simple: string, parent: string) => api<KitParts>('/api/catalog_products/kit_parts', { query: { simple, parent } })
   }
 }

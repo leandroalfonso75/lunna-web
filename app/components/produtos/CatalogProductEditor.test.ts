@@ -196,7 +196,7 @@ describe('CatalogProductEditor', () => {
 
     expect(w.find('[data-test="kit-simples-sku"]').exists()).toBe(false) // começa em "Não"
     expect(w.find('[data-test="kit-componentes"]').exists()).toBe(true)
-    await w.get('[data-test="kit-variacoes-sim"]').trigger('click')
+    await w.get('[data-test="kit-tipo-variacoes"]').trigger('click')
     expect(w.find('[data-test="kit-componentes"]').exists()).toBe(false)
     await w.get('[data-test="kit-simples-sku"]').setValue('LS-DIF')
     await w.get('[data-test="kit-pai-sku"]').setValue('LS-SCN01')
@@ -232,10 +232,10 @@ describe('CatalogProductEditor', () => {
       variation_axes: ['Voltagem'], variations: [kitRow('127V'), kitRow('220V')], common_components: [{ sku: 'LS-DIF', quantity: 1 }] }) } })
 
     expect(w.findAll('[data-test="variacao-linha"]')).toHaveLength(2)
-    await w.get('[data-test="kit-variacoes-nao"]').trigger('click')
+    await w.get('[data-test="kit-tipo-diferentes"]').trigger('click')
     expect(w.get('[data-test="kit-variacoes-confirmar"]').text()).toContain('tira os 2 kits')
     expect(w.findAll('[data-test="variacao-linha"]')).toHaveLength(2)
-    await w.get('[data-test="kit-variacoes-nao"]').trigger('click')
+    await w.get('[data-test="kit-tipo-diferentes"]').trigger('click')
     expect(w.find('[data-test="produto-variacoes"]').exists()).toBe(false)
     expect(w.find('[data-test="kit-componentes"]').exists()).toBe(true)
   })
@@ -293,4 +293,15 @@ describe('CatalogProductEditor', () => {
     expect(criado.find('[data-test="produto-referencias"]').exists()).toBe(true)
     expect(criado.get('[data-test="mostrar-referencias"]').text()).toContain('Ocultar referências')
   })
+
+  it('kit de 1 produto com várias unidades: um SKU só, com a quantidade', async () => {
+    asAdmin()
+    const w = mount(CatalogProductEditor, { props: { product: product({ kind: 'kit', kit_components: [{ sku: 'A', quantity: 1 }, { sku: 'B', quantity: 1 }] }) } })
+    await w.get('[data-test="kit-tipo-unidades"]').trigger('click')
+    expect(w.text()).toContain('SKU do produto e quantidade de unidades')
+    expect(w.findAll('[data-test="kit-item"]')).toHaveLength(1)
+    expect((w.get('[data-test="kit-item"] input').element as HTMLInputElement).value).toBe('2')
+    expect(w.find('[data-test="kit-busca"]').exists()).toBe(false)
+  })
 })
+

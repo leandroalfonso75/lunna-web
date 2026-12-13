@@ -5,11 +5,16 @@ import { brl } from '../../lib/format'
 import { catalogClient, type Component, type ComponentInfo, type SkuHit } from '../../lib/catalogProducts'
 
 /**
- * Escolha de SKUs com quantidade para compor um kit (produtos do ERP sincronizados no Lunna). Usado no Kit, na variação
+ * Escolha de SKUs com quantidade para compor um kit (produtos do ERP sincronizados no Lunna e, desde 13/12/2026, os
+ * criados no Lunna, mesmo antes de irem ao ERP). Usado no Kit, na variação
  * que é kit e nos itens que vão em todas as variações-kit.
  */
-const props = withDefaults(defineProps<{ modelValue: Component[]; info: Record<string, ComponentInfo | SkuHit>; disabled?: boolean; placeholder?: string; testId?: string }>(),
-  { disabled: false, placeholder: 'Buscar SKU, nome ou EAN', testId: 'sku' })
+const props = withDefaults(defineProps<{ modelValue: Component[]; info: Record<string, ComponentInfo | SkuHit>; disabled?: boolean; placeholder?: string; testId?: string
+  /** máximo de SKUs (kit de 1 produto com várias unidades: 1) */
+  max?: number
+  /** produto que está sendo editado: não aparece na busca (um kit não pode conter a si mesmo) */
+  excludeId?: number | null }>(),
+  { disabled: false, placeholder: 'Buscar SKU, nome ou EAN', testId: 'sku', max: 0, excludeId: null })
 const emit = defineEmits<{ 'update:modelValue': [Component[]]; found: [SkuHit] }>()
 
 const { $api } = useNuxtApp()
@@ -24,7 +29,7 @@ watch(q, (value) => {
   if (value.trim().length < 2) { hits.value = []; return }
   timer = setTimeout(async () => {
     searching.value = true
-    hits.value = (await client.skuSearch(value.trim()).catch(() => ({ items: [] }))).items
+    hits.value = (await client.skuSearch(value.trim(), props.excludeId).catch(() => ({ items: [] }))).items
     searching.value = false
   }, 250)
 })
@@ -58,7 +63,7 @@ function remove(sku: string) {
         <button v-if="!disabled" type="button" class="btn-link p-0.5" :aria-label="`Tirar ${c.sku}`" @click="remove(c.sku)"><XMarkIcon class="h-4 w-4" /></button>
       </li>
     </ul>
-    <div v-if="!disabled" class="relative">
+    <div v-if="!disabled && !(max > 0 && modelValue.length >= max)" class="relative">
       <input v-model="q" type="search" class="input h-9" :placeholder="placeholder" :data-test="`${testId}-busca`" />
       <ul v-if="hits.length" class="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-card border border-line bg-surface shadow-lg">
         <li v-for="h in hits" :key="h.sku">
@@ -66,6 +71,7 @@ function remove(sku: string) {
             <span class="font-mono text-[12px]">{{ h.sku }}</span>
             <span class="min-w-0 flex-1 truncate text-ink-2">{{ h.name }}</span>
             <span v-if="h.kit" class="rounded-full bg-surface-2 px-1.5 text-[10px] font-bold text-ink-3">KIT</span>
+            <span v-if="h.source === 'lunna'" class="rounded-full bg-primary-soft px-1.5 text-[10px] font-bold text-primary" title="Criado no Lunna (ainda não está no ERP)">LUNNA</span>
             <span v-if="h.cost" class="text-[12px] text-ink-3">{{ brl(h.cost) }}</span>
           </button>
         </li>

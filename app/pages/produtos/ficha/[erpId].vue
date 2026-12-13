@@ -253,6 +253,7 @@ const extras = computed(() => {
         <p class="text-[15px] font-semibold text-ink">Criar este produto no ERP?</p>
         <p class="text-[13px] text-ink-2"><strong>Vai para o ERP:</strong> {{ exportPreview.preview.sends.join(', ') }}.</p>
         <p v-if="exportPreview.preview.ignored.length" class="text-[13px] text-ink-3"><strong>Fica só no Lunna</strong> (o ERP não tem esse campo): {{ exportPreview.preview.ignored.join('; ') }}.</p>
+        <p v-for="w in exportPreview.preview.warnings ?? []" :key="w" class="rounded-card border border-warning bg-warning-soft px-3 py-2 text-[13px] text-ink" data-test="exportar-erp-aviso">{{ w }}</p>
         <p class="text-[12px] text-ink-3">Depois de criado, estoque e custo passam a vir do ERP, como nos demais produtos.</p>
       </template>
       <p v-if="exporting" class="text-[13px] text-ink-2" role="status" data-test="exportar-erp-enviando">Enviando ao ERP… pode levar alguns segundos; não feche a página.</p>

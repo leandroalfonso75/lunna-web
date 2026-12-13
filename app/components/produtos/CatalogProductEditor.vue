@@ -221,6 +221,14 @@ const variationLabel = (v: Variation) => form.variation_axes.map((a) => v.attrs[
 
 function rememberHit(hit: SkuHit) { found[hit.sku] = hit }
 
+// Kit de 1 produto com várias unidades (13/12/2026): um SKU só, com a quantidade. Abre assim quando já está salvo desse jeito.
+const kitUnits = ref(form.kind === 'kit' && !form.kit_with_variations && form.kit_components.length === 1 && Number(form.kit_components[0]?.quantity) > 1)
+function onKitUnits(yes: boolean) {
+  kitUnits.value = yes
+  if (yes && form.kit_components.length > 1) form.kit_components = form.kit_components.slice(0, 1)
+  if (yes && form.kit_components.length === 1 && Number(form.kit_components[0]!.quantity) < 2) form.kit_components = [{ ...form.kit_components[0]!, quantity: 2 }]
+}
+
 function onKitToggle(yes: boolean) {
   form.kit_with_variations = yes
   if (yes) {
@@ -373,6 +381,8 @@ const TABS = [
       :parent-qty="Number(form.kit_parent_quantity) || 1"
       :built-count="form.kit_with_variations ? form.variations.length : 0"
       :can-edit="canEdit"
+      :units="kitUnits"
+      @units="onKitUnits"
       @toggle="onKitToggle"
       @build="onKitBuild"
     />
@@ -389,9 +399,16 @@ const TABS = [
       </div>
 
       <div v-if="form.kind === 'kit' && !form.kit_with_variations" class="space-y-2 rounded-card border border-line p-3" data-test="kit-componentes">
-        <p class="text-[13px] font-semibold text-ink">SKUs que compõem o kit</p>
-        <p class="text-[12px] text-ink-3">Textos, ficha técnica e imagens do kit partem dos dados desses produtos.</p>
-        <SkuPicker v-model="form.kit_components" :info="info" :disabled="!canEdit || form.no_reference_skus" test-id="kit" @found="rememberHit" />
+        <template v-if="kitUnits">
+          <p class="text-[13px] font-semibold text-ink">SKU do produto e quantidade de unidades</p>
+          <p class="text-[12px] text-ink-3">O kit é formado por várias unidades deste produto (use "qtd" para o número de unidades). Textos, ficha técnica e imagens partem dele.</p>
+        </template>
+        <template v-else>
+          <p class="text-[13px] font-semibold text-ink">SKUs que compõem o kit</p>
+          <p class="text-[12px] text-ink-3">Textos, ficha técnica e imagens do kit partem dos dados desses produtos.</p>
+        </template>
+        <SkuPicker v-model="form.kit_components" :info="info" :max="kitUnits ? 1 : 0" :exclude-id="form.id" :disabled="!canEdit || form.no_reference_skus" test-id="kit" @found="rememberHit" />
+        <p v-if="kitUnits && form.kit_components.length === 1 && Number(form.kit_components[0]!.quantity) < 2" class="text-[12px] text-warning" data-test="kit-unidades-aviso">Informe 2 ou mais unidades.</p>
         <p v-if="kitCost !== null" class="text-[12px] text-ink-2">Custo somado dos componentes: <strong>{{ brl(kitCost) }}</strong></p>
         <p v-if="kitPriceSuggestion.price !== null" class="text-[12px] text-ink-2" data-test="kit-preco-sugerido">Preço sugerido (soma dos preços cheios dos componentes): <strong>{{ brl(kitPriceSuggestion.price) }}</strong> · vai para o preço de venda se ele estiver vazio, e pode ser editado.</p>
         <p v-else-if="kitPriceSuggestion.missing.length" class="text-[12px] text-warning" data-test="kit-preco-faltando">Sem preço de venda cadastrado: {{ kitPriceSuggestion.missing.join(', ') }}. O preço do kit não foi sugerido.</p>
