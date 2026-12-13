@@ -66,3 +66,10 @@ describe('apiErrorCode', () => {
     expect(apiErrorCode(null)).toBeUndefined()
   })
 })
+
+describe('apiErrorMessage — 413', () => {
+  it('explica o tamanho quando o servidor de entrada recusa o pedido', () => {
+    expect(apiErrorMessage({ status: 413 }, 'x')).toContain('tamanho aceito')
+  })
+})
+

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { shrinkImage } from '../../lib/imageUpload'
 import { ArrowLeftIcon, ArrowRightIcon, CheckCircleIcon, ExclamationTriangleIcon, NoSymbolIcon, PhotoIcon, PlusIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, reactive, ref } from 'vue'
 import { useErpName } from '../../composables/useErpName'
@@ -80,7 +81,8 @@ function move(i: number, d: number) {
 }
 const removePhoto = (id: number) => { fotos.value = fotos.value.filter((a) => a.id !== id) }
 
-const readAsDataUrl = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(f) })
+// fotos reduzidas antes de enviar (13/12/2026: foto grande de celular era barrada pelo servidor)
+const readAsDataUrl = (f: File) => shrinkImage(f)
 async function addFiles(ev: Event) {
   const input = ev.target as HTMLInputElement
   const files = Array.from(input.files ?? [])

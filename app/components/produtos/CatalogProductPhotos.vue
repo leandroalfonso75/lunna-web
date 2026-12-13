@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { shrinkImage } from '../../lib/imageUpload'
 import { ArrowLeftIcon, ArrowPathIcon, ArrowRightIcon, CheckCircleIcon, CheckIcon, ExclamationTriangleIcon, PhotoIcon, SparklesIcon, StarIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useToast } from '../../composables/useToast'
@@ -131,7 +132,8 @@ function makeCover(a: Asset) {
   void act(() => client.orderImages(props.product.id, ids), 'Não foi possível definir a capa.')
 }
 
-const readAsDataUrl = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(f) })
+// fotos reduzidas antes de enviar (13/12/2026: foto grande de celular era barrada pelo servidor)
+const readAsDataUrl = (f: File) => shrinkImage(f)
 const TYPES = ['image/png', 'image/jpeg', 'image/webp']
 /** Foto real da variação (referência para recorte e cenas). */
 async function addRef(ev: Event) {

@@ -2,6 +2,7 @@
 import { ArrowPathIcon, ChevronLeftIcon, ChevronRightIcon, CheckCircleIcon, PhotoIcon, StarIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useToast } from '../../composables/useToast'
+import { shrinkImage } from '../../lib/imageUpload'
 import { apiErrorMessage } from '../../lib/apiErrors'
 import { useSessionStore } from '../../stores/session'
 
@@ -99,13 +100,10 @@ function toggleRef(url: string) {
   form.refs = form.refs.includes(url) ? form.refs.filter((u) => u !== url) : [...form.refs, url]
 }
 
-function onFiles(e: Event) {
-  const files = Array.from((e.target as HTMLInputElement).files ?? []).slice(0, 4)
-  for (const f of files) {
-    const reader = new FileReader()
-    reader.onload = () => form.uploads.push(String(reader.result))
-    reader.readAsDataURL(f)
-  }
+// 13/12/2026: escolher de novo SUBSTITUI os anexos (antes somava: 4 + 4 = 8) e cada foto é reduzida antes de enviar
+async function onFiles(e: Event) {
+  const files = Array.from((e.target as HTMLInputElement).files ?? []).filter((f) => f.type.startsWith('image/')).slice(0, 4)
+  form.uploads = await Promise.all(files.map((f) => shrinkImage(f)))
 }
 
 async function generate() {
@@ -143,7 +141,7 @@ function money(brl: number | null | undefined, usd: number | null | undefined) {
 }
 function moneyTitle(usd: number | null | undefined, model?: string | null) {
   const rate = job.value?.usd_brl
-  const parts = [usd !== null && usd !== undefined ? `US$ ${usd.toFixed(3)} na OpenRouter` : '', rate ? `cotação US$ 1 = ${brlFormat.format(rate)}` : '', model ?? '']
+  const parts = [usd !== null && usd !== undefined ? `US$ ${usd.toFixed(3)}` : '', rate ? `cotação US$ 1 = ${brlFormat.format(rate)}` : '', model ?? '']
   return parts.filter(Boolean).join(' · ')
 }
 
@@ -399,7 +397,7 @@ onBeforeUnmount(() => {
             {{ sending ? 'Enviando…' : `Gerar ${form.count} imagem(ns)` }}
           </button>
           <span v-if="!session.isAdmin" class="text-[12px] text-ink-3">Só administradores geram e publicam fotos.</span>
-          <span v-else class="text-[12px] text-ink-3">Usa créditos da sua conta na OpenRouter. Nada vai para o Mercado Livre sem você publicar.</span>
+          <span v-else class="text-[12px] text-ink-3">Usa a IA do Lunna. Nada vai para o Mercado Livre sem você publicar.</span>
         </div>
       </template>
 
@@ -415,7 +413,7 @@ onBeforeUnmount(() => {
             type="button"
             class="btn-secondary ml-auto h-8 px-3 text-[13px]"
             :disabled="adding"
-            title="Gera mais uma imagem neste pedido, com as mesmas referências (usa créditos da OpenRouter)"
+            title="Gera mais uma imagem neste pedido, com as mesmas referências (usa a IA do Lunna)"
             data-test="fotos-adicionar"
             @click="addPhoto"
           >
@@ -489,7 +487,7 @@ onBeforeUnmount(() => {
             <img v-if="images[rejecting.id]" :src="images[rejecting.id]" alt="" class="mx-auto h-40 w-40 rounded object-cover" />
             <p class="text-[13px] text-ink">
               A reprovação da imagem não exime do pagamento de sua geração<template v-if="rejecting.cost_usd !== null"> ({{ money(rejecting.cost_brl, rejecting.cost_usd) }})</template>:
-              o custo já foi cobrado pela OpenRouter e continua no total do pedido.
+              o custo já foi contado e continua no total do pedido.
             </p>
             <div class="flex flex-wrap justify-end gap-2">
               <button type="button" class="btn-secondary h-9" :disabled="rejectBusy" data-test="reprovar-manter" @click="keepAndApprove">Manter imagem e Aprovar</button>

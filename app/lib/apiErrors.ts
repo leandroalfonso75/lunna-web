@@ -20,6 +20,11 @@ export function apiErrorStatus(err: unknown): number | undefined {
 
 /** Primeira mensagem de `{ errors: [...] }` da API, ou o texto padrão da tela. */
 export function apiErrorMessage(err: unknown, fallback: string): string {
+  // 413 vem do servidor de entrada, antes do Lunna (sem mensagem nossa): explica o motivo
+  const status = (err as { status?: number; statusCode?: number; response?: { status?: number } } | null | undefined)
+  if ((status?.status ?? status?.statusCode ?? status?.response?.status) === 413) {
+    return 'Os arquivos enviados passaram do tamanho aceito. Envie menos anexos ou fotos menores e tente de novo.'
+  }
   const errors = (err as MaybeFetchError | null | undefined)?.data?.errors
   if (Array.isArray(errors)) {
     const first = errors.find((message) => typeof message === 'string' && message.trim())

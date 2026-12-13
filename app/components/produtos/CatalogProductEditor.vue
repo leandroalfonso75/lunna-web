@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { shrinkImage } from '../../lib/imageUpload'
 import { ArrowPathIcon, ExclamationTriangleIcon, PhotoIcon, SparklesIcon, TrashIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, toRaw, watch } from 'vue'
 import SkuPicker from './SkuPicker.vue'
@@ -124,19 +125,15 @@ watch(refImages, (list) => list.forEach((a) => void loadThumb(a.id)), { immediat
 onBeforeUnmount(() => Object.values(thumbs).forEach((u) => URL.revokeObjectURL(u)))
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
-function uploadImage(file: Blob, name: string) {
+async function uploadImage(file: Blob, name: string) {
   if (!IMAGE_TYPES.includes(file.type)) { toast.error('Use imagens PNG, JPG ou WEBP.'); return }
   if (refImages.value.length >= 6) { toast.error('No máximo 6 fotos de referência.'); return }
-  const reader = new FileReader()
-  reader.onload = async () => {
-    try {
-      const asset = await client.addAsset(form.id, String(reader.result), name)
-      form.assets = [...form.assets, asset]
-    } catch (err) {
-      toast.error(apiErrorMessage(err, 'Não foi possível anexar a imagem.'))
-    }
+  try {
+    const asset = await client.addAsset(form.id, await shrinkImage(file), name)
+    form.assets = [...form.assets, asset]
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível anexar a imagem.'))
   }
-  reader.readAsDataURL(file)
 }
 function onFiles(e: Event) {
   Array.from((e.target as HTMLInputElement).files ?? []).slice(0, 6 - refImages.value.length).forEach((f) => uploadImage(f, f.name))
