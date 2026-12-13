@@ -390,7 +390,7 @@ function setHist(value: string) {
         </div>
 
         <div class="panel overflow-clip">
-          <table class="ntable table-fixed">
+          <table class="ntable table-fixed" style="--mt: 1000px">
             <thead>
               <tr>
                 <th v-for="c in COLUMNS" :key="c.key" scope="col" class="sticky top-16 z-10" :class="[c.width, c.right ? '!text-right' : '']"

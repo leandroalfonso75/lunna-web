@@ -113,7 +113,7 @@ function flagCount(key?: string): string {
       <template v-if="response?.daily">O investimento é a soma dos dias do período, o mesmo usado em Vendas.</template>
     </p>
     <div class="card overflow-hidden">
-      <table class="w-full table-fixed border-collapse text-[12px]">
+      <table class="w-full table-fixed border-collapse text-[12px]" style="--mt: 1250px">
         <thead>
           <tr class="border-b border-line">
             <th

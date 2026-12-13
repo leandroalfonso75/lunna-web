@@ -54,7 +54,7 @@ function dayLabel(date: string): string {
       <strong class="text-warning">{{ int(summary.orders_without_cost) }} {{ summary.orders_without_cost === 1 ? 'venda está' : 'vendas estão' }} sem custo</strong> de algum item no ERP; o lucro dela não entra no total. O custo vem do SKU em Produtos.
     </p>
     <div class="panel p-5">
-      <div class="mb-2 flex items-baseline justify-between">
+      <div class="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p class="panel-title">Faturamento por dia</p>
         <p class="panel-sub">Passe o mouse na barra para ver o dia</p>
       </div>
@@ -75,7 +75,7 @@ function dayLabel(date: string): string {
     </p>
 
     <div class="card p-4">
-      <div class="mb-2 flex items-baseline justify-between">
+      <div class="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p class="text-[13px] font-semibold text-ink">Faturamento por dia</p>
         <p class="text-[11px] text-ink-3">Passe o mouse na barra para ver o dia</p>
       </div>

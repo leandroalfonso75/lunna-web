@@ -139,10 +139,13 @@ const weekday = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(
         </p>
       </div>
     </div>
-    <table class="sr-only">
+    <!-- dentro de um div sr-only: tabela não respeita a largura de 1px e empurrava a página para o lado no celular -->
+    <div class="sr-only">
+    <table>
       <caption>{{ caption }}</caption>
       <thead><tr><th>Dia</th><th v-for="s in series" :key="s.key">{{ s.label }}</th></tr></thead>
       <tbody><tr v-for="(l, i) in labels" :key="l"><td>{{ shortDate(l) }}</td><td v-for="s in series" :key="s.key">{{ s.values[i] === null || s.values[i] === undefined ? '—' : format(s.values[i] as number) }}</td></tr></tbody>
     </table>
+    </div>
   </div>
 </template>

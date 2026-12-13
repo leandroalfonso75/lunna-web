@@ -300,7 +300,7 @@ function onDate(which: 'from' | 'to', event: Event) {
 
       <!-- tabela -->
       <div class="card overflow-hidden">
-        <table class="w-full table-fixed border-collapse text-[12px]">
+        <table class="w-full table-fixed border-collapse text-[12px]" style="--mt: 1050px">
           <thead>
             <tr class="border-b border-line">
               <th

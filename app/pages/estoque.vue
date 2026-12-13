@@ -232,7 +232,7 @@ watchEffect(() => {
       </p>
 
       <div class="card overflow-hidden">
-        <table class="w-full table-fixed border-collapse text-[12px]">
+        <table class="w-full table-fixed border-collapse text-[12px]" style="--mt: 1200px">
           <thead>
             <tr class="border-b border-line text-ink-2">
               <th v-for="c in FULL_COLUMNS" :key="c.sort" scope="col" class="px-2 py-2 font-semibold"
@@ -338,7 +338,7 @@ watchEffect(() => {
       <p v-if="depotFilters.q && depot" class="text-[12px] text-ink-3">{{ int(depot.total) }} produto(s) encontrado(s). Buscar um anúncio de kit mostra os produtos que o compõem.</p>
 
       <div class="card overflow-hidden">
-        <table class="w-full table-fixed border-collapse text-[12px]">
+        <table class="w-full table-fixed border-collapse text-[12px]" style="--mt: 1000px">
           <thead>
             <tr class="border-b border-line text-ink-2">
               <th class="w-[30%] px-2 py-2 text-left font-semibold">Produto</th>

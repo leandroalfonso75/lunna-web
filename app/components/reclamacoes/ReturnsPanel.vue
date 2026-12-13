@@ -159,7 +159,7 @@ function exportCsv() {
     <p v-else-if="data && !rows.length" class="card p-6 text-center text-ink-3">Nenhuma devolução nesta guia no período.</p>
 
     <div v-else-if="data" class="card overflow-hidden">
-      <table class="w-full table-fixed border-collapse text-[12px]">
+      <table class="w-full table-fixed border-collapse text-[12px]" style="--mt: 900px">
         <thead>
           <tr class="border-b border-line text-ink-2">
             <th class="w-[23%] px-2 py-2 text-left font-semibold">Venda / produto</th>

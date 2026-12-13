@@ -54,6 +54,6 @@ function bar(i: number, v: number) {
     >
       <span class="text-ink-3">{{ shortDate(labels[hover] ?? '') }}</span> · <span class="font-semibold text-ink">{{ format(values[hover] ?? 0) }}</span>
     </div>
-    <table class="sr-only"><caption>{{ caption }}</caption><tbody><tr v-for="(v, i) in values" :key="i"><td>{{ shortDate(labels[i] ?? '') }}</td><td>{{ format(v) }}</td></tr></tbody></table>
+    <div class="sr-only"><table><caption>{{ caption }}</caption><tbody><tr v-for="(v, i) in values" :key="i"><td>{{ shortDate(labels[i] ?? '') }}</td><td>{{ format(v) }}</td></tr></tbody></table></div>
   </div>
 </template>

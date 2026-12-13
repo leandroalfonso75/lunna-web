@@ -621,3 +621,37 @@ a {
   padding: 20px 24px;
   box-shadow: 0 1px 2px rgba(20, 24, 41, 0.04), 0 4px 16px -6px rgba(20, 24, 41, 0.10);
 }
+
+/*
+ * Celular (12/12/2026, pedido do dono): as tabelas largas (Vendas, Anúncios, Ads, Financeiro, Estoque, Promoções,
+ * Reclamações) espremiam as colunas até os números se encavalarem. Abaixo de 768px a tabela mantém a largura mínima
+ * do desktop (--mt, definida em cada tabela) e o cartão rola de lado; nada é escondido e no desktop nada muda.
+ * Tabelas com .tbl-sticky-first mantêm a primeira coluna parada durante a rolagem (ex.: Demonstrativo de resultado).
+ */
+@media (max-width: 767px) {
+  .card:has(table.table-fixed),
+  .ntable-wrap:has(table.table-fixed) {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+  table.table-fixed {
+    min-width: var(--mt, 900px);
+  }
+  table.tbl-sticky-first > * > tr:not(:has(> [colspan])) > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--surface);
+    box-shadow: 1px 0 0 var(--line, rgba(0, 0, 0, 0.08));
+  }
+  table.tbl-sticky-first > thead > tr > :first-child {
+    background: var(--surface-2);
+  }
+}
+@media (max-width: 767px) {
+  /* Visão geral: cabeçalho dos painéis (título + opções) quebra a linha em vez de empurrar a página para o lado */
+  .panel { min-width: 0; }
+  .panel-head { flex-wrap: wrap; row-gap: 8px; }
+  .panel-head > * { min-width: 0; }
+}

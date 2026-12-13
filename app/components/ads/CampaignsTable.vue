@@ -31,7 +31,7 @@ function dayLabel(date: string): string {
 
 <template>
   <div class="card overflow-hidden">
-    <table class="w-full table-fixed border-collapse text-[12px]">
+    <table class="w-full table-fixed border-collapse text-[12px]" style="--mt: 1100px">
       <thead>
         <tr class="border-b border-line text-ink-2">
           <th class="w-[19%] px-2 py-2 text-left font-semibold max-xl:w-[22%]">Campanha</th>

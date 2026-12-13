@@ -305,7 +305,7 @@ function exportExpenses() {
             <span class="text-[12px] text-ink-3">clique numa linha para ver o detalhe</span>
             <button type="button" class="btn-link ml-auto text-[12px]" @click="exportDre"><ArrowDownTrayIcon class="inline h-4 w-4" aria-hidden="true" /> Exportar (CSV)</button>
           </div>
-          <table class="w-full table-fixed border-collapse text-[13px]">
+          <table class="w-full table-fixed tbl-sticky-first border-collapse text-[13px]" style="--mt: 640px">
             <thead>
               <tr class="border-b border-line text-[12px] text-ink-2">
                 <th class="w-[40%] px-4 py-2 text-left font-semibold">Linha</th>
@@ -407,7 +407,7 @@ function exportExpenses() {
             <h2 class="section-title">Produtos que mais faturam</h2>
             <button type="button" class="btn-link ml-auto text-[12px]" @click="exportRevenue"><ArrowDownTrayIcon class="inline h-4 w-4" aria-hidden="true" /> Exportar (CSV)</button>
           </div>
-          <table class="w-full table-fixed text-[12px]">
+          <table class="w-full table-fixed tbl-sticky-first text-[12px]" style="--mt: 640px">
             <thead><tr class="border-b border-line text-ink-2"><th class="w-[46%] px-4 py-2 text-left font-semibold">Produto</th><th class="w-[10%] px-2 py-2 text-right font-semibold">Unid.</th><th class="w-[14%] px-2 py-2 text-right font-semibold">Receita</th><th class="w-[8%] px-2 py-2 text-right font-semibold">%</th><th class="w-[22%] px-2 py-2 text-right font-semibold">Variação</th></tr></thead>
             <tbody>
               <tr v-for="p in data.revenue.by_product" :key="p.item_id" class="border-b border-line">
@@ -433,7 +433,7 @@ function exportExpenses() {
             <NuxtLink to="/financeiro/despesas-operacionais" class="btn-primary ml-auto h-8 text-[12px]" data-test="incluir-despesas-operacionais">Incluir Despesas</NuxtLink>
             <button type="button" class="btn-link text-[12px]" @click="exportExpenses"><ArrowDownTrayIcon class="inline h-4 w-4" aria-hidden="true" /> Exportar (CSV)</button>
           </div>
-          <table class="w-full table-fixed text-[13px]">
+          <table class="w-full table-fixed tbl-sticky-first text-[13px]" style="--mt: 640px">
             <thead><tr class="border-b border-line text-[12px] text-ink-2"><th class="w-[38%] px-4 py-2 text-left font-semibold">Despesa</th><th class="w-[15%] px-2 py-2 text-right font-semibold">Período atual</th><th class="w-[9%] px-2 py-2 text-right font-semibold">% receita</th><th class="w-[15%] px-2 py-2 text-right font-semibold">{{ data.period.previous_label }}</th><th class="w-[23%] px-2 py-2 text-right font-semibold">Variação</th></tr></thead>
             <tbody>
               <tr v-for="x in data.expenses.items" :key="x.key" class="border-b border-line" :title="x.note">

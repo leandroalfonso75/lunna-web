@@ -427,7 +427,7 @@ function openAlert(itemId: string) {
         </div>
 
         <div v-else class="panel overflow-clip">
-          <table class="ntable table-fixed">
+          <table class="ntable table-fixed" style="--mt: 900px">
             <thead>
               <tr>
                 <th scope="col" class="sticky top-16 z-10 w-[38%]">Anúncio</th>
