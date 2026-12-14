@@ -282,6 +282,20 @@ describe('CatalogProductEditor', () => {
     expect((w.get('[data-test="produto-anexar"]').element as HTMLInputElement).disabled).toBe(false)
   })
 
+  it('fotos de referência: anexar e colar seguem disponíveis até 12 (antes sumiam na 6ª, 14/12/2026)', async () => {
+    asAdmin()
+    api.mockResolvedValue(new Blob(['x']))
+    const ref = (id: number) => ({ id, kind: 'referencia', name: `f${id}.png`, mime: 'image/png', variation_key: null, position: id })
+    const w = mount(CatalogProductEditor, { props: { product: product({ assets: Array.from({ length: 6 }, (_, i) => ref(i + 1)) as never }) } })
+    expect(w.findAll('[data-test="produto-foto-ref"]')).toHaveLength(6)
+    expect(w.find('[data-test="produto-anexar"]').exists()).toBe(true)
+    expect(w.find('[data-test="produto-colar"]').exists()).toBe(true)
+    await w.setProps({ product: product({ assets: Array.from({ length: 11 }, (_, i) => ref(i + 1)) as never }) })
+    expect(w.find('[data-test="produto-anexar"]').exists()).toBe(true)
+    await w.setProps({ product: product({ assets: Array.from({ length: 12 }, (_, i) => ref(i + 1)) as never }) })
+    expect(w.find('[data-test="produto-anexar"]').exists()).toBe(false)
+  })
+
   it('produto já criado: referências de criação ocultas atrás do botão; em rascunho novo ficam abertas', async () => {
     const novo = mount(CatalogProductEditor, { props: { product: product() } })
     expect(novo.find('[data-test="produto-referencias"]').exists()).toBe(true)

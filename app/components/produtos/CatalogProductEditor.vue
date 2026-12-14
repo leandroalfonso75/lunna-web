@@ -467,12 +467,12 @@ const TABS = [
             <PhotoIcon v-else class="m-auto h-8 w-8 text-ink-3" />
             <button v-if="canEdit" type="button" class="absolute right-0.5 top-0.5 rounded-full bg-white/90 p-0.5" aria-label="Tirar foto" @click="removeImage(a.id)"><XMarkIcon class="h-3.5 w-3.5" /></button>
           </div>
-          <label v-if="canEdit && refImages.length < 6" class="btn-secondary h-9" :class="componentPhotos ? 'pointer-events-none opacity-50' : 'cursor-pointer'" :aria-disabled="componentPhotos" data-test="produto-anexar-botao">
+          <label v-if="canEdit && refImages.length < MAX_REFS" class="btn-secondary h-9" :class="componentPhotos ? 'pointer-events-none opacity-50' : 'cursor-pointer'" :aria-disabled="componentPhotos" data-test="produto-anexar-botao">
             Anexar fotos
             <input type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" :disabled="componentPhotos" data-test="produto-anexar" @change="onFiles" />
           </label>
           <div
-            v-if="canEdit && refImages.length < 6"
+            v-if="canEdit && refImages.length < MAX_REFS"
             :tabindex="componentPhotos ? -1 : 0"
             role="button"
             :aria-disabled="componentPhotos"
