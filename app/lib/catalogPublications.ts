@@ -48,7 +48,9 @@ export interface Publication {
   published_at: string | null; updated_at: string
   checks: { ok: boolean; pending: CheckItem[]; warnings: CheckItem[] }
 }
-export interface Slot { key: string; name: string | null; sku: string | null; gtin: string | null; stock: number | null; cost: number | null; photos: number; cover_id: number | null }
+export interface Slot { key: string; name: string | null; sku: string | null; gtin: string | null; stock: number | null; cost: number | null; photos: number; cover_id: number | null
+  /** de onde vem o estoque (14/12/2026): 'erp' = Olist manda; 'lunna' = pode ser informado no Anunciar */
+  stock_source?: 'erp' | 'lunna' }
 export interface ChannelAccount { id: string; nickname: string; status: string; can_write: boolean }
 export interface Channel { key: string; name: string; connected: boolean; accounts: ChannelAccount[] }
 export interface PublicationContext {
@@ -171,6 +173,8 @@ export function publicationClient(api: Api) {
     /** Ficha técnica do ML preenchida pela IA (force refaz; sem force, usa o que já foi feito para a categoria). */
     specFill: (id: number, force: boolean) => api<PublicationPayload>(`/api/catalog_publications/${id}/spec_fill`, { method: 'POST', body: { force } }),
     validate: (id: number) => api<ValidationResult>(`/api/catalog_publications/${id}/validate`, { method: 'POST' }),
+    /** Estoque informado no Anunciar: grava no produto do Lunna (estoque inicial / da variação). */
+    setStock: (id: number, stocks: Record<string, number>) => api<PublicationPayload>(`/api/catalog_publications/${id}/stock`, { method: 'POST', body: { stocks } }),
     publish: (id: number) => api<PublicationPayload>(`/api/catalog_publications/${id}/publish`, { method: 'POST', body: { confirm: true } })
   }
 }

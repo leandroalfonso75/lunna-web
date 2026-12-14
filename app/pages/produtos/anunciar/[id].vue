@@ -348,6 +348,33 @@ async function validateOnMl() {
 const account = computed(() => ctx.value?.channels[0]?.accounts.find((a) => a.id === form.account_id))
 // o ML apontou problemas na última conferência: corrigir (qualquer mudança limpa a conferência) antes de publicar
 const mlBlocked = computed(() => !!validation.value && !validation.value.ok)
+// Estoque na própria tela (14/12/2026): anúncio sem estoque do Lunna ganha um campo aqui, sem sair e sem perder o que foi feito
+const noStock = computed(() => (ctx.value?.slots ?? []).filter((sl) => !(Number(sl.stock) > 0)))
+const stockDraft = reactive<Record<string, string>>({})
+const savingStock = ref(false)
+async function saveStock() {
+  if (!pub.value) return
+  const stocks: Record<string, number> = {}
+  for (const sl of noStock.value) {
+    if (sl.stock_source === 'erp') continue
+    const n = Number(String(stockDraft[sl.key] ?? '').replace(',', '.'))
+    if (n > 0) stocks[sl.key] = n
+  }
+  if (!Object.keys(stocks).length) { toast.error('Informe uma quantidade maior que zero.'); return }
+  savingStock.value = true
+  try {
+    const res = await client.setStock(pub.value.id, stocks)
+    // só a conferência e o contexto: o rascunho do anúncio na tela (talvez ainda não salvo) não é trocado
+    if (res.publication) pub.value = { ...pub.value, checks: res.publication.checks }
+    ctx.value = res.context
+    for (const k of Object.keys(stocks)) delete stockDraft[k]
+    toast.success('Estoque salvo no produto.')
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível salvar o estoque.'))
+  } finally {
+    savingStock.value = false
+  }
+}
 const canPublish = computed(() => editable.value && checks.value.ok && !mlBlocked.value && !dirty.value && !saving.value && !suggesting.value)
 async function openConfirm() {
   if (!(await save())) return
@@ -746,6 +773,22 @@ watchEffect(() => {
             <ul class="mt-1 list-disc space-y-0.5 pl-4 text-[12px] text-ink">
               <li v-for="m in msgs" :key="m">{{ m }}</li>
             </ul>
+          </div>
+        </div>
+        <div v-if="noStock.length && editable" class="space-y-2 rounded-card border border-warning bg-warning-soft p-3" data-test="anunciar-estoque">
+          <p class="text-[13px] font-semibold text-ink">Estoque para publicar</p>
+          <p class="text-[12px] text-ink-2">Informe aqui o estoque e salve: ele vai para o cadastro do produto e o Publicar é liberado, sem sair desta tela.</p>
+          <div class="flex flex-wrap items-end gap-3">
+            <template v-for="sl in noStock" :key="sl.key">
+              <label v-if="sl.stock_source !== 'erp'" class="flex flex-col gap-1 text-[12px] text-ink-2" :data-test="`anunciar-estoque-${sl.key}`">
+                {{ sl.name ? `Variação ${sl.name}` : 'Produto' }}<span v-if="sl.sku" class="font-mono text-[11px] text-ink-3">{{ sl.sku }}</span>
+                <input v-model="stockDraft[sl.key]" type="number" min="1" step="1" inputmode="numeric" class="input h-9 w-28 text-right" placeholder="0" />
+              </label>
+              <p v-else class="max-w-sm text-[12px] text-ink-2" :data-test="`anunciar-estoque-erp-${sl.key}`">
+                <strong>{{ sl.name ? `Variação ${sl.name}` : 'Produto' }}</strong> ({{ sl.sku }}): o estoque vem do ERP. Lance a entrada no Olist; o Lunna atualiza em até 3 minutos e a pendência sai sozinha.
+              </p>
+            </template>
+            <button v-if="noStock.some((sl) => sl.stock_source !== 'erp')" type="button" class="btn-primary h-9" :disabled="savingStock" data-test="anunciar-estoque-salvar" @click="saveStock">{{ savingStock ? 'Salvando…' : 'Salvar estoque' }}</button>
           </div>
         </div>
         <ul v-if="checks.warnings.length" class="space-y-1 text-[12px] text-warning">
