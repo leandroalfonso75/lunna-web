@@ -28,7 +28,8 @@ const info = computed(() => props.product.images_info)
 const job = computed(() => info.value?.job ?? {})
 const running = computed(() => job.value.state === 'queued' || job.value.state === 'running')
 const scenes = ref<string[]>([])
-const white = ref(true)
+// recorte da foto real virou opção (14/12/2026): o padrão é a capa e o fundo branco gerados pela IA
+const white = ref(false)
 const allTargets = ref(true)
 const arts = ref<string[]>([])
 // artes com pessoa gerada pela IA (aprovado em 30/11/2026): no máximo 2 por galeria, com "Imagem ilustrativa"
@@ -102,7 +103,14 @@ async function act(fn: () => Promise<CatalogProduct>, fail: string) {
 const review = (a: Asset, status: 'aprovada' | 'reprovada' | 'pendente') => act(() => client.reviewImage(a.id, status), 'Não foi possível salvar.')
 const regenerate = (a: Asset) => act(() => client.regenerateImage(a.id), 'Não foi possível gerar de novo.')
 /** "Excluir e gerar nova" (14/12/2026): tira esta da galeria e gera outra que foge da proposta dela */
-const replaceNew = (a: Asset) => act(() => client.regenerateImage(a.id, true), 'Não foi possível gerar outra.')
+const replaceTarget = ref<Asset | null>(null)
+const replaceNote = ref('')
+const replaceNew = (a: Asset) => { replaceTarget.value = a; replaceNote.value = '' }
+function confirmReplace() {
+  const a = replaceTarget.value
+  replaceTarget.value = null
+  if (a) void act(() => client.regenerateImage(a.id, true, replaceNote.value.trim()), 'Não foi possível gerar outra.')
+}
 
 // editar o texto de uma arte (o Lunna redesenha; volta a aguardar aprovação)
 const editing = ref<number | null>(null)
@@ -216,7 +224,7 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
     <!-- gerar -->
     <div v-if="canEdit && info" class="space-y-3 rounded-card border border-line p-3" data-test="fotos-gerar">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
-        <label class="flex items-center gap-1.5"><input v-model="white" type="checkbox" /> Capa e fundo branco (recorte, sem custo)</label>
+        <label class="flex items-center gap-1.5"><input v-model="white" type="checkbox" /> Recorte da foto real (capa e fundo branco, sem custo)</label>
         <span class="text-ink-3">Cenas:</span>
         <label v-for="s in info.scenes" :key="s.key" class="flex items-center gap-1.5"><input v-model="scenes" type="checkbox" :value="s.key" :data-test="`fotos-cena-${s.key}`" /> {{ s.label }}</label>
       </div>
@@ -299,6 +307,19 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
 
     <div v-if="big !== null" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6" role="dialog" aria-label="Foto ampliada" @click="big = null">
       <img :src="thumbs[big]" alt="Foto ampliada" class="max-h-full max-w-full rounded-panel bg-white object-contain" />
+    </div>
+
+    <!-- "Excluir e gerar nova" (14/12/2026): orientação opcional para a IA -->
+    <div v-if="replaceTarget" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Excluir e gerar nova" data-test="gerar-nova-dialogo" @click.self="replaceTarget = null">
+      <div class="card w-full max-w-md space-y-3 p-5">
+        <p class="text-[16px] font-semibold text-ink">Excluir e gerar nova</p>
+        <p class="text-[13px] text-ink-2">A imagem sai e a IA faz outra, fugindo da proposta desta. Se quiser, diga o que ficou ruim, o que melhorar ou o que você quer na nova.</p>
+        <textarea v-model="replaceNote" rows="4" maxlength="500" class="input h-auto py-2 text-[13px]" placeholder="Ex.: a modelo ficou parecida com a da foto; quero as presilhas espalhadas sobre uma penteadeira, luz natural" data-test="gerar-nova-texto" />
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="replaceTarget = null">Cancelar</button>
+          <button type="button" class="btn-primary" data-test="gerar-nova-confirmar" @click="confirmReplace">Gerar nova</button>
+        </div>
+      </div>
     </div>
   </section>
 </template>

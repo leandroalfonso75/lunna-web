@@ -47,13 +47,13 @@ describe('CatalogProductPhotos', () => {
     expect(api).toHaveBeenCalledWith('/api/catalog_products/9/images/order', { method: 'POST', body: { ids: [3, 2] } })
   })
 
-  it('gerar fotos manda a capa, as cenas marcadas e o produto', async () => {
+  it('gerar fotos manda as cenas marcadas e o produto (recorte desmarcado por padrão desde 14/12/2026)', async () => {
     const w = mount(CatalogProductPhotos, { props: { product: product(), canEdit: true } })
     await w.get('[data-test="fotos-cena-detalhe"]').setValue(true)
     await w.get('[data-test="fotos-gerar-botao"]').trigger('click')
     await flushPromises()
 
-    expect(api).toHaveBeenCalledWith('/api/catalog_products/9/images', { method: 'POST', body: { white: true, scenes: ['uso', 'detalhe'], arts: ['diferencial'], pessoas: false } })
+    expect(api).toHaveBeenCalledWith('/api/catalog_products/9/images', { method: 'POST', body: { white: false, scenes: ['uso', 'detalhe'], arts: ['diferencial'], pessoas: false } })
   })
 
   it('geração que parou (serviço caiu): mostra a mensagem e o botão "Tentar de novo"', async () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { CheckCircleIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/vue/24/outline'
-import { computed } from 'vue'
+import { CheckCircleIcon, ExclamationTriangleIcon, XMarkIcon, CheckIcon, DocumentDuplicateIcon } from '@heroicons/vue/24/outline'
+import { computed, ref } from 'vue'
 
 /**
  * Aviso no alto de Anúncios depois de publicar pelo Anunciar (11/12/2026): quantos anúncios foram criados, com o código
@@ -19,6 +19,15 @@ function close() {
   const { publicados: _p, falhas: _f, produto: _r, ...rest } = route.query
   router.replace({ query: rest })
 }
+// copiar o número do anúncio (14/12/2026, pedido do dono)
+const copied = ref<string | null>(null)
+async function copy(id: string) {
+  try {
+    await navigator.clipboard.writeText(id)
+    copied.value = id
+    setTimeout(() => { if (copied.value === id) copied.value = null }, 2000)
+  } catch { /* navegador sem permissão de área de transferência */ }
+}
 </script>
 
 <template>
@@ -30,7 +39,13 @@ function close() {
           {{ ids.length === 1 ? '1 anúncio publicado' : `${ids.length} anúncios publicados` }} no Mercado Livre
         </p>
         <p class="flex flex-wrap gap-2 text-[13px]">
-          <a v-for="id in ids" :key="id" :href="link(id)" target="_blank" rel="noopener" class="btn-link" data-test="aviso-publicado-link">{{ id }} ↗</a>
+          <span v-for="id in ids" :key="id" class="inline-flex items-center gap-1">
+            <a :href="link(id)" target="_blank" rel="noopener" class="btn-link" data-test="aviso-publicado-link">{{ id }} ↗</a>
+            <button type="button" class="rounded p-0.5 text-ink-3 hover:text-ink" :aria-label="`Copiar ${id}`" :title="copied === id ? 'Copiado' : 'Copiar o número'" data-test="aviso-publicado-copiar" @click="copy(id)">
+              <CheckIcon v-if="copied === id" class="h-4 w-4 text-success" aria-hidden="true" /><DocumentDuplicateIcon v-else class="h-4 w-4" aria-hidden="true" />
+            </button>
+            <span v-if="copied === id" class="text-[11px] text-success" role="status">Copiado</span>
+          </span>
         </p>
         <p class="text-[12px] text-ink-3">A lista abaixo já está filtrada pelo SKU do produto; os anúncios novos aparecem aqui com os demais.</p>
       </div>

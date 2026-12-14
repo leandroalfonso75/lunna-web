@@ -54,7 +54,7 @@ const validation = ref<ValidationResult | null>(null)
 const confirmOpen = ref(false)
 const publishing = ref(false)
 const catQuery = ref('')
-const catResults = ref<{ id: string; name: string; domain_name?: string }[]>([])
+const catResults = ref<{ id: string; name: string; domain_name?: string; path?: string | null }[]>([])
 const catLoading = ref(false)
 let applying = false
 
@@ -647,7 +647,7 @@ watchEffect(() => {
         </div>
         <div v-if="catResults.length" class="flex flex-wrap gap-2" data-test="categoria-opcoes">
           <button v-for="c in catResults" :key="c.id" type="button" class="rounded-card border border-line px-3 py-2 text-left text-[13px] hover:border-primary" @click="chooseCategory(c.id)">
-            <span class="block font-semibold text-ink">{{ c.name }}</span><span class="text-[12px] text-ink-3">{{ c.domain_name }} · {{ c.id }}</span>
+            <span class="block font-semibold text-ink">{{ c.path || c.name }}</span><span class="text-[12px] text-ink-3">{{ c.domain_name }} · {{ c.id }}</span>
           </button>
         </div>
       </section>

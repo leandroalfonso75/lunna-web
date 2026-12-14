@@ -170,10 +170,16 @@ async function confirmReject() {
 
 // "Excluir e gerar nova" (14/12/2026): tira esta e pede outra no mesmo pedido, que foge da proposta dela
 const replacing = ref<number | null>(null)
-async function replaceNew(p: Photo) {
+const replaceTarget = ref<Photo | null>(null)
+const replaceNote = ref('')
+function replaceNew(p: Photo) { replaceTarget.value = p; replaceNote.value = '' }
+async function confirmReplace() {
+  const p = replaceTarget.value
+  replaceTarget.value = null
+  if (!p) return
   replacing.value = p.id
   try {
-    const j = await $api<Job>(`/api/photo_images/${p.id}/replace`, { method: 'POST', query: query() })
+    const j = await $api<Job>(`/api/photo_images/${p.id}/replace`, { method: 'POST', query: query(), body: { note: replaceNote.value.trim() } })
     setJob(j)
     confirmPublish.value = false
   } catch (err) {
@@ -581,6 +587,19 @@ onBeforeUnmount(() => {
           <span v-else class="text-[12px] text-ink-3">{{ removed.length ? `${removed.length} foto(s) atual(is) sai(em) do anúncio; ` : 'As fotos atuais do anúncio continuam; ' }}a ordem e a capa são as que estão acima.</span>
         </div>
       </template>
+    </div>
+  
+    <!-- "Excluir e gerar nova" (14/12/2026): orientação opcional para a IA -->
+    <div v-if="replaceTarget" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Excluir e gerar nova" data-test="gerar-nova-dialogo" @click.self="replaceTarget = null">
+      <div class="card w-full max-w-md space-y-3 p-5">
+        <p class="text-[16px] font-semibold text-ink">Excluir e gerar nova</p>
+        <p class="text-[13px] text-ink-2">A imagem sai e a IA faz outra, fugindo da proposta desta. Se quiser, diga o que ficou ruim, o que melhorar ou o que você quer na nova.</p>
+        <textarea v-model="replaceNote" rows="4" maxlength="500" class="input h-auto py-2 text-[13px]" placeholder="Ex.: a modelo ficou parecida com a da foto; quero as presilhas espalhadas sobre uma penteadeira, luz natural" data-test="gerar-nova-texto" />
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="replaceTarget = null">Cancelar</button>
+          <button type="button" class="btn-primary" data-test="gerar-nova-confirmar" @click="confirmReplace">Gerar nova</button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
