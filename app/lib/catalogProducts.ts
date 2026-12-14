@@ -330,7 +330,8 @@ export function catalogClient(api: Api) {
     /** Muda o texto de uma arte; o Lunna redesenha (sem IA). */
     editArt: (assetId: number, title: string, support: string, items: { text: string; detail: string }[]) =>
       api<CatalogProduct>(`/api/catalog_product_assets/${assetId}/art`, { method: 'POST', body: { title, support, items } }),
-    regenerateImage: (assetId: number) => api<CatalogProduct>(`/api/catalog_product_assets/${assetId}/regenerate`, { method: 'POST' }),
+    regenerateImage: (assetId: number, avoid = false) =>
+      api<CatalogProduct>(`/api/catalog_product_assets/${assetId}/regenerate`, { method: 'POST', body: avoid ? { avoid: true } : {} }),
     removeAsset: (assetId: number) => api<unknown>(`/api/catalog_product_assets/${assetId}`, { method: 'DELETE' }),
     assetBlob: (assetId: number) => api<Blob>(`/api/catalog_product_assets/${assetId}`, { responseType: 'blob' }),
     skuSearch: (q: string, exclude?: number | null) => api<{ items: SkuHit[] }>('/api/catalog_products/sku_search', { query: exclude ? { q, exclude } : { q } }),

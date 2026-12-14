@@ -36,7 +36,7 @@ describe('CatalogProductPhotos', () => {
 
     expect(w.get('[data-test="fotos-item-3"]').text()).toContain('Conferência reprovou: texto do rótulo diferente')
     expect(w.get('[data-test="fotos-item-3"]').text()).toContain('2ª tentativa')
-    expect(w.get('[data-test="fotos-item-2"]').text()).toContain('Aguardando sua aprovação')
+    expect(w.get('[data-test="fotos-item-2"]').text()).toContain('Aguardando sua escolha')
 
     await w.get('[data-test="fotos-item-3"] [data-test="fotos-aprovar"]').trigger('click')
     await flushPromises()

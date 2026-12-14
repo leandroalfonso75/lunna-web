@@ -168,6 +168,21 @@ async function confirmReject() {
   }
 }
 
+// "Excluir e gerar nova" (14/12/2026): tira esta e pede outra no mesmo pedido, que foge da proposta dela
+const replacing = ref<number | null>(null)
+async function replaceNew(p: Photo) {
+  replacing.value = p.id
+  try {
+    const j = await $api<Job>(`/api/photo_images/${p.id}/replace`, { method: 'POST', query: query() })
+    setJob(j)
+    confirmPublish.value = false
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível gerar outra.'))
+  } finally {
+    replacing.value = null
+  }
+}
+
 // Baixar todas (14/12/2026): um .zip com as imagens geradas (as excluídas ficam de fora)
 const zipping = ref(false)
 async function downloadAll() {
@@ -474,6 +489,7 @@ onBeforeUnmount(() => {
                   {{ p.approved ? '✓ Selecionada' : 'Selecionar' }}
                 </button>
                 <button type="button" class="btn-secondary h-7 px-2 text-[12px] text-danger" data-test="foto-reprovar" @click="rejecting = p">Excluir</button>
+                <button type="button" class="btn-secondary h-7 px-2 text-[12px]" :disabled="replacing === p.id || job?.status === 'gerando'" title="Tira esta e gera outra com proposta diferente (usa a IA do Lunna)" data-test="foto-excluir-gerar" @click="replaceNew(p)">{{ replacing === p.id ? 'Pedindo…' : 'Excluir e gerar nova' }}</button>
               </template>
               <span v-if="p.cost_usd !== null" class="text-ink-3" :title="moneyTitle(p.cost_usd, p.model)" data-test="foto-custo">{{ money(p.cost_brl, p.cost_usd) }}</span>
               <a v-if="images[p.id]" :href="images[p.id]" :download="`${itemId}-${p.position + 1}.png`" class="btn-link ml-auto">Baixar</a>

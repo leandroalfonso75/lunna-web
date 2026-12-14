@@ -101,6 +101,8 @@ async function act(fn: () => Promise<CatalogProduct>, fail: string) {
 }
 const review = (a: Asset, status: 'aprovada' | 'reprovada' | 'pendente') => act(() => client.reviewImage(a.id, status), 'Não foi possível salvar.')
 const regenerate = (a: Asset) => act(() => client.regenerateImage(a.id), 'Não foi possível gerar de novo.')
+/** "Excluir e gerar nova" (14/12/2026): tira esta da galeria e gera outra que foge da proposta dela */
+const replaceNew = (a: Asset) => act(() => client.regenerateImage(a.id, true), 'Não foi possível gerar outra.')
 
 // editar o texto de uma arte (o Lunna redesenha; volta a aguardar aprovação)
 const editing = ref<number | null>(null)
@@ -259,7 +261,7 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
             <span class="line-clamp-4" :title="a.check.motivo ?? ''">{{ a.check.aprovada ? 'Conferência ok' : 'Conferência reprovou' }}{{ a.check.motivo ? `: ${a.check.motivo}` : '' }}<template v-if="a.check.delta_e != null"> (dif. de cor {{ a.check.delta_e }})</template><template v-if="a.check.tentativa === 2"> · 2ª tentativa</template></span>
           </p>
           <p class="font-semibold" :class="statusOf(a) === 'aprovada' ? 'text-success' : statusOf(a) === 'reprovada' ? 'text-danger' : 'text-warning'">
-            {{ statusOf(a) === 'aprovada' ? 'Aprovada por você' : statusOf(a) === 'reprovada' ? 'Reprovada (fora da galeria)' : 'Aguardando sua aprovação' }}
+            {{ statusOf(a) === 'aprovada' ? 'Selecionada por você' : statusOf(a) === 'reprovada' ? 'Excluída (fora da galeria)' : 'Aguardando sua escolha' }}
           </p>
           <template v-if="a.origin === 'arte' && canEdit">
             <div v-if="editing === a.id" class="space-y-1.5" data-test="fotos-arte-editor">
@@ -279,8 +281,9 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
           </template>
         </div>
         <div v-if="canEdit" class="flex flex-wrap items-center gap-1 border-t border-line p-1.5">
-          <button v-if="statusOf(a) !== 'aprovada'" type="button" class="btn-primary h-7 px-2 text-[12px]" :disabled="busy" data-test="fotos-aprovar" @click="review(a, 'aprovada')"><CheckIcon class="h-3.5 w-3.5" /> Aprovar</button>
-          <button v-if="statusOf(a) !== 'reprovada' && a.origin" type="button" class="btn-secondary h-7 px-2 text-[12px]" :disabled="busy" data-test="fotos-reprovar" @click="review(a, 'reprovada')">Reprovar</button>
+          <button v-if="statusOf(a) !== 'aprovada'" type="button" class="btn-primary h-7 px-2 text-[12px]" :disabled="busy" data-test="fotos-aprovar" @click="review(a, 'aprovada')"><CheckIcon class="h-3.5 w-3.5" /> Selecionar</button>
+          <button v-if="statusOf(a) !== 'reprovada' && a.origin" type="button" class="btn-secondary h-7 px-2 text-[12px]" :disabled="busy" data-test="fotos-reprovar" @click="review(a, 'reprovada')">Excluir</button>
+          <button v-if="a.scene && a.origin !== 'recorte'" type="button" class="btn-secondary h-7 px-2 text-[12px]" :disabled="busy || running" title="Tira esta da galeria e gera outra, com proposta diferente (usa a IA do Lunna)" data-test="fotos-excluir-gerar" @click="replaceNew(a)">Excluir e gerar nova</button>
           <button v-if="a.scene" type="button" class="btn-secondary h-7 px-2 text-[12px]" :disabled="busy || running" title="Gera esta foto de novo (mesma cena)" data-test="fotos-regerar" @click="regenerate(a)"><ArrowPathIcon class="h-3.5 w-3.5" /></button>
           <label class="btn-secondary h-7 cursor-pointer px-2 text-[12px]" title="Trocar por uma foto sua">Trocar<input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="swap(a, $event)" /></label>
           <span class="ml-auto flex">
