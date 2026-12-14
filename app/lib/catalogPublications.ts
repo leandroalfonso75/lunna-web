@@ -33,6 +33,12 @@ export interface PublicationData {
   quantity_set: boolean
   /** Fotos de cada variação nesta publicação: ordem (a primeira é a capa) e as tiradas. */
   photos: Record<string, { order: number[]; off: number[] }>
+  /** SKU próprio desta publicação, por variação (outra conta pode usar outro SKU; vazio = o do produto) */
+  skus?: Record<string, string>
+  /** "Replicar para outra conta" (14/12/2026): de onde veio este rascunho */
+  replicated_from?: { item_id: string; account_id: string; nickname: string; at: string }
+  /** produto de catálogo do anúncio de origem */
+  catalog_product_id?: string
 }
 export interface PhotoInfo { id: number; name: string | null; origin: string | null; scene: string | null; scene_label: string | null; variation_key: string | null; review_status: string | null; approved: boolean; clean: boolean }
 export interface PhotoOrderReport { slot: string; name: string | null; matched: number; shared?: number; unmatched: number; method: 'ia' | 'papel' | 'arquivo'; note: string | null }

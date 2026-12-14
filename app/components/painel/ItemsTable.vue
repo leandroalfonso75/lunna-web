@@ -2,6 +2,7 @@
 import { useErpName } from '../../composables/useErpName'
 import LogisticBadge from '../ui/LogisticBadge.vue'
 import ItemsBulkEdit from './ItemsBulkEdit.vue'
+import ReplicateDialog from './ReplicateDialog.vue'
 import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, ExclamationTriangleIcon, MagnifyingGlassIcon, PencilSquareIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { useItemsTable } from '../../composables/useItemsTable'
@@ -134,6 +135,8 @@ const toast = useToast()
 const { $api } = useNuxtApp()
 
 const selected = ref<string[]>([])
+/** Replicar para outra conta (14/12/2026) */
+const replicating = ref<string[] | null>(null)
 const pageIds = computed(() => (response.value?.items ?? []).map((i) => i.id))
 const allOnPage = computed(() => pageIds.value.length > 0 && pageIds.value.every((id) => selected.value.includes(id)))
 const someOnPage = computed(() => !allOnPage.value && pageIds.value.some((id) => selected.value.includes(id)))
@@ -293,6 +296,9 @@ const titleOf = (id: string) => response.value?.items.find((i) => i.id === id)?.
       <div class="ml-auto flex flex-wrap items-center gap-2">
         <button type="button" class="btn-secondary" data-test="editar-selecionados-botao" @click="editingIds = [...selected]">
           <PencilSquareIcon class="h-4 w-4" aria-hidden="true" /> Editar anúncios selecionados
+        </button>
+        <button v-if="session.mlAccounts.length > 1" type="button" class="btn-secondary" :disabled="!session.isAdmin" :title="session.isAdmin ? 'Monta o anúncio na outra conta, para conferir e publicar' : 'Só administradores'" data-test="replicar-selecionados" @click="replicating = [...selected]">
+          Replicar para outra conta
         </button>
         <button type="button" class="btn-danger" :disabled="!session.isAdmin" :title="session.isAdmin ? '' : 'Só administradores excluem anúncios no Mercado Livre'"
           data-test="excluir-selecionados" :aria-busy="preparingDelete" @click="!preparingDelete && openDelete()">
@@ -714,5 +720,6 @@ const titleOf = (id: string) => response.value?.items.find((i) => i.id === id)?.
     </div>
 
     <ItemsBulkEdit v-if="editingIds" :item-ids="editingIds" @close="editingIds = null" @changed="table.refreshNow" />
+    <ReplicateDialog v-if="replicating" :item-ids="replicating" @close="replicating = null" />
   </div>
 </template>

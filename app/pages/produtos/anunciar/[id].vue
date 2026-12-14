@@ -464,6 +464,27 @@ watchEffect(() => {
     <p v-else-if="channel && ctx && !pub" class="card p-6 text-center text-ink-3">Ainda não há publicação deste produto. Só administradores preparam anúncios.</p>
 
     <template v-else-if="pub && ctx">
+      <!-- Replicado de outra conta (14/12/2026): o que é desta conta -->
+      <section v-if="form.replicated_from" class="card space-y-3 border-primary p-5" data-test="anunciar-replicado">
+        <div>
+          <h2 class="text-[16px] font-semibold text-ink">Dados desta conta</h2>
+          <p class="text-[13px] text-ink-2">Rascunho replicado do anúncio <a :href="`https://produto.mercadolivre.com.br/MLB-${form.replicated_from.item_id.replace(/^MLB/, '')}`" target="_blank" rel="noopener" class="btn-link">{{ form.replicated_from.item_id }}</a> da conta {{ form.replicated_from.nickname }}: fotos, título, categoria, ficha técnica, descrição e garantia vieram de lá. Confira o que muda nesta conta antes de publicar.</p>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <label v-for="sl in ctx.slots" :key="sl.key" class="flex flex-col gap-1 text-[12px] text-ink-2" :data-test="`anunciar-sku-${sl.key}`">
+            SKU {{ sl.name ? `· ${sl.name}` : 'nesta conta' }}
+            <input :value="form.skus?.[sl.key] ?? ''" type="text" class="input h-9 w-56 font-mono" :placeholder="sl.sku ?? 'SKU'" :disabled="!editable" @input="form.skus = { ...(form.skus ?? {}), [sl.key]: ($event.target as HTMLInputElement).value }" />
+          </label>
+        </div>
+        <ul class="list-disc space-y-0.5 pl-5 text-[12px] text-ink-2">
+          <li>EAN, preço e tipo de anúncio (Clássico/Premium): no quadro Anúncios, abaixo.</li>
+          <li>Estoque: conforme o controle desta conta (ERP ou Lunna); sem estoque, informe na Conferência antes de publicar.</li>
+          <li>Frete (Full, Flex, coleta) e promoção: nos quadros de Envio e Promoção.</li>
+          <li>Título: use "Sugerir títulos" para um título diferente do da outra conta.</li>
+        </ul>
+        <p class="rounded-card border border-warning bg-warning-soft p-2 text-[12px] text-ink">O Mercado Livre tem regras para anúncios iguais do mesmo vendedor em contas diferentes: confira antes de publicar e, se puder, varie título e fotos.</p>
+      </section>
+
       <!-- barra do canal -->
       <section id="sec-conta" class="card flex flex-wrap items-center gap-3 p-4" data-test="anunciar-barra">
         <span class="inline-flex h-9 items-center gap-2 rounded-xl px-3 text-[14px] font-semibold" :style="{ backgroundColor: ML_YELLOW, color: '#2D3277' }">
