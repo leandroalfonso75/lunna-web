@@ -118,6 +118,8 @@ async function confirmExport() {
   }
 }
 
+// vindo de Produtos › Criados no Lunna › Editar (14/12/2026): abre direto o editor
+watch(product, (v) => { if (v && route.query.editar === '1') editing.value = true }, { once: true })
 // vindo do Criar Produto com IA ("Exportar para o ERP"): abre a confirmação assim que a ficha carregar
 watch(product, (v) => { if (v && lunna.value && route.query.exportar === '1' && !exportPreview.value && !exporting.value) openExport() }, { once: true })
 

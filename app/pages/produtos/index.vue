@@ -6,6 +6,8 @@ import OlistProductRow from '../../components/produtos/OlistProductRow.vue'
 import RemoveProductsDialog from '../../components/produtos/RemoveProductsDialog.vue'
 import { useOlistProducts } from '../../composables/useOlistProducts'
 import { useSessionStore } from '../../stores/session'
+import { useToast } from '../../composables/useToast'
+import { apiErrorMessage } from '../../lib/apiErrors'
 import { usePageHeader } from '../../composables/usePageHeader'
 import { brl, dateTimeShort, int } from '../../lib/format'
 import { KIND_LABELS, STATUS_LABELS, catalogClient, type CatalogSummary } from '../../lib/catalogProducts'
@@ -22,6 +24,7 @@ const lunnaProducts = ref<CatalogSummary[]>([])
 const lunnaQ = ref('')
 const lunnaThumbs = ref<Record<number, string>>({})
 const catalog = catalogClient($api as never)
+const toast = useToast()
 onMounted(async () => {
   lunnaProducts.value = (await catalog.list().catch(() => ({ products: [] as CatalogSummary[] }))).products
   for (const p of lunnaProducts.value) {
@@ -29,10 +32,48 @@ onMounted(async () => {
   }
 })
 /** "Criados no Lunna" (11/12/2026): busca própria e as mesmas colunas da lista do ERP; pronto abre a mesma ficha dos demais. */
+// cada palavra em qualquer ordem, sem acento nem maiúscula, também parte do SKU (14/12/2026)
+const fold = (v: string | null | undefined) => (v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const lunnaFiltered = computed(() => {
-  const q = lunnaQ.value.trim().toLowerCase()
-  return q ? lunnaProducts.value.filter((p) => [p.name, p.sku].some((v) => (v ?? '').toLowerCase().includes(q))) : lunnaProducts.value
+  const words = fold(lunnaQ.value).split(/\s+/).filter(Boolean)
+  if (!words.length) return lunnaProducts.value
+  return lunnaProducts.value.filter((p) => { const hay = `${fold(p.name)} ${fold(p.sku)}`; return words.every((w) => hay.includes(w)) })
 })
+// Seleção no "Criados no Lunna" (14/12/2026), como na lista do ERP: Editar (um) e Excluir (com confirmação)
+const lunnaSel = ref<Set<number>>(new Set())
+const lunnaAll = computed(() => lunnaFiltered.value.length > 0 && lunnaFiltered.value.every((p) => lunnaSel.value.has(p.id)))
+function lunnaToggle(id: number) {
+  const next = new Set(lunnaSel.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  lunnaSel.value = next
+}
+function lunnaToggleAll() { lunnaSel.value = lunnaAll.value ? new Set() : new Set(lunnaFiltered.value.map((p) => p.id)) }
+const lunnaConfirm = ref(false)
+const lunnaRemoving = ref(false)
+function lunnaEdit() {
+  const id = [...lunnaSel.value][0]
+  const p = lunnaProducts.value.find((x) => x.id === id)
+  if (p) navigateTo(p.status === 'pronto' ? `/produtos/ficha/lunna-${p.id}?editar=1` : `/produtos/ia/${p.id}`)
+}
+async function lunnaRemove() {
+  lunnaRemoving.value = true
+  const failed: string[] = []
+  for (const id of [...lunnaSel.value]) {
+    try {
+      await catalog.remove(id)
+      lunnaProducts.value = lunnaProducts.value.filter((p) => p.id !== id)
+    } catch (err) {
+      const p = lunnaProducts.value.find((x) => x.id === id)
+      failed.push(`${p?.sku || p?.name || id}: ${apiErrorMessage(err, 'não foi possível excluir')}`)
+    }
+  }
+  lunnaRemoving.value = false
+  lunnaConfirm.value = false
+  lunnaSel.value = new Set()
+  if (failed.length) toast.error(failed.join(' · '))
+  else toast.success('Produto(s) excluído(s).')
+}
 const lunnaLink = (p: CatalogSummary) => (p.status === 'pronto' ? `/produtos/ficha/lunna-${p.id}` : `/produtos/ia/${p.id}`)
 const olist = useOlistProducts()
 const { name: erp } = useErpName()
@@ -137,11 +178,22 @@ watchEffect(() => {
           <input v-model="lunnaQ" type="search" class="input h-9 pl-9 text-[13px]" placeholder="Buscar por nome ou SKU" aria-label="Buscar produtos criados no Lunna" data-test="produtos-lunna-busca" />
         </div>
       </div>
+      <div v-if="session.isAdmin && lunnaSel.size" class="flex flex-wrap items-center gap-3 border-b border-line bg-primary-soft px-4 py-2 text-[13px]" data-test="produtos-lunna-acoes">
+        <span class="font-semibold text-ink">{{ lunnaSel.size }} {{ lunnaSel.size === 1 ? 'selecionado' : 'selecionados' }}</span>
+        <button type="button" class="btn-secondary h-8" :disabled="lunnaSel.size !== 1" :title="lunnaSel.size !== 1 ? 'Selecione um produto para editar' : ''" data-test="produtos-lunna-editar" @click="lunnaEdit">Editar</button>
+        <button type="button" class="btn-secondary h-8 text-danger" data-test="produtos-lunna-excluir" @click="lunnaConfirm = true">Excluir</button>
+        <button type="button" class="btn-link" @click="lunnaSel = new Set()">Limpar seleção</button>
+        <template v-if="lunnaConfirm">
+          <span class="text-ink" data-test="produtos-lunna-confirmar">Excluir {{ lunnaSel.size }} produto(s) do Lunna? Não dá para desfazer (produto no ERP ou com anúncio publicado não é excluído).</span>
+          <button type="button" class="btn-danger h-8" :disabled="lunnaRemoving" data-test="produtos-lunna-excluir-ok" @click="lunnaRemove">{{ lunnaRemoving ? 'Excluindo…' : 'Excluir' }}</button>
+          <button type="button" class="btn-link" :disabled="lunnaRemoving" @click="lunnaConfirm = false">Cancelar</button>
+        </template>
+      </div>
       <div class="overflow-x-auto">
         <table class="w-full min-w-[1100px] border-collapse text-[13px]">
           <thead class="bg-surface-2">
             <tr class="border-b border-line text-left text-ink-2">
-              <th scope="col" class="w-8 px-2 py-2" />
+              <th scope="col" class="w-8 px-2 py-2"><input v-if="session.isAdmin" type="checkbox" :checked="lunnaAll" aria-label="Selecionar todos os criados no Lunna" data-test="produtos-lunna-todos" @change="lunnaToggleAll" /></th>
               <th scope="col" class="px-3 py-2 font-semibold">SKU</th>
               <th scope="col" class="px-3 py-2 font-semibold">Produto</th>
               <th scope="col" class="px-3 py-2 font-semibold">Situação</th>
@@ -156,7 +208,7 @@ watchEffect(() => {
           <tbody>
             <tr v-if="!lunnaFiltered.length"><td colspan="10" class="px-3 py-6 text-center text-ink-3">Nenhum produto com essa busca.</td></tr>
             <tr v-for="p in lunnaFiltered" :key="p.id" class="cursor-pointer border-b border-line hover:bg-surface-2" data-test="produto-lunna" @click="navigateTo(lunnaLink(p))">
-              <td class="px-2 py-2" />
+              <td class="px-2 py-2" @click.stop><input v-if="session.isAdmin" type="checkbox" :checked="lunnaSel.has(p.id)" :aria-label="`Selecionar ${p.name || p.sku || 'produto'}`" data-test="produto-lunna-check" @change="lunnaToggle(p.id)" /></td>
               <td class="whitespace-nowrap px-3 py-2 font-mono text-[12px] text-ink-2">{{ p.sku || '—' }}</td>
               <td class="px-3 py-2">
                 <NuxtLink :to="lunnaLink(p)" class="flex items-center gap-3" @click.stop>
