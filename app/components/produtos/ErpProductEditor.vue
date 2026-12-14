@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSessionStore } from '../../stores/session'
 import { shrinkImage } from '../../lib/imageUpload'
 import { ArrowLeftIcon, ArrowRightIcon, CheckCircleIcon, ExclamationTriangleIcon, NoSymbolIcon, PhotoIcon, PlusIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, reactive, ref } from 'vue'
@@ -57,7 +58,9 @@ const BASE_GROUPS: { title: string; fields: Input[] }[] = [
   ] },
   { title: 'Descrição e observações', fields: [{ key: 'description', label: 'Descrição', type: 'textarea', wide: true }, { key: 'notes', label: 'Observações', type: 'textarea', wide: true }] }
 ]
-const GROUPS = computed(() => lunnaOnly.value
+// custo e estoque controlados no Lunna (14/12/2026): mudam só por "Lançar estoque" (histórico e PEPS), não aqui
+const ledgerMode = computed(() => useSessionStore().mlAccounts.some((a) => a.cost_source === 'lunna'))
+const GROUPS = computed(() => lunnaOnly.value && !ledgerMode.value
   ? [{ title: 'Estoque e custo no Lunna', fields: [{ key: 'initial_stock', label: 'Estoque (unidades)', type: 'number', step: '1', hint: 'Usado no Anunciar enquanto o produto não está no ERP.' }, { key: 'cost_price', label: 'Custo (R$)', type: 'number', step: '0.01' }] as Input[] }, ...BASE_GROUPS]
   : BASE_GROUPS)
 const ORIGINS = [

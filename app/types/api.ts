@@ -70,6 +70,8 @@ export interface Company {
   phone?: string | null
   /** Usuário principal (quem criou a conta): só ele pode excluir a conta. */
   owner_user_id?: string | null
+  /** Alguma conta de marketplace com custo e estoque no Lunna (14/12/2026) */
+  lunna_stock?: boolean
   /** false = conta da administração do Lunna (não pode ser excluída pela tela). */
   deletable?: boolean
   /** ERP conectado à empresa (nome para os textos da tela); null = nenhum. */
@@ -147,6 +149,8 @@ export type MlAccountStatus = 'active' | 'reauth_required'
 export interface MlAccount {
   id: string
   seller_id: number
+  /** De onde vêm custo e estoque desta conta (14/12/2026): 'erp' (sincronizado do ERP) ou 'lunna' (lançamentos, PEPS) */
+  cost_source?: 'erp' | 'lunna'
   nickname: string
   status: MlAccountStatus
   last_error: string | null

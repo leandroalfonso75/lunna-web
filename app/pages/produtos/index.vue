@@ -171,7 +171,7 @@ watchEffect(() => {
       <div class="flex flex-wrap items-center gap-3 border-b border-line bg-surface-2 px-4 py-2">
         <p class="text-[13px] font-semibold text-ink">
           Criados no Lunna <span class="rounded-full bg-primary-soft px-2 py-0.5 text-[12px] text-primary" data-test="produtos-lunna-contador">{{ lunnaFiltered.length }}<template v-if="lunnaQ"> de {{ lunnaProducts.length }}</template></span>
-          <span class="font-normal text-ink-3"> · ainda não exportados para o ERP</span>
+          <span class="font-normal text-ink-3"> · criados com o Lunna (os que já foram para o ERP aparecem com "No ERP")</span>
         </p>
         <div class="relative ml-auto w-full max-w-xs">
           <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
@@ -220,7 +220,7 @@ watchEffect(() => {
                   </span>
                 </NuxtLink>
               </td>
-              <td class="px-3 py-2"><span :class="p.status === 'pronto' ? 'pill-success' : 'pill-neutral'">{{ STATUS_LABELS[p.status] }}</span></td>
+              <td class="px-3 py-2"><span :class="p.status === 'pronto' ? 'pill-success' : 'pill-neutral'">{{ STATUS_LABELS[p.status] }}</span><span v-if="p.exported" class="ml-1 rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-semibold text-primary" title="Exportado ou vinculado ao ERP: custo e estoque vêm do ERP" data-test="produto-lunna-no-erp">No ERP</span></td>
               <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ p.price !== null ? brl(p.price) : '—' }}</td>
               <td class="px-3 py-2 text-right text-ink-3">—</td>
               <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ p.cost !== null && p.cost !== undefined ? brl(p.cost) : '—' }}</td>

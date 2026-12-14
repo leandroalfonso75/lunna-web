@@ -16,6 +16,7 @@ import SettingsSkeleton from './SettingsSkeleton.vue'
 const props = defineProps<{ settingsApi: SettingsClient }>()
 const toast = useToast()
 const session = useSessionStore()
+const { $api } = useNuxtApp()
 
 const loading = ref(true)
 const loadError = ref('')
@@ -33,6 +34,21 @@ const form = reactive({
   group_up_pct: '',
   group_down_pct: ''
 })
+
+// Origem do custo e do estoque por conta (14/12/2026): salva na hora, conta por conta
+const savingSource = ref(false)
+async function setCostSource(id: string, value: 'erp' | 'lunna') {
+  savingSource.value = true
+  try {
+    const res = await $api<{ ml_account: { cost_source?: 'erp' | 'lunna' } }>(`/api/ml_accounts/${id}`, { method: 'PATCH', body: { cost_source: value } })
+    session.setAccounts(session.mlAccounts.map((a) => (a.id === id ? { ...a, ...res.ml_account } : a)))
+    toast.success(value === 'lunna' ? 'Custo e estoque desta conta passam a ser controlados no Lunna.' : 'Custo e estoque desta conta passam a vir do ERP.')
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível salvar agora.'))
+  } finally {
+    savingSource.value = false
+  }
+}
 
 /** Snapshot do form logo após carregar/salvar — base da comparação de "há alterações". */
 const savedSnapshot = ref('')
@@ -121,6 +137,28 @@ async function submit() {
           <label for="empresa-nome" class="field-label">Nome</label>
           <input id="empresa-nome" v-model="form.name" type="text" required class="input" />
         </div>
+      </div>
+
+      <!-- Custo e estoque (14/12/2026): por conta de marketplace — do ERP ou controlados no Lunna (sem ERP: CPF, faturador do ML) -->
+      <div class="space-y-3 border-t border-line pt-6" data-test="empresa-custo-estoque">
+        <div>
+          <h3 class="section-title">Custo e estoque dos produtos</h3>
+          <p class="page-subtitle text-[13px]">Para cada conta: de onde o Lunna tira o custo (lucro, margens, promoções e financeiro) e o estoque. Salva na hora.</p>
+        </div>
+        <div v-for="acc in session.mlAccounts" :key="acc.id" class="space-y-2 rounded-card border border-line p-3" :data-test="`custo-origem-conta-${acc.id}`">
+          <p class="text-[13px] font-semibold text-ink">{{ acc.nickname }}</p>
+          <div class="grid gap-2 md:grid-cols-2" role="radiogroup" :aria-label="`Origem do custo e do estoque de ${acc.nickname}`">
+            <label class="flex cursor-pointer gap-2 rounded-card border p-3" :class="(acc.cost_source ?? 'erp') === 'erp' ? 'border-primary bg-primary-soft' : 'border-line'">
+              <input type="radio" :name="`custo-${acc.id}`" value="erp" :checked="(acc.cost_source ?? 'erp') === 'erp'" :disabled="!session.isAdmin || savingSource" class="mt-1" data-test="custo-origem-erp" @change="setCostSource(acc.id, 'erp')" />
+              <span><span class="block text-[13px] font-semibold text-ink">Vêm do ERP</span><span class="text-[12px] text-ink-3">Custo PEPS e estoque sincronizados do ERP conectado, a cada 3 minutos. As entradas e saídas são lançadas no ERP.</span></span>
+            </label>
+            <label class="flex cursor-pointer gap-2 rounded-card border p-3" :class="acc.cost_source === 'lunna' ? 'border-primary bg-primary-soft' : 'border-line'">
+              <input type="radio" :name="`custo-${acc.id}`" value="lunna" :checked="acc.cost_source === 'lunna'" :disabled="!session.isAdmin || savingSource" class="mt-1" data-test="custo-origem-lunna" @change="setCostSource(acc.id, 'lunna')" />
+              <span><span class="block text-[13px] font-semibold text-ink">Controlados no Lunna</span><span class="text-[12px] text-ink-3">Para quem não usa ERP (vende com CPF ou usa o faturador do Mercado Livre). "Lançar estoque" em cada produto; custo por PEPS; cada venda paga baixa o estoque e a cancelada estorna.</span></span>
+            </label>
+          </div>
+        </div>
+        <p v-if="!session.mlAccounts.length" class="text-[12px] text-ink-3">Conecte uma conta de marketplace para escolher.</p>
       </div>
 
       <div class="space-y-4 border-t border-line pt-6">

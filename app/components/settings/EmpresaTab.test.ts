@@ -4,6 +4,10 @@ import { createPinia, setActivePinia } from 'pinia'
 import EmpresaTab from './EmpresaTab.vue'
 import type { SettingsClient } from '../../lib/settingsClient'
 import { useSessionStore } from '../../stores/session'
+
+// origem do custo e do estoque por conta (14/12/2026) salva direto em /api/ml_accounts/:id
+const api = vi.fn(async () => ({ ml_account: { cost_source: 'lunna' } }))
+vi.stubGlobal('useNuxtApp', () => ({ $api: api }))
 import type { Company } from '../../types/api'
 
 const COMPANY: Company = {
@@ -96,4 +100,17 @@ describe('EmpresaTab', () => {
 
     expect(useSessionStore().company?.ai_configured).toBe(true)
   })
+
+  it('custo e estoque por conta: escolher "Controlados no Lunna" salva na conta', async () => {
+    const session = useSessionStore()
+    session.user = { id: 'u1', name: 'Ana', email: 'a@x.com', role: 'admin' }
+    session.setAccounts([{ id: 'acc1', seller_id: 1, nickname: 'LOJA_A', status: 'active', cost_source: 'erp' } as never])
+    const { wrapper: w } = mountEmpresaTab()
+    await flushPromises()
+    await w.get('[data-test="custo-origem-conta-acc1"] [data-test="custo-origem-lunna"]').trigger('change')
+    await flushPromises()
+    expect(api).toHaveBeenCalledWith('/api/ml_accounts/acc1', { method: 'PATCH', body: { cost_source: 'lunna' } })
+    expect(session.mlAccounts[0]!.cost_source).toBe('lunna')
+  })
 })
+

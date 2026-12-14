@@ -15,6 +15,7 @@ import type { ItemEconomics, ItemRow } from '../../types/painel'
 
 // {erp} = nome do ERP conectado à empresa (useErpName)
 const COST_SOURCE_TEXT: Record<string, string> = {
+  lunna: 'Custo PEPS dos lançamentos de estoque do Lunna',
   peps: 'Custo PEPS do {erp}',
   cadastro: 'Custo cadastrado no produto do {erp}',
   custo_medio: 'Custo médio do produto no {erp}',

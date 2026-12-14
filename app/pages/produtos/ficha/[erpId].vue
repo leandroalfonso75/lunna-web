@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ArrowLeftIcon, ArrowPathIcon, ArrowTopRightOnSquareIcon, ArrowUturnLeftIcon, ExclamationTriangleIcon, MegaphoneIcon, PencilSquareIcon, PhotoIcon } from '@heroicons/vue/24/outline'
+import StockLedger from '../../../components/produtos/StockLedger.vue'
 import ErpProductEditor from '../../../components/produtos/ErpProductEditor.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { usePageHeader } from '../../../composables/usePageHeader'
@@ -169,6 +170,8 @@ watchEffect(() => {
 })
 
 const p = computed(() => product.value)
+/** Custo e estoque controlados no Lunna (Configurações › Empresa, 14/12/2026): "Lançar estoque" na ficha. */
+const ledgerOpen = ref(false)
 /** Produto criado no Lunna (ainda fora do ERP): mesma ficha, estoque e custo do Lunna. */
 const lunna = computed(() => (product.value as unknown as { source?: string } | null)?.source === 'lunna')
 const photos = computed(() => (p.value?.assets ?? []).filter((a) => a.kind === 'foto' && !a.variation_key))
@@ -233,6 +236,7 @@ const extras = computed(() => {
       </div>
       <div v-if="p && session.isAdmin && !editing" class="flex shrink-0 flex-wrap gap-2">
         <NuxtLink v-if="lunna" :to="`/produtos/ia/${p.id}`" class="btn-secondary" data-test="ficha-abrir-ia">Fotos e textos com IA</NuxtLink>
+        <button v-if="lunna && session.mlAccounts.some((a) => a.cost_source === 'lunna')" type="button" class="btn-secondary" data-test="ficha-lancar-estoque" @click="ledgerOpen = !ledgerOpen">Lançar estoque</button>
         <button v-if="lunna" type="button" class="btn-secondary" :disabled="exporting" data-test="ficha-exportar-erp" @click="openExport">Exportar para o ERP</button>
         <button v-else type="button" class="btn-secondary" :disabled="reimporting" data-test="reimportar-erp" @click="reimport">
           <ArrowPathIcon class="h-4 w-4" :class="{ 'animate-spin': reimporting }" aria-hidden="true" />
@@ -245,6 +249,8 @@ const extras = computed(() => {
         <NuxtLink :to="`/produtos/anunciar/${p.id}`" class="btn-primary" data-test="ficha-anunciar">Anunciar</NuxtLink>
       </div>
     </header>
+
+    <StockLedger v-if="ledgerOpen && p" :product-id="p.id" :can-edit="session.isAdmin" @close="ledgerOpen = false" @changed="load" />
 
     <section v-if="exportPreview && p" class="card space-y-3 border-primary p-5" role="dialog" aria-label="Exportar para o ERP" data-test="exportar-erp-confirmar">
       <template v-if="exportPreview.status === 'exists' && exportPreview.existing">
