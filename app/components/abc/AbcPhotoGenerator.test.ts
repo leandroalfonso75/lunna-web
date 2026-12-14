@@ -116,4 +116,29 @@ describe('AbcPhotoGenerator', () => {
     expect(w.text()).toContain('Gerando 2 de 3')
     expect(w.find('[data-test="fotos-adicionar"]').exists()).toBe(false) // enquanto gera
   })
+
+  it('Excluir uma foto atual do anúncio antes de publicar manda "remove" e tira da ordem; textos Selecionar/Excluir', async () => {
+    const w = setup()
+    await flushPromises()
+    expect(w.get('[data-test="foto-aprovar"]').text()).toContain('Selecionada')
+    expect(w.get('[data-test="foto-reprovar"]').text()).toBe('Excluir')
+    expect(w.findAll('[data-test="fotos-ordem-item"]')).toHaveLength(3) // A, B e a nova
+    await w.findAll('[data-test="fotos-ordem-excluir"]')[1]!.trigger('click') // B
+    await flushPromises()
+    expect(w.findAll('[data-test="fotos-ordem-item"]')).toHaveLength(2)
+    await w.get('[data-test="fotos-publicar"]').trigger('click')
+    await w.get('[data-test="fotos-publicar"]').trigger('click')
+    await flushPromises()
+    const call = api.mock.calls.find(([url]) => url === '/api/photo_jobs/7/publish')
+    expect(call?.[1].body).toMatchObject({ order: ['ml:A', 'new:1'], remove: ['ml:B'] })
+  })
+
+  it('Baixar todas pede o .zip do pedido', async () => {
+    const w = setup()
+    await flushPromises()
+    await w.get('[data-test="fotos-baixar-todas"]').trigger('click')
+    await flushPromises()
+    expect(api.mock.calls.some(([url, o]) => url === '/api/photo_jobs/7/download' && o?.responseType === 'blob')).toBe(true)
+  })
 })
+

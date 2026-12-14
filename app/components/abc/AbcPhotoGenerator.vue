@@ -8,7 +8,7 @@ import { useSessionStore } from '../../stores/session'
 
 /**
  * Curva ABC > Fotos (pedido do usuário em 04/11/2026): gera fotos novas do anúncio pela OpenRouter, a partir das
- * fotos do próprio anúncio (e de anexos opcionais). O usuário aprova as que quer e publica no anúncio do Mercado
+ * fotos do próprio anúncio (e de anexos opcionais). O usuário seleciona as que quer e publica no anúncio do Mercado
  * Livre (confirmação dupla: muda o anúncio na hora).
  */
 // alsoItemIds (Anúncios › Editar, 24/11/2026): outros anúncios selecionados com os mesmos SKUs; as fotos aprovadas vão
@@ -17,7 +17,7 @@ const props = defineProps<{ itemId: string; title: string; suggestedCount: numbe
 const emit = defineEmits<{ close: [] }>()
 
 interface Photo { id: number; kind: 'gerada' | 'referencia'; position: number; approved: boolean; rejected?: boolean; ml_picture_id: string | null; cost_usd: number | null; cost_brl?: number | null; model: string | null }
-interface Job { id: number; status: 'gerando' | 'pronto' | 'erro' | 'publicado'; count: number; instructions: string | null; error: string | null; publish_error: string | null; published_at: string | null; published_item_id: string | null; created_at: string; cost_usd: number; cost_brl?: number | null; usd_brl?: number | null; photos: Photo[] }
+interface Job { id: number; status: 'gerando' | 'pronto' | 'erro' | 'publicado'; count: number; instructions: string | null; error: string | null; publish_error: string | null; published_at: string | null; published_item_id: string | null; created_at: string; cost_usd: number; cost_brl?: number | null; usd_brl?: number | null; usd_brl_date?: string | null; usd_brl_source?: string | null; photos: Photo[] }
 interface Alternative { item_id: string; status: string; pictures: number }
 
 const { $api } = useNuxtApp()
@@ -141,12 +141,13 @@ function money(brl: number | null | undefined, usd: number | null | undefined) {
 }
 function moneyTitle(usd: number | null | undefined, model?: string | null) {
   const rate = job.value?.usd_brl
-  const parts = [usd !== null && usd !== undefined ? `US$ ${usd.toFixed(3)}` : '', rate ? `cotação US$ 1 = ${brlFormat.format(rate)}` : '', model ?? '']
+  const day = job.value?.usd_brl_date ? new Date(`${job.value.usd_brl_date}T12:00:00`).toLocaleDateString('pt-BR') : ''
+  const parts = [usd !== null && usd !== undefined ? `US$ ${usd.toFixed(3)}` : '', rate ? `cotação US$ 1 = ${brlFormat.format(rate)}${day ? ` (${job.value?.usd_brl_source ?? 'PTAX'} de ${day})` : ''}` : '', model ?? '']
   return parts.filter(Boolean).join(' · ')
 }
 
 // Reprovar (pedido do usuário em 25/11/2026): avisa que a geração já foi paga; "Excluir mesmo assim" tira a imagem da
-// tela (e da ordem), "Manter imagem e Aprovar" aprova.
+// tela (e da ordem), "Manter imagem e Selecionar" seleciona.
 const rejecting = ref<Photo | null>(null)
 const rejectBusy = ref(false)
 
@@ -161,10 +162,47 @@ async function confirmReject() {
     confirmPublish.value = false
     rejecting.value = null
   } catch (err) {
-    toast.error(apiErrorMessage(err, 'Não foi possível reprovar a imagem.'))
+    toast.error(apiErrorMessage(err, 'Não foi possível excluir a imagem.'))
   } finally {
     rejectBusy.value = false
   }
+}
+
+// Baixar todas (14/12/2026): um .zip com as imagens geradas (as excluídas ficam de fora)
+const zipping = ref(false)
+async function downloadAll() {
+  if (!job.value) return
+  zipping.value = true
+  try {
+    const getBlob = $api as unknown as (path: string, options: Record<string, unknown>) => Promise<Blob>
+    const blob = await getBlob(`/api/photo_jobs/${job.value.id}/download`, { query: query(), responseType: 'blob' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${props.itemId}-imagens-ia.zip`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 5000)
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível baixar as imagens.'))
+  } finally {
+    zipping.value = false
+  }
+}
+
+// Excluir antes de publicar (14/12/2026): foto atual do anúncio sai da galeria; nova volta a "não selecionada"
+const removed = ref<string[]>([])
+async function removeFromGallery(token: string) {
+  if (order.value.length <= 1) { toast.error('O anúncio precisa de ao menos uma foto.'); return }
+  confirmPublish.value = false
+  if (token.startsWith('ml:')) {
+    removed.value = [...removed.value, token]
+    const previous = [...order.value]
+    order.value = order.value.filter((t) => t !== token)
+    if (previous[0] === token) void checkCover(previous)
+    return
+  }
+  const p = generated.value.find((x) => `new:${x.id}` === token)
+  if (p?.approved) await approve(p)
 }
 
 async function keepAndApprove() {
@@ -177,6 +215,7 @@ async function loadTargetPictures() {
   const res = await $api<{ pictures: { id: string; url: string }[] }>(`/api/items/${publishTarget.value}/photos`, { query: query() }).catch(() => null)
   targetPictures.value = res?.pictures ?? []
   originalCover.value = targetPictures.value[0] ? `ml:${targetPictures.value[0].id}` : null
+  removed.value = []
   order.value = [...targetPictures.value.map((p) => `ml:${p.id}`), ...approved.value.map((p) => `new:${p.id}`)]
   coverOk.value = null
 }
@@ -184,7 +223,7 @@ async function loadTargetPictures() {
 // aprovou/reprovou: a nova entra no fim, a reprovada sai; o resto da ordem fica como o usuário deixou
 watch(() => approved.value.map((p) => p.id).join(','), () => {
   const fresh = approved.value.map((p) => `new:${p.id}`)
-  order.value = [...order.value.filter((t) => t.startsWith('ml:') || fresh.includes(t)), ...fresh.filter((t) => !order.value.includes(t))]
+  order.value = [...order.value.filter((t) => (t.startsWith('ml:') && !removed.value.includes(t)) || fresh.includes(t)), ...fresh.filter((t) => !order.value.includes(t))]
 })
 watch(publishTarget, () => void loadTargetPictures())
 
@@ -281,7 +320,7 @@ async function publish() {
   try {
     const jobId = job.value.id
     const res = await $api<{ message: string; job: Job }>(`/api/photo_jobs/${jobId}/publish`, {
-      method: 'POST', query: query(), body: { confirm: true, target_item_id: publishTarget.value, order: order.value }
+      method: 'POST', query: query(), body: { confirm: true, target_item_id: publishTarget.value, order: order.value, remove: removed.value }
     })
     toast.success(res.message)
     const others = (props.alsoItemIds ?? []).filter((id) => id !== publishTarget.value)
@@ -407,7 +446,8 @@ onBeforeUnmount(() => {
           <span v-if="job.status === 'gerando'" class="flex items-center gap-1 text-ink-2"><ArrowPathIcon class="h-4 w-4 animate-spin" /> Gerando {{ generated.length }} de {{ job.count }}… (cada imagem leva até 40 s)</span>
           <span v-else-if="job.status === 'publicado'" class="font-semibold text-success">Publicadas no anúncio {{ job.published_item_id ?? itemId }} em {{ new Date(job.published_at ?? '').toLocaleString('pt-BR') }}.</span>
           <span v-else class="text-ink-2">Escolha as que quer publicar.</span>
-          <span v-if="job.cost_usd" class="text-ink-3" :title="moneyTitle(job.cost_usd)" data-test="fotos-custo">· custo da geração: {{ money(job.cost_brl, job.cost_usd) }}</span>
+          <span v-if="job.cost_usd" class="text-ink-3" :title="moneyTitle(job.cost_usd)" data-test="fotos-custo">· custo da geração: {{ money(job.cost_brl, job.cost_usd) }}<template v-if="job.usd_brl"> (dólar a {{ brlFormat.format(job.usd_brl) }}{{ job.usd_brl_date ? `, PTAX de ${new Date(`${job.usd_brl_date}T12:00:00`).toLocaleDateString('pt-BR')}` : '' }})</template></span>
+          <button v-if="generated.length && job.status !== 'gerando'" type="button" class="btn-secondary h-8 px-3 text-[13px]" :disabled="zipping" data-test="fotos-baixar-todas" @click="downloadAll">{{ zipping ? 'Preparando…' : 'Baixar todas (.zip)' }}</button>
           <button
             v-if="canAdd"
             type="button"
@@ -431,9 +471,9 @@ onBeforeUnmount(() => {
               <span v-if="isPublished(p)" class="font-semibold text-success">Publicada</span>
               <template v-else-if="session.isAdmin">
                 <button type="button" :class="p.approved ? 'btn-primary' : 'btn-secondary'" class="h-7 px-2 text-[12px]" data-test="foto-aprovar" @click="approve(p)">
-                  {{ p.approved ? '✓ Aprovada' : 'Aprovar' }}
+                  {{ p.approved ? '✓ Selecionada' : 'Selecionar' }}
                 </button>
-                <button type="button" class="btn-secondary h-7 px-2 text-[12px] text-danger" data-test="foto-reprovar" @click="rejecting = p">Reprovar</button>
+                <button type="button" class="btn-secondary h-7 px-2 text-[12px] text-danger" data-test="foto-reprovar" @click="rejecting = p">Excluir</button>
               </template>
               <span v-if="p.cost_usd !== null" class="text-ink-3" :title="moneyTitle(p.cost_usd, p.model)" data-test="foto-custo">{{ money(p.cost_brl, p.cost_usd) }}</span>
               <a v-if="images[p.id]" :href="images[p.id]" :download="`${itemId}-${p.position + 1}.png`" class="btn-link ml-auto">Baixar</a>
@@ -473,6 +513,7 @@ onBeforeUnmount(() => {
               <div class="flex items-center justify-between p-1">
                 <button type="button" class="btn-link p-0.5" :disabled="i === 0" aria-label="Mover para a esquerda" @click="move(i, -1)"><ChevronLeftIcon class="h-4 w-4" /></button>
                 <button v-if="i !== 0" type="button" class="btn-link p-0.5 text-[11px]" data-test="fotos-tornar-capa" @click="makeCover(i)"><StarIcon class="inline h-3.5 w-3.5" /> Capa</button>
+                <button type="button" class="btn-link p-0.5 text-[11px] text-danger" :aria-label="t.startsWith('ml:') ? 'Excluir esta foto do anúncio' : 'Tirar esta imagem nova'" data-test="fotos-ordem-excluir" @click="removeFromGallery(t)">Excluir</button>
                 <button type="button" class="btn-link p-0.5" :disabled="i === order.length - 1" aria-label="Mover para a direita" @click="move(i, 1)"><ChevronRightIcon class="h-4 w-4" /></button>
               </div>
             </li>
@@ -483,14 +524,14 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="rejecting" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" role="alertdialog" aria-modal="true" data-test="reprovar-aviso" @click.self="rejectBusy || (rejecting = null)">
           <div class="card max-w-md space-y-3 p-5">
-            <p class="text-[16px] font-semibold text-danger">Reprovar esta imagem?</p>
+            <p class="text-[16px] font-semibold text-danger">Excluir esta imagem?</p>
             <img v-if="images[rejecting.id]" :src="images[rejecting.id]" alt="" class="mx-auto h-40 w-40 rounded object-cover" />
             <p class="text-[13px] text-ink">
-              A reprovação da imagem não exime do pagamento de sua geração<template v-if="rejecting.cost_usd !== null"> ({{ money(rejecting.cost_brl, rejecting.cost_usd) }})</template>:
+              A exclusão da imagem não exime do pagamento de sua geração<template v-if="rejecting.cost_usd !== null"> ({{ money(rejecting.cost_brl, rejecting.cost_usd) }})</template>:
               o custo já foi contado e continua no total do pedido.
             </p>
             <div class="flex flex-wrap justify-end gap-2">
-              <button type="button" class="btn-secondary h-9" :disabled="rejectBusy" data-test="reprovar-manter" @click="keepAndApprove">Manter imagem e Aprovar</button>
+              <button type="button" class="btn-secondary h-9" :disabled="rejectBusy" data-test="reprovar-manter" @click="keepAndApprove">Manter imagem e Selecionar</button>
               <button type="button" class="btn-danger h-9" :disabled="rejectBusy" data-test="reprovar-excluir" @click="confirmReject">{{ rejectBusy ? 'Excluindo…' : 'Excluir mesmo assim' }}</button>
             </div>
           </div>
@@ -521,7 +562,7 @@ onBeforeUnmount(() => {
           </button>
           <span v-if="alsoItemIds?.length" class="w-full text-[12px] text-ink-2" data-test="fotos-outros">Também em: {{ alsoItemIds.join(', ') }} (mesmo SKU).</span>
           <span v-if="confirmPublish" class="text-[12px] text-danger">A galeria do anúncio no Mercado Livre muda na hora, na ordem acima. Clique de novo para confirmar.</span>
-          <span v-else class="text-[12px] text-ink-3">As fotos atuais do anúncio continuam; a ordem e a capa são as que estão acima.</span>
+          <span v-else class="text-[12px] text-ink-3">{{ removed.length ? `${removed.length} foto(s) atual(is) sai(em) do anúncio; ` : 'As fotos atuais do anúncio continuam; ' }}a ordem e a capa são as que estão acima.</span>
         </div>
       </template>
     </div>
