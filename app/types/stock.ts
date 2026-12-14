@@ -1,10 +1,16 @@
 /** Seção Estoque: `GET /api/stock/depot` (depósito/Olist) e `GET /api/stock/full` (Full e reposição). */
 export interface StockDepotRow {
   sku: string
+  /** estoque de cada conta (id → unidades), do ERP ou do Lunna da conta (14/12/2026) */
+  by_account?: Record<string, number>
+  /** "Controle de estoque único" do produto: origem ('erp' | 'lunna') ou null */
+  unified?: 'erp' | 'lunna' | null
+  /** produto do Lunna que não está no ERP */
+  lunna_only?: boolean
   description: string | null
   thumbnail: string | null
   status: string | null
-  olist: number
+  olist: number | null
   reserved: number
   full: number | null
   full_unavailable: number | null
@@ -19,6 +25,7 @@ export interface StockDepotRow {
 }
 
 export interface StockDepotResponse {
+  accounts?: { id: string; nickname: string; cost_source: 'erp' | 'lunna' }[]
   summary: { skus: number; units_olist: number; value_olist: number; units_full: number; value_full: number; out_of_stock: number; low: number; stalled: number; without_cost: number }
   rows: StockDepotRow[]
   total: number

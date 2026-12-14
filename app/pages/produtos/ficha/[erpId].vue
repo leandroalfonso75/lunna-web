@@ -236,7 +236,7 @@ const extras = computed(() => {
       </div>
       <div v-if="p && session.isAdmin && !editing" class="flex shrink-0 flex-wrap gap-2">
         <NuxtLink v-if="lunna" :to="`/produtos/ia/${p.id}`" class="btn-secondary" data-test="ficha-abrir-ia">Fotos e textos com IA</NuxtLink>
-        <button v-if="lunna && session.mlAccounts.some((a) => a.cost_source === 'lunna')" type="button" class="btn-secondary" data-test="ficha-lancar-estoque" @click="ledgerOpen = !ledgerOpen">Lançar estoque</button>
+        <button v-if="lunna" type="button" class="btn-secondary" data-test="ficha-lancar-estoque" @click="ledgerOpen = !ledgerOpen">Lançar estoque</button>
         <button v-if="lunna" type="button" class="btn-secondary" :disabled="exporting" data-test="ficha-exportar-erp" @click="openExport">Exportar para o ERP</button>
         <button v-else type="button" class="btn-secondary" :disabled="reimporting" data-test="reimportar-erp" @click="reimport">
           <ArrowPathIcon class="h-4 w-4" :class="{ 'animate-spin': reimporting }" aria-hidden="true" />

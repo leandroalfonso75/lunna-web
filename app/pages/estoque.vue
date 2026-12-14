@@ -37,6 +37,12 @@ const error = ref('')
 const { name: erp } = useErpName()
 const depotFilters = reactive({ q: '', view: '', sort: 'value', page: 1 })
 // Ordenação por coluna, feita na API (pedido do usuário em 24/11/2026). Ao abrir: Sugerido, decrescente.
+// uma coluna de estoque por conta (14/12/2026), quando alguma conta controla o estoque no Lunna ou há produto com controle único
+const accountCols = computed(() => {
+  const accs = depot.value?.accounts ?? []
+  const show = accs.some((a) => a.cost_source === 'lunna') || (depot.value?.rows ?? []).some((r) => r.unified)
+  return show ? accs : []
+})
 const fullFilters = reactive({ q: '', view: 'repor', sort: 'suggested', dir: 'desc' as 'asc' | 'desc', page: 1 })
 const FULL_COLUMNS = [
   { sort: 'title', label: 'Produto', width: 'w-[30%]', align: 'left' },
@@ -249,8 +255,8 @@ watchEffect(() => {
             </tr>
           </thead>
           <tbody>
-            <tr v-if="loading && !full"><td colspan="8" class="px-3 py-6 text-center text-ink-3">Carregando…</td></tr>
-            <tr v-else-if="full && !full.rows.length"><td colspan="8" class="px-3 py-6 text-center text-ink-3">Nada nesta lista.</td></tr>
+            <tr v-if="loading && !full"><td :colspan="8 + accountCols.length" class="px-3 py-6 text-center text-ink-3">Carregando…</td></tr>
+            <tr v-else-if="full && !full.rows.length"><td :colspan="8 + accountCols.length" class="px-3 py-6 text-center text-ink-3">Nada nesta lista.</td></tr>
             <template v-for="r in full?.rows ?? []" :key="r.user_product_id">
               <tr class="cursor-pointer border-b border-line align-top hover:bg-surface-2" data-test="linha-full" @click="openRow = openRow === r.user_product_id ? null : r.user_product_id">
                 <td class="px-2 py-2">
@@ -338,11 +344,12 @@ watchEffect(() => {
       <p v-if="depotFilters.q && depot" class="text-[12px] text-ink-3">{{ int(depot.total) }} produto(s) encontrado(s). Buscar um anúncio de kit mostra os produtos que o compõem.</p>
 
       <div class="card overflow-hidden">
-        <table class="w-full table-fixed border-collapse text-[12px]" style="--mt: 1000px">
+        <table class="w-full table-fixed border-collapse text-[12px]" :style="{ '--mt': `${1000 + accountCols.length * 110}px` }">
           <thead>
             <tr class="border-b border-line text-ink-2">
               <th class="w-[30%] px-2 py-2 text-left font-semibold">Produto</th>
               <th class="w-[9%] px-2 py-2 text-right font-semibold">Depósito</th>
+              <th v-for="a in accountCols" :key="a.id" class="w-[9%] px-2 py-2 text-right font-semibold" :data-test="`coluna-conta-${a.id}`">Estoque {{ a.nickname }}<span class="block text-[11px] font-normal text-ink-3">{{ a.cost_source === 'lunna' ? 'no Lunna' : `do ${erp}` }}</span></th>
               <th class="w-[8%] px-2 py-2 text-right font-semibold"><LogisticBadge type="fulfillment" /></th>
               <th class="w-[9%] px-2 py-2 text-right font-semibold">Custo un.</th>
               <th class="w-[11%] px-2 py-2 text-right font-semibold">Valor</th>
@@ -364,7 +371,14 @@ watchEffect(() => {
                   </div>
                 </div>
               </td>
-              <td class="px-2 py-2 text-right font-semibold" :class="r.olist <= 0 ? 'text-danger' : 'text-ink'" data-numeric>{{ int(r.olist) }}</td>
+              <td class="px-2 py-2 text-right font-semibold" :class="(r.olist ?? 0) <= 0 ? 'text-danger' : 'text-ink'" data-numeric>{{ r.olist === null ? '—' : int(r.olist) }}</td>
+              <td v-if="r.unified && accountCols.length" :colspan="accountCols.length" class="px-2 py-2 text-center" data-test="estoque-controle-unico">
+                <span class="rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-semibold text-primary">Controle único · {{ r.unified === 'lunna' ? 'Lunna' : erp }}</span>
+                <span class="ml-1 font-semibold" data-numeric>{{ int(Object.values(r.by_account ?? {})[0] ?? 0) }}</span>
+              </td>
+              <template v-else>
+                <td v-for="a in accountCols" :key="a.id" class="px-2 py-2 text-right" :class="(r.by_account?.[a.id] ?? 0) <= 0 ? 'text-danger' : 'text-ink'" data-numeric>{{ r.by_account?.[a.id] === undefined ? '—' : int(r.by_account[a.id]!) }}</td>
+              </template>
               <td class="px-2 py-2 text-right" data-numeric>{{ r.full === null ? '—' : int(r.full) }}</td>
               <td class="px-2 py-2 text-right" data-numeric>{{ r.unit_cost === null ? '—' : brl(r.unit_cost) }}</td>
               <td class="px-2 py-2 text-right font-semibold" data-numeric>{{ brl(r.value_olist + r.value_full) }}</td>
