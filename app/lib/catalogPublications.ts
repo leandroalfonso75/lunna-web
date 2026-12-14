@@ -67,7 +67,10 @@ export interface PublicationContext {
   company: { min_margin_pct: number | null; max_margin_pct: number | null }
   photos: PhotoGroup[]; max_pictures: number
 }
-export interface PublicationPayload { publication: Publication | null; context: PublicationContext }
+/** Publicar em várias contas (14/12/2026): um rascunho por conta, no mesmo grupo */
+export interface GroupEntry { id: number; account_id: string | null; nickname: string | null; status: string }
+export interface PublicationPayload { publication: Publication | null; context: PublicationContext; group?: GroupEntry[] }
+export interface PublishAllReport { id: number; account: string | null; status: string; started: boolean; reason: string | null }
 export interface SheetRow { line: number; listing: string; title: string; price: string; type: string; variation: string; sku: string; ean: string; errors: string[] }
 export interface SheetPreview { rows: SheetRow[]; listings: Listing[]; errors: number; global: string[] }
 export interface ValidationResult {
@@ -166,6 +169,9 @@ export function publicationClient(api: Api) {
     newDraft: (productId: number | string, channel = 'mercado_livre') =>
       api<PublicationPayload>(`/api/catalog_products/${productId}/publication`, { method: 'POST', body: { channel } }),
     get: (id: number) => api<PublicationPayload>(`/api/catalog_publications/${id}`),
+    addAccount: (id: number, accountId: string) => api<PublicationPayload>(`/api/catalog_publications/${id}/accounts`, { method: 'POST', body: { account_id: accountId } }),
+    removeAccount: (id: number) => api<PublicationPayload>(`/api/catalog_publications/${id}/accounts`, { method: 'DELETE' }),
+    publishAll: (id: number) => api<{ report: PublishAllReport[] }>(`/api/catalog_publications/${id}/publish_all`, { method: 'POST', body: { confirm: true } }),
     save: (id: number, data: Partial<PublicationData>) => api<PublicationPayload>(`/api/catalog_publications/${id}`, { method: 'PATCH', body: { data } }),
     categories: (id: number, q: string) => api<{ categories: { id: string; name: string; domain_name?: string }[] }>(`/api/catalog_publications/${id}/categories`, { query: { q } }),
     setCategory: (id: number, categoryId: string) => api<PublicationPayload>(`/api/catalog_publications/${id}/category`, { method: 'POST', body: { category_id: categoryId } }),

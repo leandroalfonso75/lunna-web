@@ -12,7 +12,7 @@ import { apiErrorMessage } from '../../../lib/apiErrors'
 import { brl, dateTimeShort } from '../../../lib/format'
 import {
   ML_YELLOW, SECTION_LABELS, forgetQuantityAnswers, markQuantityAnswered, publicationClient, quantityAnswered, titleMax,
-  type Listing, type ListingResult, type PhotoOrderReport, type Publication, type PublicationContext, type PublicationData, type SheetPreview, type ValidationResult
+  type GroupEntry, type Listing, type ListingResult, type PhotoOrderReport, type Publication, type PublicationContext, type PublicationData, type PublishAllReport, type SheetPreview, type ValidationResult
 } from '../../../lib/catalogPublications'
 import { useSessionStore } from '../../../stores/session'
 
@@ -58,9 +58,12 @@ const catResults = ref<{ id: string; name: string; domain_name?: string }[]>([])
 const catLoading = ref(false)
 let applying = false
 
-function apply(payload: { publication: Publication | null; context: PublicationContext }) {
+// contas desta publicação (14/12/2026): um rascunho por conta; o que é comum vale para todas
+const group = ref<GroupEntry[]>([])
+function apply(payload: { publication: Publication | null; context: PublicationContext; group?: GroupEntry[] }) {
   ctx.value = payload.context
   pub.value = payload.publication
+  if (payload.group) group.value = payload.group
   if (payload.publication) {
     applying = true
     Object.assign(form, structuredClone(payload.publication.data))
@@ -73,7 +76,8 @@ function apply(payload: { publication: Publication | null; context: PublicationC
 async function load() {
   loading.value = true
   try {
-    apply(await client.forProduct(productId.value, channel.value || 'mercado_livre'))
+    const pubId = Number(route.query.pub)
+    apply(pubId ? await client.get(pubId) : await client.forProduct(productId.value, channel.value || 'mercado_livre'))
   } catch (err) {
     toast.error(apiErrorMessage(err, 'Não foi possível abrir a publicação.'))
   } finally {
@@ -376,6 +380,71 @@ async function saveStock() {
   }
 }
 const canPublish = computed(() => editable.value && checks.value.ok && !mlBlocked.value && !dirty.value && !saving.value && !suggesting.value)
+// ----- várias contas
+const accountBusy = ref(false)
+const groupReport = ref<PublishAllReport[] | null>(null)
+const inGroup = (accountId: string) => group.value.find((g) => g.account_id === accountId)
+async function switchTo(id: number) {
+  if (pub.value?.id === id) return
+  if (!(await save())) return
+  apply(await client.get(id))
+  void router.replace({ query: { ...route.query, pub: String(id) } })
+}
+async function toggleAccount(accountId: string, on: boolean) {
+  if (!pub.value || accountBusy.value) return
+  if (!(await save())) return
+  accountBusy.value = true
+  try {
+    if (on) {
+      const res = await client.addAccount(pub.value.id, accountId)
+      apply(res)
+      if (res.publication) void router.replace({ query: { ...route.query, pub: String(res.publication.id) } })
+    } else {
+      const entry = inGroup(accountId)
+      if (!entry) return
+      const res = await client.removeAccount(entry.id)
+      if (entry.id === pub.value.id) {
+        apply(res)
+        if (res.publication) void router.replace({ query: { ...route.query, pub: String(res.publication.id) } })
+      } else if (res.group) group.value = res.group
+    }
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível mudar as contas.'))
+  } finally {
+    accountBusy.value = false
+  }
+}
+async function publishAllAccounts() {
+  if (!pub.value) return
+  publishing.value = true
+  try {
+    const res = await client.publishAll(pub.value.id)
+    groupReport.value = res.report
+    confirmOpen.value = false
+    apply(await client.get(pub.value.id))
+    startGroupPolling()
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível publicar.'))
+  } finally {
+    publishing.value = false
+  }
+}
+let groupPoll: ReturnType<typeof setInterval> | null = null
+function startGroupPolling() {
+  if (groupPoll) clearInterval(groupPoll)
+  groupPoll = setInterval(async () => {
+    if (!pub.value) return
+    try {
+      const res = await client.get(pub.value.id)
+      apply(res)
+      if (!(res.group ?? []).some((g) => g.status === 'publicando')) {
+        if (groupPoll) { clearInterval(groupPoll); groupPoll = null }
+      }
+    } catch { /* tenta de novo */ }
+  }, 3000)
+}
+onBeforeUnmount(() => { if (groupPoll) clearInterval(groupPoll) })
+
 async function openConfirm() {
   if (!(await save())) return
   if (!checks.value.ok) { toast.error('Há pendências na conferência.'); goTo(checks.value.pending[0]?.section ?? 'anuncios'); return }
@@ -464,6 +533,20 @@ watchEffect(() => {
     <p v-else-if="channel && ctx && !pub" class="card p-6 text-center text-ink-3">Ainda não há publicação deste produto. Só administradores preparam anúncios.</p>
 
     <template v-else-if="pub && ctx">
+      <!-- resultado da publicação em várias contas (14/12/2026): cada conta com o seu resultado -->
+      <section v-if="groupReport" class="card space-y-2 p-4" data-test="anunciar-resultado-contas">
+        <p class="text-[14px] font-semibold text-ink">Publicação em {{ group.length }} contas</p>
+        <ul class="space-y-1 text-[13px]">
+          <li v-for="g in group" :key="g.id" class="flex flex-wrap items-center gap-2">
+            <span class="font-semibold">{{ g.nickname }}</span>
+            <span :class="g.status === 'publicado' ? 'text-success' : g.status === 'publicando' ? 'text-ink-2' : g.status === 'erro' ? 'text-danger' : 'text-warning'">{{ statusLabel[g.status] ?? g.status }}</span>
+            <span v-if="groupReport.find((r) => r.id === g.id)?.reason" class="text-[12px] text-ink-3">· {{ groupReport.find((r) => r.id === g.id)?.reason }}</span>
+            <button v-if="g.id !== pub.id" type="button" class="btn-link text-[12px]" @click="switchTo(g.id)">ver</button>
+          </li>
+        </ul>
+        <p class="text-[12px] text-ink-3">Uma conta que não publicou não desfaz as outras: abra a conta, corrija e publique de novo.</p>
+      </section>
+
       <!-- Replicado de outra conta (14/12/2026): o que é desta conta -->
       <section v-if="form.replicated_from" class="card space-y-3 border-primary p-5" data-test="anunciar-replicado">
         <div>
@@ -490,12 +573,15 @@ watchEffect(() => {
         <span class="inline-flex h-9 items-center gap-2 rounded-xl px-3 text-[14px] font-semibold" :style="{ backgroundColor: ML_YELLOW, color: '#2D3277' }">
           <img src="/logistica/ml-oval.png" alt="" class="h-6 w-auto" /> Mercado Livre
         </span>
-        <label v-if="(ctx.channels[0]?.accounts.length ?? 0) > 1" class="flex items-center gap-2 text-[13px]">
-          Conta
-          <select v-model="form.account_id" class="input h-9 w-auto" :disabled="!editable" data-test="anunciar-conta">
-            <option v-for="a in ctx.channels[0]?.accounts" :key="a.id" :value="a.id">{{ a.nickname }}</option>
-          </select>
-        </label>
+        <div v-if="(ctx.channels[0]?.accounts.length ?? 0) > 1" class="flex flex-wrap items-center gap-2 text-[13px]" data-test="anunciar-contas">
+          Publicar em
+          <span v-for="a in ctx.channels[0]?.accounts" :key="a.id" class="inline-flex items-center gap-1 rounded-full border px-2 py-1"
+            :class="inGroup(a.id)?.id === pub.id ? 'border-primary bg-primary-soft font-semibold text-primary' : inGroup(a.id) ? 'border-primary' : 'border-line text-ink-2'">
+            <input type="checkbox" :checked="!!inGroup(a.id)" :disabled="!editable || accountBusy || (!!inGroup(a.id) && group.length <= 1)" :aria-label="`Publicar na conta ${a.nickname}`" :data-test="`anunciar-conta-${a.id}`" @change="toggleAccount(a.id, ($event.target as HTMLInputElement).checked)" />
+            <button type="button" class="px-0.5" :disabled="!inGroup(a.id)" :title="inGroup(a.id) ? 'Ver os dados desta conta' : 'Marque para publicar também nesta conta'" @click="inGroup(a.id) && switchTo(inGroup(a.id)!.id)">{{ a.nickname }}<template v-if="inGroup(a.id) && inGroup(a.id)!.status !== 'rascunho'"> · {{ statusLabel[inGroup(a.id)!.status] }}</template></button>
+          </span>
+          <span v-if="group.length > 1" class="text-[12px] text-ink-3">Editando: {{ account?.nickname }} · o que é comum vale para todas; título, preço, tipo, EAN, SKU, frete e promoção são de cada conta</span>
+        </div>
         <span v-else-if="account" class="text-[13px] text-ink-2">Conta {{ account.nickname }}</span>
         <span class="rounded-full border border-line px-2 py-0.5 text-[12px] text-ink-2" data-test="anunciar-status">{{ statusLabel[pub.status] }}</span>
         <span class="ml-auto text-[12px] text-ink-3" data-test="anunciar-salvo">
@@ -505,7 +591,7 @@ watchEffect(() => {
           <template v-else>Rascunho salvo</template>
         </span>
         <button v-if="editable && showAll" type="button" class="btn-secondary h-9" :disabled="validating || suggesting" data-test="anunciar-validar" @click="validateOnMl">{{ validating ? 'Conferindo…' : 'Conferir no Mercado Livre' }}</button>
-        <button v-if="editable && showAll" type="button" class="btn-primary h-9" :disabled="!canPublish" :title="checks.ok ? '' : 'Resolva as pendências da conferência'" data-test="anunciar-publicar-topo" @click="openConfirm">Publicar</button>
+        <button v-if="editable && showAll" type="button" class="btn-primary h-9" :disabled="!canPublish" :title="checks.ok ? '' : 'Resolva as pendências da conferência'" data-test="anunciar-publicar-topo" @click="openConfirm">{{ group.length > 1 ? `Publicar em ${group.length} contas` : 'Publicar' }}</button>
       </section>
 
       <!-- andamento / resultado da publicação -->
@@ -844,10 +930,10 @@ watchEffect(() => {
       v-if="confirmOpen && pub"
       :data="form"
       :slots="ctx!.slots"
-      :account="account?.nickname ?? ''"
+      :account="group.length > 1 ? group.map((g) => g.nickname).join(', ') : (account?.nickname ?? '')"
       :user-products="true"
       :publishing="publishing"
-      @confirm="publish"
+      @confirm="group.length > 1 ? publishAllAccounts() : publish()"
       @cancel="confirmOpen = false"
     />
   </div>

@@ -303,5 +303,19 @@ describe('CatalogProductEditor', () => {
     expect((w.get('[data-test="kit-item"] input').element as HTMLInputElement).value).toBe('2')
     expect(w.find('[data-test="kit-busca"]').exists()).toBe(false)
   })
+
+  it('Modelo com as palavras-chave: junta inteiras até 110 caracteres; desmarcar volta ao Modelo de antes (14/12/2026)', async () => {
+    asAdmin()
+    const kw = 'mascara de cilios, boca rosa, rimel, efeito volume, vegano, a prova dagua, maquiagem olhos, aplicador silicone, longa duracao'
+    const w = mount(CatalogProductEditor, { props: { product: product({ model: 'BR-01', keywords: kw }) } })
+    const box = w.get('[data-test="modelo-palavras-chave"]')
+    await box.setValue(true)
+    const model = (w.get('[data-test="campo-modelo"]').element as HTMLInputElement).value
+    expect(model.length).toBeLessThanOrEqual(110)
+    expect(model.startsWith('mascara de cilios boca rosa rimel')).toBe(true)
+    expect(model).not.toContain('longa duracao') // não coube inteira
+    await box.setValue(false)
+    expect((w.get('[data-test="campo-modelo"]').element as HTMLInputElement).value).toBe('BR-01')
+  })
 })
 

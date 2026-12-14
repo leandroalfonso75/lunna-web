@@ -22,9 +22,9 @@ beforeEach(() => {
 
 describe('ReplicateDialog', () => {
   it('oferece só as outras contas, avisa sobre anúncios iguais e abre o rascunho do anúncio replicado', async () => {
-    api.mockResolvedValue({ product_id: 42, photos_imported: 5, warnings: [] })
+    api.mockResolvedValue({ product_id: 42, publication_id: 7, photos_imported: 5, warnings: [] })
     const w = mount(ReplicateDialog, { props: { itemIds: ['MLB111'] }, global: { stubs: { NuxtLink: true } } })
-    expect(w.findAll('[data-test="replicar-conta"] option').map((o) => o.text())).toEqual(['CONTA_B'])
+    expect(w.findAll('[data-test="replicar-conta"] label').map((o) => o.text())).toEqual(['CONTA_B'])
     expect(w.get('[data-test="replicar-aviso"]').text()).toContain('anúncios iguais')
     await w.get('[data-test="replicar-confirmar"]').trigger('click')
     await flushPromises()

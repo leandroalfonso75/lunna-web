@@ -124,10 +124,34 @@ async function loadThumb(id: number) {
 watch(refImages, (list) => list.forEach((a) => void loadThumb(a.id)), { immediate: true })
 onBeforeUnmount(() => Object.values(thumbs).forEach((u) => URL.revokeObjectURL(u)))
 
+// Modelo com as palavras-chave (14/12/2026): o Modelo do Mercado Livre aceita até 110 caracteres (mesma regra da Curva
+// ABC); entram palavras-chave inteiras, na ordem, até caber. Desmarcar volta ao Modelo de antes.
+const MODEL_MAX = 110
+const modelFromKeywords = ref(false)
+let modelBefore: string | null = null
+function keywordsModel(text: string) {
+  const out: string[] = []
+  for (const k of text.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean)) {
+    if ([...out, k].join(' ').length <= MODEL_MAX) out.push(k)
+  }
+  return out.join(' ')
+}
+function toggleModelKeywords(on: boolean) {
+  if (on) {
+    modelBefore = form.model ?? ''
+    form.model = keywordsModel(form.keywords ?? '')
+  } else {
+    form.model = modelBefore ?? form.model
+    modelBefore = null
+  }
+  modelFromKeywords.value = on
+}
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+/** até 12 fotos de referência (14/12/2026; antes 6) */
+const MAX_REFS = 12
 async function uploadImage(file: Blob, name: string) {
   if (!IMAGE_TYPES.includes(file.type)) { toast.error('Use imagens PNG, JPG ou WEBP.'); return }
-  if (refImages.value.length >= 6) { toast.error('No máximo 6 fotos de referência.'); return }
+  if (refImages.value.length >= MAX_REFS) { toast.error(`No máximo ${MAX_REFS} fotos de referência.`); return }
   try {
     const asset = await client.addAsset(form.id, await shrinkImage(file), name)
     form.assets = [...form.assets, asset]
@@ -136,7 +160,7 @@ async function uploadImage(file: Blob, name: string) {
   }
 }
 function onFiles(e: Event) {
-  Array.from((e.target as HTMLInputElement).files ?? []).slice(0, 6 - refImages.value.length).forEach((f) => uploadImage(f, f.name))
+  Array.from((e.target as HTMLInputElement).files ?? []).slice(0, MAX_REFS - refImages.value.length).forEach((f) => uploadImage(f, f.name))
   ;(e.target as HTMLInputElement).value = ''
 }
 // Colar (Ctrl+V) um print ou imagem copiada (26/11/2026), além do upload de arquivo; texto colado segue normal.
@@ -436,7 +460,7 @@ const TABS = [
         </label>
       </div>
       <div>
-        <p class="mb-1 text-[13px] font-semibold text-ink">Fotos do produto <span class="font-normal text-ink-3">(até 6)</span></p>
+        <p class="mb-1 text-[13px] font-semibold text-ink">Fotos do produto <span class="font-normal text-ink-3">(até {{ MAX_REFS }})</span></p>
         <div class="flex flex-wrap items-center gap-2" @paste="onPaste">
           <div v-for="a in refImages" :key="a.id" class="relative h-20 w-20 overflow-hidden rounded border border-line" data-test="produto-foto-ref">
             <img v-if="thumbs[a.id]" :src="thumbs[a.id]" alt="" class="h-full w-full object-cover" />
@@ -599,7 +623,14 @@ const TABS = [
             <label v-if="!showGrid" class="text-[13px]"><span class="mb-1 block font-semibold">EAN / GTIN</span><input v-model="form.gtin" class="input" :class="form.gtin && !validGtin(form.gtin) ? 'border-danger' : ''" data-test="campo-ean" /></label>
             <label class="text-[13px]"><span class="mb-1 block font-semibold">Marca</span><input v-model="form.brand" class="input" /></label>
             <label class="text-[13px]"><span class="mb-1 block font-semibold">Linha</span><input v-model="form.line" class="input" /></label>
-            <label class="text-[13px]"><span class="mb-1 block font-semibold">Modelo</span><input v-model="form.model" class="input" /></label>
+            <div class="text-[13px]">
+              <label><span class="mb-1 block font-semibold">Modelo</span><input v-model="form.model" class="input" :maxlength="MODEL_MAX" data-test="campo-modelo" /></label>
+              <label v-if="form.keywords?.trim()" class="mt-1 flex items-center gap-2 text-[12px] text-ink-2" :title="`Junta as palavras-chave (aba Títulos e descrição) até ${MODEL_MAX} caracteres, sem cortar palavra`">
+                <input type="checkbox" :checked="modelFromKeywords" :disabled="!canEdit" data-test="modelo-palavras-chave" @change="toggleModelKeywords(($event.target as HTMLInputElement).checked)" />
+                Preencher com as palavras-chave encontradas
+              </label>
+              <span class="text-[11px] text-ink-3">{{ form.model?.length ?? 0 }}/{{ MODEL_MAX }}</span>
+            </div>
             <label class="text-[13px] md:col-span-2"><span class="mb-1 block font-semibold">Categoria (caminho completo)</span><input v-model="form.category" class="input" /></label>
             <label class="text-[13px]"><span class="mb-1 block font-semibold">Condição</span>
               <select v-model="form.condition" class="input"><option value="novo">Novo</option><option value="usado">Usado</option><option value="recondicionado">Recondicionado</option></select></label>
