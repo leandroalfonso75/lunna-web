@@ -19,7 +19,7 @@ export interface ImageCheck { aprovada?: boolean; motivo?: string; problemas?: s
 export interface ArtItem { texto: string; detalhe?: string; icone?: string; chave?: string }
 export interface ArtText { titulo: string; apoio?: string; itens?: ArtItem[]; linhas?: string[]; fontes?: string[]; tipo?: string; rotulo?: string; editado?: boolean }
 export interface ImagesJob { state?: 'queued' | 'running' | 'done' | 'failed'; total?: number; done?: number; message?: string | null; warnings?: string[]; cost_usd?: number; started_at?: string }
-export interface ImagesInfo { job: ImagesJob; daily_limit: number; remaining_today: number; color_product: boolean; kit?: boolean; arts?: { key: string; label: string }[]; scenes: { key: string; label: string; default: boolean }[] }
+export interface ImagesInfo { job: ImagesJob; max_gallery?: number; daily_limit: number; remaining_today: number; color_product: boolean; kit?: boolean; arts?: { key: string; label: string }[]; scenes: { key: string; label: string; default: boolean }[] }
 export interface ComponentInfo { name: string; cost: number | null; price: number | null; gtin: string | null }
 export interface SkuHit { sku: string; name: string; gtin: string | null; unit: string | null; price: number | null; cost: number | null; kit: boolean; source?: 'erp' | 'lunna' }
 

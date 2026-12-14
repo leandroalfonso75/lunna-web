@@ -41,6 +41,17 @@ watch(info, (i) => {
 }, { immediate: true })
 const warnings = computed(() => job.value.warnings ?? [])
 
+// limite de fotos por anúncio (14/12/2026): capa, fundo branco e cenas primeiro; as artes ficam com o que sobrar
+const DIRECTOR_ARTS = 6
+const plan = computed(() => {
+  const max = info.value?.max_gallery ?? 10
+  const extras = isKit.value ? 0 : Math.min(Math.max(refsOf(null).length - 1, 0), 2)
+  const fixed = scenes.value.length + (white.value ? 1 + extras : 0)
+  const artsFit = arts.value.length ? Math.max(0, Math.min(DIRECTOR_ARTS, max - fixed)) : 0
+  return { max, fixed, artsFit, total: Math.min(fixed, max) + artsFit }
+})
+const bothCovers = computed(() => white.value && scenes.value.includes('capa_ia'))
+
 const targets = computed(() => [
   { key: null as string | null, label: 'Produto' },
   ...props.product.variations.filter((v) => v.key).map((v) => ({ key: v.key as string, label: Object.values(v.attrs).join(' / ') || v.sku || 'Variação' }))
@@ -189,7 +200,7 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <p class="text-[15px] font-semibold text-ink">4. Fotos do anúncio</p>
-        <p class="text-[12px] text-ink-3">Capa e fundo branco: a foto real recortada (o produto não é alterado). Cenas: a IA monta a cena a partir da foto real e uma conferência automática compara textos, peças, formato e cor. Nada entra na galeria sem a sua aprovação.</p>
+        <p class="text-[12px] text-ink-3">Capa e fundo branco: gerados pela IA a partir da foto real (ou o recorte da própria foto, se marcar). Cenas: a IA monta a cena a partir da foto real e uma conferência automática compara textos, peças, formato e cor. Nada entra na galeria sem a sua aprovação.</p>
       </div>
       <p v-if="info" class="text-[12px] text-ink-3" data-test="fotos-limite">Hoje ainda dá para gerar {{ info.remaining_today }} de {{ info.daily_limit }} cenas</p>
     </div>
@@ -233,6 +244,13 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
         <label v-for="s in info.arts" :key="s.key" class="flex items-center gap-1.5"><input v-model="arts" type="checkbox" :value="s.key" :data-test="`fotos-arte-${s.key}`" /> {{ s.label }}</label>
       </div>
       <label v-if="info.arts?.length" class="flex items-center gap-1.5 text-[13px]" title="O diretor de arte escolhe até 2 artes com uma pessoa (usando o produto ou antes e depois). O produto real é conferido; cada uma leva a marca &quot;Imagem ilustrativa&quot; e conta no limite diário de cenas."><input v-model="people" type="checkbox" data-test="fotos-pessoas" /> Artes com pessoa gerada pela IA (até 2, "imagem ilustrativa")</label>
+      <p class="text-[13px]" :class="plan.fixed > plan.max ? 'text-danger' : 'text-ink-2'" data-test="fotos-total">
+        <strong>{{ plan.total }} de {{ plan.max }} fotos</strong> (limite do Mercado Livre por anúncio).
+        <template v-if="plan.fixed > plan.max"> Capa, fundo branco e cenas marcados somam {{ plan.fixed }}: {{ plan.fixed - plan.max }} ficariam de fora. Desmarque alguma.</template>
+        <template v-else-if="arts.length && plan.artsFit === 0"> As artes com texto ficam de fora: não sobra espaço depois da capa, do fundo branco e das cenas.</template>
+        <template v-else-if="arts.length"> Até {{ plan.artsFit }} artes com texto (o diretor de arte escolhe as melhores entre os assuntos marcados).</template>
+        <template v-if="bothCovers"> Recorte e capa gerada pela IA estão marcados juntos: a galeria terá as duas capas.</template>
+      </p>
       <p v-if="isKit" class="text-[12px] text-ink-3">Kit: capa, artes e cenas partem das fotos reais dos componentes (montadas com as quantidades e tamanhos de cada um); em kit por variação, um conjunto por variação.</p>
       <div class="flex flex-wrap items-center gap-3">
         <label v-if="targets.length > 1" class="flex items-center gap-1.5 text-[13px]"><input v-model="allTargets" type="checkbox" /> Para o produto e todas as variações com foto real</label>

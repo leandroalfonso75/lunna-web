@@ -47,6 +47,14 @@ describe('CatalogProductPhotos', () => {
     expect(api).toHaveBeenCalledWith('/api/catalog_products/9/images/order', { method: 'POST', body: { ids: [3, 2] } })
   })
 
+  it('mostra o total de fotos contra o limite de 10 (artes com o que sobrar)', async () => {
+    const w = mount(CatalogProductPhotos, { props: { product: product(), canEdit: true } })
+    await flushPromises()
+    // padrão do teste: 1 cena (uso) + artes -> 1 + 6 = 7 de 10
+    expect(w.get('[data-test="fotos-total"]').text()).toContain('7 de 10 fotos')
+    expect(w.get('[data-test="fotos-total"]').text()).toContain('Até 6 artes')
+  })
+
   it('gerar fotos manda as cenas marcadas e o produto (recorte desmarcado por padrão desde 14/12/2026)', async () => {
     const w = mount(CatalogProductPhotos, { props: { product: product(), canEdit: true } })
     await w.get('[data-test="fotos-cena-detalhe"]').setValue(true)
