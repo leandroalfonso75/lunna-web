@@ -1,3 +1,4 @@
+import type { MlAccount } from '../types/api'
 import type {
   PromotionActionLog, PromotionActionResult, PromotionAutomation, PromotionItemDetail, PromotionOverview, PromotionRunDetail, PromotionRunsResponse, PromotionSettingsInput,
   PromotionSpread, PromotionsFilters, PromotionsResponse, PromotionTarget
@@ -110,8 +111,8 @@ export function createPromotionsClient(api: ApiFn) {
     simulate(accountId: string): Promise<{ queued: boolean }> {
       return api('/api/promotions/runs', { method: 'POST', query: { account_id: accountId } })
     },
-    /** Regras da automação (empresa): reduzir margem com tolerância e incluir catálogo. Só administradores. */
-    saveAutomation(patch: Partial<PromotionAutomation>): Promise<unknown> {
+    /** Regras da automação da conta (por conta desde 15/12/2026): reduzir margem com tolerância, catálogo... Só administradores. */
+    saveAutomation(accountId: string, patch: Partial<PromotionAutomation>): Promise<{ ml_account: MlAccount }> {
       const body: Record<string, unknown> = {}
       if (patch.allow_margin_drop !== undefined) body.promo_allow_margin_drop = patch.allow_margin_drop
       if (patch.margin_drop_tolerance !== undefined) body.promo_margin_drop_tolerance = patch.margin_drop_tolerance
@@ -124,7 +125,7 @@ export function createPromotionsClient(api: ApiFn) {
       if (patch.price_target !== undefined) body.promo_price_target = patch.price_target
       if (patch.allow_price_increase !== undefined) body.promo_allow_price_increase = patch.allow_price_increase
       if (patch.allow_lightning !== undefined) body.promo_allow_lightning = patch.allow_lightning
-      return api('/api/company', { method: 'PATCH', body })
+      return api(`/api/ml_accounts/${accountId}/settings`, { method: 'PATCH', body })
     },
     /** Aviso de catálogo para análise manual: marcar como visto. Só administradores. */
     dismissCatalogAlert(accountId: string, id: number): Promise<unknown> {

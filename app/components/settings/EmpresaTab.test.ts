@@ -56,7 +56,7 @@ describe('EmpresaTab', () => {
     const salvar = wrapper.get('[data-test="salvar-empresa"]')
     expect(salvar.attributes('disabled')).toBeDefined()
 
-    await wrapper.get('#tax-pct').setValue('12')
+    await wrapper.get('#fixed-expenses-pct').setValue('12')
 
     expect(wrapper.get('[data-test="salvar-empresa"]').attributes('disabled')).toBeUndefined()
   })
@@ -65,7 +65,7 @@ describe('EmpresaTab', () => {
     const { wrapper, settingsApi } = mountEmpresaTab()
     await flushPromises()
 
-    await wrapper.get('#tax-pct').setValue('12')
+    await wrapper.get('#fixed-expenses-pct').setValue('12')
     expect(wrapper.get('[data-test="salvar-empresa"]').attributes('disabled')).toBeUndefined()
 
     await wrapper.get('form').trigger('submit.prevent')
@@ -81,7 +81,7 @@ describe('EmpresaTab', () => {
 
     expect(wrapper.text()).not.toContain('OpenRouter')
     expect(wrapper.find('#ai-api-key').exists()).toBe(false)
-    await wrapper.get('#tax-pct').setValue('12')
+    await wrapper.get('#fixed-expenses-pct').setValue('12')
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
     const payload = settingsApi.updateCompany.mock.calls[0]?.[0]
@@ -94,7 +94,7 @@ describe('EmpresaTab', () => {
     await flushPromises()
     settingsApi.updateCompany.mockResolvedValueOnce({ company: COMPANY_COM_IA })
 
-    await wrapper.get('#tax-pct').setValue('12')
+    await wrapper.get('#fixed-expenses-pct').setValue('12')
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
 
@@ -112,5 +112,27 @@ describe('EmpresaTab', () => {
     expect(api).toHaveBeenCalledWith('/api/ml_accounts/acc1', { method: 'PATCH', body: { cost_source: 'lunna' } })
     expect(session.mlAccounts[0]!.cost_source).toBe('lunna')
   })
-})
 
+  it('impostos e margens por conta (15/12/2026): cada conta salva os seus em /api/ml_accounts/:id/settings', async () => {
+    const session = useSessionStore()
+    session.user = { id: 'u1', name: 'Ana', email: 'a@x.com', role: 'admin' }
+    session.company = COMPANY
+    session.setAccounts([
+      { id: 'acc1', seller_id: 1, nickname: 'LOJA_A', status: 'active', settings: { tax_pct: 6 } } as never,
+      { id: 'acc2', seller_id: 2, nickname: 'LOJA_B', status: 'active', settings: { tax_pct: 12 } } as never
+    ])
+    api.mockResolvedValueOnce({ ml_account: { id: 'acc2', settings: { tax_pct: 15, min_margin_pct: 5, max_margin_pct: null } } } as never)
+    const { wrapper: w } = mountEmpresaTab()
+    await flushPromises()
+    const box = w.get('[data-test="empresa-impostos-margens"]')
+    expect((box.get('[data-test="conta-imposto"]').element as HTMLInputElement).value).toBe('6')
+    await box.get('[data-test="config-conta-LOJA_B"]').trigger('click')
+    expect((box.get('[data-test="conta-imposto"]').element as HTMLInputElement).value).toBe('12')
+    await box.get('[data-test="conta-imposto"]').setValue('15')
+    await box.trigger('submit.prevent')
+    await flushPromises()
+    expect(api).toHaveBeenCalledWith('/api/ml_accounts/acc2/settings', { method: 'PATCH', body: { tax_pct: 15, min_margin_pct: 5, max_margin_pct: null } })
+    expect(session.mlAccounts[1]!.settings?.tax_pct).toBe(15)
+    expect(session.mlAccounts[0]!.settings?.tax_pct).toBe(6)
+  })
+})

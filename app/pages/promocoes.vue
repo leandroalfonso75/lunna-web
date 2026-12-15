@@ -15,7 +15,7 @@ const session = useSessionStore()
 </script>
 
 <template>
-  <PromocoesSimples v-if="session.company?.promo_engine === 'nova'" />
+  <PromocoesSimples v-if="session.accountSettings.promo_engine === 'nova'" />
   <PromocoesNovo v-else-if="layoutPref.pref.value === 'novo'" />
   <PromocoesClassico v-else />
 </template>

@@ -4,23 +4,27 @@ import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
 import type { SettingsClient } from '../../lib/settingsClient'
 import { useSessionStore } from '../../stores/session'
-import type { Company, CompanyUpdatePayload } from '../../types/api'
+import type { CompanyUpdatePayload } from '../../types/api'
 import type { PromotionAutomation } from '../../types/promotions'
 import PromotionAutomationCard from '../promocoes/PromotionAutomationCard.vue'
+import { useAccountSettings } from '../../composables/useAccountSettings'
+import AccountSettingsBar from './AccountSettingsBar.vue'
 
 /**
  * Aba Promoções de Configurações: as regras da automação da seção Promoções (rotina, horário e dias, base da margem,
  * alvo do preço, aumento, redução, relâmpago e catálogo). Os valores vêm da empresa da sessão e cada mudança é salva
  * na hora por `PATCH /api/company`.
  */
-const props = defineProps<{ settingsApi: SettingsClient }>()
+defineProps<{ settingsApi: SettingsClient }>()
 const toast = useToast()
 const session = useSessionStore()
 const saving = ref(false)
 
+// por conta (15/12/2026): os valores da conta em edição (o que faltar, da empresa)
+const cfg = useAccountSettings()
 const automation = computed<PromotionAutomation | null>(() => {
-  const c = session.company
-  if (!c) return null
+  const c = cfg.settings.value
+  if (!session.company) return null
   return {
     routine_enabled: c.promo_routine_enabled ?? false,
     routine_mode: c.promo_routine_mode ?? 'simulation',
@@ -57,9 +61,8 @@ async function save(patch: Partial<PromotionAutomation>) {
   try {
     const payload: CompanyUpdatePayload = {}
     for (const [k, v] of Object.entries(patch)) (payload as Record<string, unknown>)[KEYS[k as keyof PromotionAutomation]] = v
-    const { company } = await props.settingsApi.updateCompany(payload)
-    session.setCompany(company as Company)
-    toast.success('Promoções: regra salva.')
+    await cfg.save(payload as never)
+    toast.success(`Promoções de ${cfg.account.value?.nickname}: regra salva.`)
   } catch (err) {
     toast.error(apiErrorMessage(err, 'Não foi possível salvar agora. Tente de novo.'))
   } finally {
@@ -70,6 +73,7 @@ async function save(patch: Partial<PromotionAutomation>) {
 
 <template>
   <div class="space-y-4" data-test="aba-promocoes-conteudo">
+    <AccountSettingsBar what="As regras de Promoções" />
     <div>
       <h3 class="section-title">Automação das promoções</h3>
       <p class="page-subtitle text-[13px]">
@@ -77,6 +81,6 @@ async function save(patch: Partial<PromotionAutomation>) {
         <NuxtLink to="/promocoes" class="btn-link">Ir para Promoções</NuxtLink>
       </p>
     </div>
-    <PromotionAutomationCard v-if="automation" :automation="automation" :is-admin="session.isAdmin" :saving="saving" @save="save" />
+    <PromotionAutomationCard v-if="automation" :key="cfg.accountId.value ?? ''" :automation="automation" :is-admin="session.isAdmin" :saving="saving" @save="save" />
   </div>
 </template>

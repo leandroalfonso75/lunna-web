@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ScopeSwitch from '../components/shell/ScopeSwitch.vue'
 import { useErpName } from '../composables/useErpName'
 import { ArchiveBoxIcon, BanknotesIcon, ClockIcon, CubeIcon, ExclamationTriangleIcon, PaperAirplaneIcon, ShoppingCartIcon, TruckIcon, ChevronDownIcon, ChevronUpIcon, MagnifyingGlassIcon  } from '@heroicons/vue/24/outline'
 import KpiTile from '../components/dashboard/KpiTile.vue'
@@ -70,8 +71,8 @@ async function load() {
   if (!session.selectedAccountId) return
   loading.value = true
   try {
-    if (tab.value === 'deposito') depot.value = await $api<StockDepotResponse>('/api/stock/depot', { query: { account_id: session.selectedAccountId, ...depotFilters } })
-    else full.value = await $api<StockFullResponse>('/api/stock/full', { query: { account_id: session.selectedAccountId, ...fullFilters } })
+    if (tab.value === 'deposito') depot.value = await $api<StockDepotResponse>('/api/stock/depot', { query: { account_id: session.generalAccountId, ...depotFilters } })
+    else full.value = await $api<StockFullResponse>('/api/stock/full', { query: { account_id: session.generalAccountId, ...fullFilters } })
     error.value = ''
   } catch (err) {
     error.value = apiErrorMessage(err, 'Não foi possível carregar o estoque agora.')
@@ -87,11 +88,13 @@ function reload(debounced = false) {
 }
 onMounted(load)
 watch(tab, () => { openRow.value = null; void load() })
-watch(() => session.selectedAccountId, () => void load())
+watch(() => session.generalAccountId, () => void load())
 
 async function syncFull() {
   try {
-    await $api('/api/stock/full/sync', { method: 'POST', query: { account_id: session.selectedAccountId } })
+    // todas as contas (15/12/2026): pede a atualização de cada uma
+    const ids = session.generalAccountId === 'all' ? session.mlAccounts.map((a) => a.id) : [session.generalAccountId]
+    await Promise.all(ids.map((id) => $api('/api/stock/full/sync', { method: 'POST', query: { account_id: id } })))
     toast.success('Pedimos as recomendações de novo ao Mercado Livre. Em alguns minutos a lista é atualizada.')
   } catch (err) {
     toast.error(apiErrorMessage(err, 'Não foi possível pedir a atualização agora.'))
@@ -173,7 +176,8 @@ function pages(total: number, per: number) {
 
 watchEffect(() => {
   header.state.title = 'Estoque'
-  header.state.subtitle = session.selectedAccount ? `Mercado Livre · ${session.selectedAccount.nickname} · ${erp.value}` : `${erp.value} e Full`
+  const scope = session.generalAccountId === 'all' ? 'Todas as contas' : session.mlAccounts.find((a) => a.id === session.generalAccountId)?.nickname
+  header.state.subtitle = scope ? `${scope} · ${erp.value} e Full` : `${erp.value} e Full`
   header.state.sync = null
   header.state.generatedAt = null
   header.state.refreshing = loading.value
@@ -185,6 +189,7 @@ watchEffect(() => {
   <EmptyAccountState v-if="!session.selectedAccount" />
   <div v-else class="page space-y-5" data-test="estoque">
     <PageHeader />
+    <ScopeSwitch />
 
     <NvTabs v-if="isNew" :tabs="NEW_TABS" :model-value="tab" label="Estoque" @update:model-value="(v) => (tab = v as typeof tab)" />
     <div v-else class="flex flex-wrap items-end gap-1 border-b-2 border-line" role="tablist" aria-label="Estoque">

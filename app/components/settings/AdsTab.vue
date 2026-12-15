@@ -1,20 +1,24 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
 import type { SettingsClient } from '../../lib/settingsClient'
 import { useSessionStore } from '../../stores/session'
-import type { Company } from '../../types/api'
+import { useAccountSettings } from '../../composables/useAccountSettings'
+import AccountSettingsBar from './AccountSettingsBar.vue'
 
 /**
  * Aba Ads de Configurações: limite máximo de investimento diário em Product Ads (R$), informado pelo usuário. As
  * sugestões de estrutura de campanhas (Ads → Análise) nunca propõem passar dele: indicam o orçamento e o ROAS Objetivo
  * de cada campanha nova e, se preciso, a redução de orçamento de outra campanha. Salva por `PATCH /api/company`.
  */
-const props = defineProps<{ settingsApi: SettingsClient }>()
+defineProps<{ settingsApi: SettingsClient }>()
 const toast = useToast()
 const session = useSessionStore()
-const budgetMax = ref<string>(session.company?.ads_daily_budget_max != null ? String(session.company.ads_daily_budget_max).replace('.', ',') : '')
+// por conta (15/12/2026): limite diário e ROAS Objetivo da conta em edição
+const cfg = useAccountSettings()
+const budgetText = () => (cfg.settings.value.ads_daily_budget_max != null ? String(cfg.settings.value.ads_daily_budget_max).replace('.', ',') : '')
+const budgetMax = ref<string>(budgetText())
 const saving = ref(false)
 
 /**
@@ -23,12 +27,17 @@ const saving = ref(false)
  * as campanhas novas sugeridas partem dele. Salvo por `PATCH /api/ml_accounts/:id`.
  */
 const { $api } = useNuxtApp()
-const roasEnabled = ref<boolean>(!!session.selectedAccount?.ads_roas_target_enabled)
-const roasTarget = ref<string>(session.selectedAccount?.ads_roas_target != null ? String(session.selectedAccount.ads_roas_target).replace('.', ',') : '')
+const roasEnabled = ref<boolean>(!!cfg.account.value?.ads_roas_target_enabled)
+const roasTarget = ref<string>(cfg.account.value?.ads_roas_target != null ? String(cfg.account.value.ads_roas_target).replace('.', ',') : '')
+watch(() => cfg.accountId.value, () => {
+  budgetMax.value = budgetText()
+  roasEnabled.value = !!cfg.account.value?.ads_roas_target_enabled
+  roasTarget.value = cfg.account.value?.ads_roas_target != null ? String(cfg.account.value.ads_roas_target).replace('.', ',') : ''
+})
 const savingRoas = ref(false)
 
 async function saveRoas(enabled = roasEnabled.value) {
-  const account = session.selectedAccount
+  const account = cfg.account.value
   if (!account || savingRoas.value) return
   const raw = roasTarget.value.replace(',', '.').trim()
   const value = raw === '' ? null : Number(raw)
@@ -62,11 +71,10 @@ async function save() {
     toast.error('Informe um valor em reais, ou deixe em branco.')
     return
   }
-  if (value === (session.company?.ads_daily_budget_max ?? null)) return
+  if (value === (cfg.settings.value.ads_daily_budget_max ?? null)) return
   saving.value = true
   try {
-    const { company } = await props.settingsApi.updateCompany({ ads_daily_budget_max: value })
-    session.setCompany(company as Company)
+    await cfg.save({ ads_daily_budget_max: value })
     toast.success(value === null ? 'Limite diário removido.' : `Limite diário de Ads salvo: R$ ${value.toFixed(2).replace('.', ',')}.`)
   } catch (err) {
     toast.error(apiErrorMessage(err, 'Não foi possível salvar agora. Tente de novo.'))
@@ -78,6 +86,7 @@ async function save() {
 
 <template>
   <div class="space-y-4" data-test="aba-ads-conteudo">
+    <AccountSettingsBar what="O limite de Ads e o ROAS Objetivo" />
     <div>
       <h3 class="section-title">Limite máximo de investimento diário</h3>
       <p class="page-subtitle text-[13px]">
@@ -98,7 +107,7 @@ async function save() {
     <div>
       <h3 class="section-title">ROAS Objetivo</h3>
       <p class="page-subtitle text-[13px]">
-        Quanto você quer de venda para cada R$ 1 investido em Ads nesta conta ({{ session.selectedAccount?.nickname ?? '—' }}).
+        Quanto você quer de venda para cada R$ 1 investido em Ads nesta conta ({{ cfg.account.value?.nickname ?? '—' }}).
         Ligado, a Análise de Ads passa a mostrar como ação as campanhas abaixo desse alvo (mesmo dando lucro), não sugere
         baixar o ROAS Objetivo de nenhuma campanha abaixo dele e as campanhas novas sugeridas já partem dele.
         Ex.: 25 = gastar no máximo R$ 4 em Ads a cada R$ 100 vendidos.

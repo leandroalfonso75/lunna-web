@@ -23,7 +23,10 @@ const saving = ref(false)
 const editing = ref<number | null>(null)
 const confirmDelete = ref<number | null>(null)
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
-const form = reactive({ date: today, category: '', description: '', amount: '', notes: '' })
+const form = reactive({ date: today, category: '', description: '', amount: '', notes: '', account: '' })
+// Financeiro com todas as contas (15/12/2026): o lançamento é de uma conta; no "Todas", escolhe-se qual
+const allAccounts = computed(() => session.generalAccountId === 'all')
+const accountFor = (e?: FinanceEntry) => e?.ml_account_id ?? (allAccounts.value ? form.account : session.generalAccountId) ?? session.selectedAccountId
 const total = computed(() => props.entries.reduce((s, e) => s + e.amount, 0))
 /** "AAAA-MM-DD" → "DD/MM" sem reinterpretar fuso (a data do lançamento é só um dia). */
 const dayLabel = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
@@ -31,12 +34,12 @@ const title = computed(() => (props.kind === 'receita' ? 'Outras receitas (lanç
 
 function startNew() {
   editing.value = null
-  Object.assign(form, { date: today, category: props.categories[0] ?? '', description: '', amount: '', notes: '' })
+  Object.assign(form, { date: today, category: props.categories[0] ?? '', description: '', amount: '', notes: '', account: session.selectedAccountId ?? '' })
   open.value = true
 }
 function startEdit(e: FinanceEntry) {
   editing.value = e.id
-  Object.assign(form, { date: e.date, category: e.category, description: e.description, amount: String(e.amount).replace('.', ','), notes: e.notes ?? '' })
+  Object.assign(form, { date: e.date, category: e.category, description: e.description, amount: String(e.amount).replace('.', ','), notes: e.notes ?? '', account: e.ml_account_id ?? '' })
   open.value = true
 }
 async function save() {
@@ -48,8 +51,9 @@ async function save() {
   saving.value = true
   try {
     const body = { entry_type: props.kind, date: form.date, category: form.category, description: form.description.trim(), amount, notes: form.notes.trim() || null }
-    if (editing.value) await $api(`/api/finance/entries/${editing.value}`, { method: 'PATCH', query: { account_id: session.selectedAccountId }, body })
-    else await $api('/api/finance/entries', { method: 'POST', query: { account_id: session.selectedAccountId }, body })
+    const entry = props.entries.find((x) => x.id === editing.value)
+    if (editing.value) await $api(`/api/finance/entries/${editing.value}`, { method: 'PATCH', query: { account_id: accountFor(entry) }, body })
+    else await $api('/api/finance/entries', { method: 'POST', query: { account_id: accountFor() }, body })
     toast.success(editing.value ? 'Lançamento alterado.' : 'Lançamento incluído.')
     open.value = false
     emit('changed')
@@ -65,7 +69,7 @@ async function remove(id: number) {
     return
   }
   try {
-    await $api(`/api/finance/entries/${id}`, { method: 'DELETE', query: { account_id: session.selectedAccountId } })
+    await $api(`/api/finance/entries/${id}`, { method: 'DELETE', query: { account_id: accountFor(props.entries.find((x) => x.id === id)) } })
     toast.success('Lançamento excluído.')
     emit('changed')
   } catch (err) {
@@ -90,6 +94,9 @@ async function remove(id: number) {
     </p>
 
     <form v-if="open" class="mb-3 grid gap-2 rounded-card border border-line bg-surface-2 p-3 text-[13px] md:grid-cols-5" @submit.prevent="save">
+      <label v-if="allAccounts && !editing" class="md:col-span-5"><span class="field-label">Conta</span>
+        <select v-model="form.account" class="input h-9" data-test="lancamento-conta"><option v-for="a in session.mlAccounts" :key="a.id" :value="a.id">{{ a.nickname }}</option></select>
+      </label>
       <label><span class="field-label">Data</span><input v-model="form.date" type="date" class="input h-9" required /></label>
       <label><span class="field-label">Categoria</span>
         <select v-model="form.category" class="input h-9"><option v-for="c in categories" :key="c" :value="c">{{ c }}</option></select>
@@ -110,7 +117,7 @@ async function remove(id: number) {
         <tr v-for="e in entries" :key="e.id" class="border-b border-line" data-test="lancamento">
           <td class="py-1.5">{{ dayLabel(e.date) }}</td>
           <td class="py-1.5 text-ink-2">{{ e.category }}</td>
-          <td class="py-1.5 text-ink">{{ e.description }}<span v-if="e.notes" class="text-ink-3"> · {{ e.notes }}</span></td>
+          <td class="py-1.5 text-ink">{{ e.description }}<span v-if="e.notes" class="text-ink-3"> · {{ e.notes }}</span><span v-if="allAccounts && e.account" class="ml-1 rounded bg-surface-2 px-1.5 text-[11px] text-ink-2">{{ e.account }}</span></td>
           <td class="py-1.5 text-right" data-numeric>{{ brl(e.amount) }}</td>
           <td v-if="session.isAdmin" class="py-1.5 text-right">
             <button type="button" class="btn-link" @click="startEdit(e)">Alterar</button>

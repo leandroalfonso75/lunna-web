@@ -21,7 +21,7 @@ export function usePainel() {
   const loadError = ref('')
 
   async function load() {
-    const accountId = session.selectedAccountId
+    const accountId = session.generalAccountId
     if (!accountId) return
     try {
       const data = await withTransientRetry(() => client.getPainel(accountId))
@@ -37,7 +37,7 @@ export function usePainel() {
   const polling = usePolling(load)
 
   watch(
-    () => session.selectedAccountId,
+    () => session.generalAccountId,
     () => {
       painel.value = null
       polling.refreshNow()

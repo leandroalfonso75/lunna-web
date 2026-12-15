@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import MlSyncAlert from '../components/shell/MlSyncAlert.vue'
 import SubscriptionNotice from '../components/shell/SubscriptionNotice.vue'
-import { SUBSCRIPTION_ITEM, PLATFORM_ITEM } from '../components/shell/navigation'
+import { SUBSCRIPTION_ITEM, PLATFORM_ITEM, radarVisible } from '../components/shell/navigation'
 import { Dialog, DialogPanel } from '@headlessui/vue'
 import {
   Bars3Icon,
@@ -66,7 +66,7 @@ const NAV_SECTIONS = [
       { to: '/promocoes', label: 'Promoções', icon: TagIcon },
       { to: '/curva-abc', label: 'Curva ABC', icon: ChartBarIcon },
       { to: '/financeiro', label: 'Financeiro', icon: BanknotesIcon },
-      { to: '/radar-ml', label: 'Radar Mercado Livre', icon: SignalIcon }
+      ...(radarVisible(typeof useRuntimeConfig === 'function' ? useRuntimeConfig().public?.showRadar : undefined) ? [{ to: '/radar-ml', label: 'Radar Mercado Livre', icon: SignalIcon }] : [])
     ]
   },
   {

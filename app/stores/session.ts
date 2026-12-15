@@ -20,6 +20,8 @@ export const useSessionStore = defineStore('session', {
     mlAccounts: [] as MlAccount[],
     selectedAccountId: null as string | null,
     preferredAccountId: null as string | null,
+    /** Seções gerais (Visão geral, Estoque, Financeiro; 15/12/2026): 'all' = todas as contas somadas, ou uma conta. */
+    generalScope: 'all' as string,
     subscription: null as Subscription | null
   }),
 
@@ -30,7 +32,19 @@ export const useSessionStore = defineStore('session', {
     /** Pode usar o Lunna? (sem assinatura carregada ainda, não barra; a API barra de todo jeito). */
     hasAccess: (state) => state.subscription?.access !== false,
     selectedAccount: (state): MlAccount | null =>
-      state.mlAccounts.find((a) => a.id === state.selectedAccountId) ?? null
+      state.mlAccounts.find((a) => a.id === state.selectedAccountId) ?? null,
+    /** Configuração da conta escolhida (Configurações por conta, 15/12/2026); sem ela, a da empresa. */
+    accountSettings: (state): Partial<Company> => {
+      const acc = state.mlAccounts.find((a) => a.id === state.selectedAccountId)
+      return { ...(state.company ?? {}), ...(acc?.settings ?? {}) }
+    },
+    /** `account_id` das seções gerais: 'all' (só com 2+ contas) ou a conta escolhida no filtro. */
+    generalAccountId: (state): string | null => {
+      if (!state.mlAccounts.length) return state.selectedAccountId
+      if (state.mlAccounts.length === 1) return state.mlAccounts[0]!.id
+      if (state.generalScope !== 'all' && state.mlAccounts.some((a) => a.id === state.generalScope)) return state.generalScope
+      return 'all'
+    }
   },
 
   actions: {
@@ -57,6 +71,10 @@ export const useSessionStore = defineStore('session', {
 
     selectAccount(id: string) {
       this.selectedAccountId = id
+    },
+
+    setGeneralScope(scope: string) {
+      this.generalScope = scope
     },
 
     clear() {

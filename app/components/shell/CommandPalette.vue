@@ -2,7 +2,7 @@
 import { Dialog, DialogPanel } from '@headlessui/vue'
 import { ArrowRightIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
 import { computed, nextTick, ref, watch } from 'vue'
-import { NAV_GROUPS, QUICK_ACTIONS, SETTINGS_ITEM, matches, type NavItem } from './navigation'
+import { NAV_GROUPS, QUICK_ACTIONS, RADAR_ITEM, SETTINGS_ITEM, matches, radarVisible, type NavItem } from './navigation'
 import { canOpenPath } from '../../lib/permissions'
 import { useSessionStore } from '../../stores/session'
 
@@ -15,7 +15,9 @@ const emit = defineEmits<{ close: [] }>()
 
 const router = useRouter()
 const session = useSessionStore()
-const allowed = (item: NavItem) => canOpenPath(session.user, item.to)
+const config = typeof useRuntimeConfig === 'function' ? useRuntimeConfig() : null
+// Radar fora da busca em produção (15/12/2026), como no menu
+const allowed = (item: NavItem) => canOpenPath(session.user, item.to) && (item !== RADAR_ITEM || radarVisible(config?.public?.showRadar))
 const query = ref('')
 const index = ref(0)
 const input = ref<HTMLInputElement | null>(null)

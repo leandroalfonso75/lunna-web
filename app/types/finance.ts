@@ -71,6 +71,9 @@ export interface ReconciliationItem {
 /** Lançamento manual (abas Receita e Despesas). */
 export interface FinanceEntry {
   id: number
+  /** conta do lançamento (Financeiro com todas as contas, 15/12/2026) */
+  ml_account_id?: string
+  account?: string | null
   entry_type: 'receita' | 'despesa'
   date: string
   category: string

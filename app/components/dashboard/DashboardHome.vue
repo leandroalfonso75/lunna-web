@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ScopeSwitch from '../shell/ScopeSwitch.vue'
 import {
   BanknotesIcon, ChartPieIcon, CurrencyDollarIcon, MegaphoneIcon, ReceiptPercentIcon, ShoppingCartIcon, SparklesIcon, SunIcon
 } from '@heroicons/vue/24/outline'
@@ -80,7 +81,8 @@ const topMax = computed(() => Math.max(1, ...(props.painel?.top_sellers ?? []).m
         <p class="eyebrow capitalize"><ClientOnly>{{ todayLabel }}</ClientOnly>&nbsp;</p>
         <h1 class="mt-1 text-[24px] font-semibold tracking-tight text-ink"><ClientOnly fallback="Olá">{{ greeting() }}</ClientOnly>{{ firstName ? `, ${firstName}` : '' }} 👋</h1>
         <p class="mt-1 text-[14px] text-ink-2">
-          Resumo da conta <strong class="font-semibold text-ink">{{ painel?.account.nickname ?? session.selectedAccount?.nickname }}</strong>
+          <template v-if="session.generalAccountId === 'all'">Resumo de <strong class="font-semibold text-ink">todas as contas</strong></template>
+          <template v-else>Resumo da conta <strong class="font-semibold text-ink">{{ painel?.account.nickname ?? session.selectedAccount?.nickname }}</strong></template>
           <template v-if="painel"> · {{ int(painel.summary.active) }} anúncios ativos · {{ int(painel.summary.paused) }} pausados<template v-if="painel.summary.under_review"> · {{ painel.summary.under_review }} em revisão</template></template>
         </p>
       </div>
@@ -91,6 +93,8 @@ const topMax = computed(() => Math.max(1, ...(props.painel?.top_sellers ?? []).m
         <NuxtLink to="/produtos/ia/novo" class="nbtn-primary nbtn-lg" data-test="acao-principal"><SparklesIcon class="h-5 w-5" aria-hidden="true" /> Criar Produto com IA</NuxtLink>
       </div>
     </div>
+
+    <ScopeSwitch />
 
     <AttentionStrip :items="items" :loading="dash.loading.value" />
 

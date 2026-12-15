@@ -12,22 +12,28 @@ import type { Component } from 'vue'
 export interface NavItem { to: string; label: string; icon: Component; keywords?: string }
 export interface NavGroup { label: string; items: NavItem[] }
 
-export const NAV_GROUPS: NavGroup[] = [
-  { label: 'Início', items: [{ to: '/', label: 'Visão geral', icon: HomeIcon, keywords: 'painel inicio dashboard resumo' }] },
+/**
+ * Menu por escopo (15/12/2026, pedido do dono):
+ * - GERAL: o que vale para a empresa toda, independente da conta (Visão geral, Produtos, Estoque, Financeiro);
+ * - POR CONTA DE CANAL DE VENDA (Mercado Livre hoje; Shopee e outros depois): cada seção mostra só a conta escolhida.
+ * O Radar Mercado Livre fica fora do menu em produção (só no ambiente de desenvolvimento).
+ */
+export const GENERAL_ITEMS: NavItem[] = [
+  { to: '/', label: 'Visão geral', icon: HomeIcon, keywords: 'painel inicio dashboard resumo' },
+  { to: '/produtos', label: 'Produtos', icon: CubeIcon, keywords: 'erp olist sku' },
+  { to: '/estoque', label: 'Estoque', icon: ArchiveBoxIcon, keywords: 'full reposição' },
+  { to: '/financeiro', label: 'Financeiro', icon: BanknotesIcon, keywords: 'dre repasses despesas' }
+]
+
+/** Seções de cada conta, em grupos curtos para a leitura rápida. */
+export const ACCOUNT_SECTIONS: NavGroup[] = [
   {
     label: 'Vendas e marketing',
     items: [
       { to: '/vendas', label: 'Vendas', icon: ShoppingBagIcon, keywords: 'pedidos lucro' },
       { to: '/anuncios', label: 'Anúncios', icon: ListBulletIcon, keywords: 'mlb catalogo' },
       { to: '/promocoes', label: 'Promoções', icon: TagIcon, keywords: 'desconto oferta' },
-      { to: '/ads', label: 'Ads', icon: MegaphoneIcon, keywords: 'publicidade campanhas acos roas' }
-    ]
-  },
-  {
-    label: 'Catálogo e estoque',
-    items: [
-      { to: '/produtos', label: 'Produtos', icon: CubeIcon, keywords: 'erp olist sku' },
-      { to: '/estoque', label: 'Estoque', icon: ArchiveBoxIcon, keywords: 'full reposição' },
+      { to: '/ads', label: 'Ads', icon: MegaphoneIcon, keywords: 'publicidade campanhas acos roas' },
       { to: '/curva-abc', label: 'Curva ABC', icon: ChartBarIcon, keywords: 'fotos ia modelo' }
     ]
   },
@@ -38,14 +44,33 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/mensagens', label: 'Mensagens', icon: EnvelopeIcon, keywords: 'pós-venda' },
       { to: '/reclamacoes', label: 'Reclamações', icon: ChatBubbleLeftRightIcon, keywords: 'mediação devolução' }
     ]
-  },
-  {
-    label: 'Gestão',
-    items: [
-      { to: '/financeiro', label: 'Financeiro', icon: BanknotesIcon, keywords: 'dre repasses despesas' },
-      { to: '/radar-ml', label: 'Radar Mercado Livre', icon: SignalIcon, keywords: 'concorrência coleta' }
-    ]
   }
+]
+export const ACCOUNT_ITEMS: NavItem[] = ACCOUNT_SECTIONS.flatMap((g) => g.items)
+
+export const RADAR_ITEM: NavItem = { to: '/radar-ml', label: 'Radar Mercado Livre', icon: SignalIcon, keywords: 'concorrência coleta' }
+
+/** Radar só no ambiente de desenvolvimento (ou com NUXT_PUBLIC_SHOW_RADAR=true). */
+export function radarVisible(flag?: unknown): boolean {
+  return import.meta.dev === true || flag === true || flag === 'true'
+}
+
+/** Página de uma conta de canal de venda (as demais são gerais). */
+export function isAccountPath(path: string): boolean {
+  return ACCOUNT_ITEMS.some((i) => isActivePath(path, i.to))
+}
+
+/** Canais de venda: cor e sigla do selo da conta no menu (preparado para outros canais). */
+export const CHANNELS: Record<string, { label: string; short: string; bg: string; ink: string }> = {
+  mercado_livre: { label: 'Mercado Livre', short: 'ML', bg: '#FFE600', ink: '#2D3277' },
+  shopee: { label: 'Shopee', short: 'SP', bg: '#EE4D2D', ink: '#FFFFFF' }
+}
+
+/** Todos os grupos (busca rápida e testes): Geral, as seções por conta e o Radar. */
+export const NAV_GROUPS: NavGroup[] = [
+  { label: 'Geral', items: GENERAL_ITEMS },
+  ...ACCOUNT_SECTIONS,
+  { label: 'Outros', items: [RADAR_ITEM] }
 ]
 
 export const SETTINGS_ITEM: NavItem = { to: '/configuracoes', label: 'Configurações', icon: Cog6ToothIcon, keywords: 'empresa usuários contas impostos' }

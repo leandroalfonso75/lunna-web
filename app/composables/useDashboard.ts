@@ -28,7 +28,7 @@ export function useDashboard() {
   let seq = 0
 
   async function load() {
-    const account = session.selectedAccountId
+    const account = session.generalAccountId
     if (!account) return
     const mine = ++seq
     loading.value = true
@@ -41,8 +41,15 @@ export function useDashboard() {
       ads.overview(account, { period: 'custom', from: curWin.from, to: curWin.to }).then((r) => { if (mine === seq) adsData.value = r }).catch(() => { if (mine === seq) adsData.value = null }),
       ($api as (p: string, o: Record<string, unknown>) => Promise<{ claims: number; questions: number; messages: number }>)('/api/attention', { query: { account_id: account } })
         .then((r) => { if (mine === seq) attention.value = r }).catch(() => undefined),
-      ($api as (p: string, o: Record<string, unknown>) => Promise<{ summary: Record<string, number> }>)('/api/promotions', { query: { account_id: account, per_page: '1' } })
-        .then((r) => { if (mine === seq) promotions.value = r.summary }).catch(() => undefined)
+      // Promoções são por conta: em "Todas as contas" (15/12/2026), soma o resumo de cada uma
+      Promise.all((account === 'all' ? session.mlAccounts.map((a) => a.id) : [account]).map((id) =>
+        ($api as (p: string, o: Record<string, unknown>) => Promise<{ summary: Record<string, number> }>)('/api/promotions', { query: { account_id: id, per_page: '1' } })))
+        .then((list) => {
+          if (mine !== seq) return
+          const sum: Record<string, number> = {}
+          list.forEach((r) => Object.entries(r.summary ?? {}).forEach(([k, v]) => { if (typeof v === 'number') sum[k] = (sum[k] ?? 0) + v }))
+          promotions.value = sum
+        }).catch(() => undefined)
     ]
     await Promise.allSettled(tasks)
     if (mine === seq) loading.value = false
@@ -57,7 +64,7 @@ export function useDashboard() {
     void load()
   }
 
-  watch(() => session.selectedAccountId, () => {
+  watch(() => session.generalAccountId, () => {
     current.value = previous.value = null
     adsData.value = null
     void load()

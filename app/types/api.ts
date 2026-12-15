@@ -146,6 +146,11 @@ export interface SyncRun {
 
 export type MlAccountStatus = 'active' | 'reauth_required'
 
+export type AccountSettings = Pick<Company, 'tax_pct' | 'min_margin_pct' | 'max_margin_pct' | 'ads_cost_days' | 'ads_daily_budget_max' |
+  'promo_routine_enabled' | 'promo_routine_mode' | 'promo_allow_margin_drop' | 'promo_margin_drop_tolerance' | 'promo_include_catalog' |
+  'promo_schedule_hour' | 'promo_schedule_days' | 'promo_margin_basis' | 'promo_price_target' | 'promo_allow_price_increase' |
+  'promo_allow_lightning' | 'promo_engine' | 'promo_limits_follow_product' | 'promo_renew_own_discount' | 'promo_max_discount_pct'>
+
 export interface MlAccount {
   id: string
   seller_id: number
@@ -158,6 +163,8 @@ export interface MlAccount {
   /** ROAS Objetivo do Ads desta conta (Configurações › Ads) */
   ads_roas_target_enabled?: boolean
   ads_roas_target?: number | null
+  /** Configurações por conta (15/12/2026): impostos, margens, Anúncios, Ads e Promoções (mesmos nomes da empresa) */
+  settings?: AccountSettings
   last_sync: SyncRun | null
   /** Última sincronização que deu certo (aviso "Mercado Livre sem atualizar desde HH:MM", 28/11/2026). */
   last_ok_sync_at?: string | null

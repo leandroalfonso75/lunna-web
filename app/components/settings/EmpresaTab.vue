@@ -7,6 +7,7 @@ import { useSessionStore } from '../../stores/session'
 import type { Company, CompanyUpdatePayload } from '../../types/api'
 import DeleteAccount from './DeleteAccount.vue'
 import SettingsSkeleton from './SettingsSkeleton.vue'
+import AccountTaxMargins from './AccountTaxMargins.vue'
 
 /**
  * Ruling P4-7 (mesma convenção do timeia): o componente recebe o client já
@@ -25,10 +26,7 @@ const saveError = ref('')
 
 const form = reactive({
   name: '',
-  tax_pct: '',
   fixed_expenses_pct: '',
-  min_margin_pct: '',
-  max_margin_pct: '',
   abc_cut_a: '',
   abc_cut_b: '',
   group_up_pct: '',
@@ -56,10 +54,7 @@ const savedSnapshot = ref('')
 
 function fillForm(c: Company) {
   form.name = c.name
-  form.tax_pct = String(c.tax_pct)
   form.fixed_expenses_pct = String(c.fixed_expenses_pct ?? 0)
-  form.min_margin_pct = String(c.min_margin_pct)
-  form.max_margin_pct = c.max_margin_pct === null || c.max_margin_pct === undefined ? '' : String(c.max_margin_pct)
   form.abc_cut_a = String(c.abc_cut_a)
   form.abc_cut_b = String(c.abc_cut_b)
   form.group_up_pct = String(c.group_up_pct)
@@ -95,10 +90,7 @@ async function submit() {
   try {
     const payload: CompanyUpdatePayload = {
       name: form.name,
-      tax_pct: parseDecimal(form.tax_pct),
       fixed_expenses_pct: parseDecimal(form.fixed_expenses_pct),
-      min_margin_pct: parseDecimal(form.min_margin_pct),
-      max_margin_pct: form.max_margin_pct.trim() ? parseDecimal(form.max_margin_pct) : null,
       abc_cut_a: parseDecimal(form.abc_cut_a),
       abc_cut_b: parseDecimal(form.abc_cut_b),
       group_up_pct: parseDecimal(form.group_up_pct),
@@ -163,18 +155,10 @@ async function submit() {
 
       <div class="space-y-4 border-t border-line pt-6">
         <div>
-          <h3 class="section-title">Impostos e margem</h3>
-          <p class="page-subtitle text-[13px]">Usados no cálculo de lucro e nos alertas de margem baixa.</p>
+          <h3 class="section-title">Despesas operacionais</h3>
+          <p class="page-subtitle text-[13px]">Da empresa toda. Impostos e margens agora são por conta, logo abaixo.</p>
         </div>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div class="space-y-1.5">
-            <label for="tax-pct" class="field-label">Imposto</label>
-            <div class="relative">
-              <input id="tax-pct" v-model="form.tax_pct" type="text" inputmode="decimal" class="input pr-8" />
-              <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[13px] text-ink-3">%</span>
-            </div>
-            <p class="text-[13px] text-ink-3">Percentual de imposto descontado do preço de venda no cálculo de lucro.</p>
-          </div>
           <div class="space-y-1.5">
             <label for="fixed-expenses-pct" class="field-label">Despesas Operacionais (padrão)</label>
             <div class="relative">
@@ -185,22 +169,6 @@ async function submit() {
               Percentual do preço de venda descontado como despesa operacional. Vale para o mês corrente, para os meses sem despesas lançadas e para Anúncios, Curva ABC e Promoções.
               Mês fechado com despesas lançadas em <NuxtLink to="/financeiro/despesas-operacionais" class="btn-link">Financeiro › Despesas › Incluir Despesas</NuxtLink> usa o percentual real daquele mês.
             </p>
-          </div>
-          <div class="space-y-1.5">
-            <label for="min-margin-pct" class="field-label">Margem mínima</label>
-            <div class="relative">
-              <input id="min-margin-pct" v-model="form.min_margin_pct" type="text" inputmode="decimal" class="input pr-8" />
-              <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[13px] text-ink-3">%</span>
-            </div>
-            <p class="text-[13px] text-ink-3">Anúncios abaixo desta margem aparecem como alerta no painel. Também é o piso das promoções.</p>
-          </div>
-          <div class="space-y-1.5">
-            <label for="max-margin-pct" class="field-label">Margem máxima nas promoções (opcional)</label>
-            <div class="relative">
-              <input id="max-margin-pct" v-model="form.max_margin_pct" type="text" inputmode="decimal" class="input pr-8" placeholder="Sem teto" />
-              <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[13px] text-ink-3">%</span>
-            </div>
-            <p class="text-[13px] text-ink-3">Acima dela, a seção Promoções aplica um desconto maior para o preço não subir demais. Vale para os anúncios sem margem própria.</p>
           </div>
         </div>
       </div>
@@ -263,6 +231,8 @@ async function submit() {
         </button>
       </div>
     </form>
+
+    <AccountTaxMargins v-if="!loading && !loadError" />
 
     <DeleteAccount v-if="!loading" :settings-api="settingsApi" />
   </div>

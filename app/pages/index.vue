@@ -32,7 +32,7 @@ function shortDate(iso: string): string {
 
 watchEffect(() => {
   header.state.title = 'Visão geral'
-  header.state.subtitle = painel.value ? `Mercado Livre · ${painel.value.account.nickname}` : 'Mercado Livre'
+  header.state.subtitle = session.generalAccountId === 'all' ? 'Todas as contas' : painel.value ? `Mercado Livre · ${painel.value.account.nickname}` : 'Mercado Livre'
   header.state.sync = painel.value?.sync ?? null
   header.state.generatedAt = painel.value?.generated_at ?? null
   header.state.refreshing = refreshing.value

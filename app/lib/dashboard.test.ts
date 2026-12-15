@@ -50,7 +50,9 @@ describe('dashboard (novo layout)', () => {
     expect(isActivePath('/produtos/ia/5', '/produtos')).toBe(true)
     expect(isActivePath('/vendas', '/')).toBe(false)
     expect(matches(NAV_GROUPS[1]!.items[3]!, 'publicidade')).toBe(true) // Ads
+    expect(NAV_GROUPS[0]!.items.map((i) => i.to)).toEqual(['/', '/produtos', '/estoque', '/financeiro']) // Geral (15/12/2026)
     expect(matches(QUICK_ACTIONS[0]!, 'criar produto')).toBe(true)
     expect(matches(NAV_GROUPS[2]!.items[0]!, 'reclamacao')).toBe(false)
+    expect(NAV_GROUPS[1]!.items.map((i) => i.to)).toContain('/curva-abc') // por conta
   })
 })

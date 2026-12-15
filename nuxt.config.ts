@@ -29,7 +29,9 @@ export default defineNuxtConfig({
     public: {
       // Sobrescrito em runtime por NUXT_PUBLIC_API_URL. Este valor é só o
       // fallback local (API do Lunna em dev).
-      apiUrl: 'http://localhost:3100'
+      apiUrl: 'http://localhost:3100',
+      // Radar Mercado Livre no menu (15/12/2026): oculto em produção; NUXT_PUBLIC_SHOW_RADAR=true mostra
+      showRadar: ''
     }
   },
 

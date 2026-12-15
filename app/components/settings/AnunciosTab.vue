@@ -4,29 +4,31 @@ import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
 import type { SettingsClient } from '../../lib/settingsClient'
 import { useSessionStore } from '../../stores/session'
-import type { Company } from '../../types/api'
+import { useAccountSettings } from '../../composables/useAccountSettings'
+import AccountSettingsBar from './AccountSettingsBar.vue'
 
 /**
  * Aba Anúncios de Configurações: base de cálculo do custo de Ads por unidade (gasto do anúncio ÷ unidades vendidas nos
  * últimos 7, 15 ou 30 dias fechados), usada nas colunas "Custo Ads" e "Lucro pós Ads" da seção Anúncios e na margem pós
  * Ads das Promoções. Salva na hora por `PATCH /api/company`.
  */
-const props = defineProps<{ settingsApi: SettingsClient }>()
+defineProps<{ settingsApi: SettingsClient }>()
 const toast = useToast()
 const session = useSessionStore()
 const saving = ref(false)
 const OPTIONS: { value: 7 | 15 | 30; label: string }[] = [
   { value: 7, label: 'Últimos 7 dias' }, { value: 15, label: 'Últimos 15 dias' }, { value: 30, label: 'Últimos 30 dias' }
 ]
-const current = computed(() => session.company?.ads_cost_days ?? 15)
+// por conta (15/12/2026)
+const cfg = useAccountSettings()
+const current = computed(() => cfg.settings.value.ads_cost_days ?? 15)
 
 async function save(days: 7 | 15 | 30) {
   if (saving.value || days === current.value) return
   saving.value = true
   try {
-    const { company } = await props.settingsApi.updateCompany({ ads_cost_days: days })
-    session.setCompany(company as Company)
-    toast.success(`Custo de Ads passa a usar os últimos ${days} dias.`)
+    await cfg.save({ ads_cost_days: days })
+    toast.success(`Custo de Ads de ${cfg.account.value?.nickname} passa a usar os últimos ${days} dias.`)
   } catch (err) {
     toast.error(apiErrorMessage(err, 'Não foi possível salvar agora. Tente de novo.'))
   } finally {
@@ -37,6 +39,7 @@ async function save(days: 7 | 15 | 30) {
 
 <template>
   <div class="space-y-4" data-test="aba-anuncios-conteudo">
+    <AccountSettingsBar what="As configurações de Anúncios" />
     <div>
       <h3 class="section-title">Custo de Ads por anúncio</h3>
       <p class="page-subtitle text-[13px]">

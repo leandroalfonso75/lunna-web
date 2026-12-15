@@ -46,8 +46,8 @@ const {
 } = usePromotionPanel(props, emit)
 /** Limites do produto valem para variações e SKU (Configurações › Promoções, padrão ligado). */
 const session = useSessionStore()
-const followProduct = computed(() => session.company?.promo_limits_follow_product ?? false)
-const simpleRule = computed(() => session.company?.promo_engine === 'nova')
+const followProduct = computed(() => session.accountSettings.promo_limits_follow_product ?? false)
+const simpleRule = computed(() => session.accountSettings.promo_engine === 'nova')
 /** O card da oferta está na tela (o botão dela vai dentro dele; senão fica na linha de ações). */
 const hasCol = (tone: 'ok' | 'blocked' | 'fit') => !!today.value && cols.value.some((c) => c.tone === tone)
 

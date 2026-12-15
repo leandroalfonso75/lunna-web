@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ScopeSwitch from '../../components/shell/ScopeSwitch.vue'
 import { useErpName } from '../../composables/useErpName'
 import LogisticBadge from '../../components/ui/LogisticBadge.vue'
 import { ArrowDownTrayIcon, ArrowTrendingDownIcon, ArrowTrendingUpIcon, ChevronDownIcon, ChevronUpIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
@@ -79,7 +80,7 @@ const REVENUE_TOTALS: { key: keyof FinanceResponse['revenue']['totals']; label: 
 ]
 
 function query() {
-  const q: Record<string, unknown> = { account_id: session.selectedAccountId, basis: filters.basis }
+  const q: Record<string, unknown> = { account_id: session.generalAccountId, basis: filters.basis }
   if (filters.month) q.month = filters.month
   else if (filters.period === 'custom' && filters.from && filters.to) Object.assign(q, { from: filters.from, to: filters.to })
   else q.period = filters.period
@@ -89,7 +90,7 @@ function query() {
 }
 
 async function load() {
-  if (!session.selectedAccountId) return
+  if (!session.generalAccountId) return
   loading.value = true
   try {
     data.value = await $api('/api/finance', { query: query() })
@@ -101,8 +102,8 @@ async function load() {
   }
 }
 async function loadCategories() {
-  if (!session.selectedAccountId) return
-  const res = await $api<{ categories: { receita: string[]; despesa: string[] } }>('/api/finance/entries', { query: { account_id: session.selectedAccountId, from: '2999-01-01' } }).catch(() => null)
+  if (!session.generalAccountId) return
+  const res = await $api<{ categories: { receita: string[]; despesa: string[] } }>('/api/finance/entries', { query: { account_id: session.generalAccountId, from: '2999-01-01' } }).catch(() => null)
   if (res) categories.value = res.categories
 }
 
@@ -116,7 +117,7 @@ function onDate(which: 'from' | 'to', e: Event) {
 
 let timer: ReturnType<typeof setTimeout> | undefined
 watch(() => filters.q, () => { clearTimeout(timer); timer = setTimeout(() => void load(), 400) })
-watch(() => [filters.period, filters.month, filters.from, filters.to, filters.logistic, filters.basis, session.selectedAccountId], () => {
+watch(() => [filters.period, filters.month, filters.from, filters.to, filters.logistic, filters.basis, session.generalAccountId], () => {
   if (filters.period === 'custom' && !(filters.from && filters.to)) return
   void load()
 })
@@ -125,7 +126,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 
 watchEffect(() => {
   header.state.title = 'Financeiro'
-  header.state.subtitle = session.selectedAccount ? `Mercado Livre · ${session.selectedAccount.nickname}` : 'Mercado Livre'
+  header.state.subtitle = session.generalAccountId === 'all' ? 'Todas as contas' : session.mlAccounts.find((a) => a.id === session.generalAccountId)?.nickname ?? 'Mercado Livre'
   header.state.sync = null
   header.state.generatedAt = null
   header.state.refreshing = loading.value
@@ -189,6 +190,7 @@ function exportExpenses() {
   <EmptyAccountState v-if="!session.selectedAccount" />
   <div v-else class="page space-y-5">
     <PageHeader />
+    <ScopeSwitch />
 
     <!-- abas -->
     <NvTabs v-if="isNew" :tabs="NEW_TABS" :model-value="tab" label="Financeiro" @update:model-value="(v) => (tab = v as typeof tab)" />

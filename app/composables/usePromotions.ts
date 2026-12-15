@@ -234,7 +234,10 @@ export function usePromotions() {
     saving.value = true
     syncMessage.value = ''
     try {
-      await client.saveAutomation(patch)
+      const accountId = session.selectedAccountId
+      if (!accountId) return
+      const res = await client.saveAutomation(accountId, patch)
+      session.setAccounts(session.mlAccounts.map((a) => (a.id === accountId ? { ...a, ...res.ml_account } : a)))
       schedule(false)
     } catch (err) {
       syncMessage.value = apiErrorMessage(err, 'Não foi possível salvar as regras da automação.')

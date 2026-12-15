@@ -2,20 +2,19 @@
 import MlSyncAlert from '../components/shell/MlSyncAlert.vue'
 import { Dialog, DialogPanel, Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue'
 import {
-  ArrowPathIcon, ArrowRightOnRectangleIcon, Bars3Icon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon, ChevronUpDownIcon,
+  ArrowPathIcon, ArrowRightOnRectangleIcon, Bars3Icon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon,
   MagnifyingGlassIcon, MoonIcon, RectangleGroupIcon, SunIcon, XMarkIcon
 } from '@heroicons/vue/24/outline'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CommandPalette from '../components/shell/CommandPalette.vue'
-import { NAV_GROUPS, accountItems, isActivePath } from '../components/shell/navigation'
+import { accountItems, isActivePath } from '../components/shell/navigation'
+import SideNav from '../components/shell/SideNav.vue'
 import SubscriptionNotice from '../components/shell/SubscriptionNotice.vue'
-import { useAttention } from '../composables/useAttention'
 import { useLayoutPref } from '../composables/useLayoutPref'
 import { usePageHeader } from '../composables/usePageHeader'
 import { useTheme } from '../composables/useTheme'
 import { useToast } from '../composables/useToast'
 import { useSessionStore } from '../stores/session'
-import { canOpenPath } from '../lib/permissions'
 
 /**
  * Novo layout (27/11/2026, amostra para o usuário avaliar).
@@ -27,16 +26,10 @@ import { canOpenPath } from '../lib/permissions'
  * O conteúdo das páginas continua o mesmo; as páginas redesenhadas usam as classes novas (`panel`, `page-new`...).
  */
 const session = useSessionStore()
-// Menu só com as seções que o usuário pode ver (permissões por seção, 08/12/2026).
-const visibleGroups = computed(() =>
-  NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => canOpenPath(session.user, item.to)) }))
-    .filter((group) => group.items.length)
-)
 const auth = useAuth()
 const route = useRoute()
 const toast = useToast()
 const header = usePageHeader()
-const attention = useAttention()
 const layout = useLayoutPref()
 const theme = useTheme()
 
@@ -55,9 +48,6 @@ function onKey(e: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
-function onAccountChange(event: Event) {
-  session.selectAccount((event.target as HTMLSelectElement).value)
-}
 function initials(name: string | undefined | null): string {
   if (!name) return '?'
   const parts = name.trim().split(/\s+/)
@@ -85,7 +75,7 @@ function toggleTheme() { theme.setTheme(isDark.value ? 'claro' : 'escuro') }
     <!-- Menu lateral (>= 1024px) -->
     <aside
       class="nv hidden bg-nav-bg text-nav-ink transition-[width] duration-200 lg:sticky lg:top-0 lg:flex lg:h-screen lg:shrink-0 lg:flex-col"
-      :class="collapsed ? 'lg:w-[72px]' : 'lg:w-[232px]'"
+      :class="collapsed ? 'lg:w-[72px]' : 'lg:w-[248px]'"
       data-test="menu-novo"
     >
       <div class="flex h-16 items-center gap-2.5 px-4" :class="collapsed ? 'flex-col justify-center gap-1 px-0 py-2' : ''">
@@ -107,46 +97,7 @@ function toggleTheme() { theme.setTheme(isDark.value ? 'claro' : 'escuro') }
         </button>
       </div>
 
-      <!-- conta -->
-      <div v-if="session.mlAccounts.length && !collapsed" class="px-3 pb-2.5">
-        <div class="relative rounded-card bg-white/5 px-3 py-1.5 ring-1 ring-white/10 hover:bg-white/10">
-          <p class="text-[10px] font-semibold uppercase tracking-[0.08em] text-nav-ink-2">Conta Mercado Livre</p>
-          <div class="pointer-events-none flex items-center justify-between gap-2">
-            <p class="truncate text-[13px] font-semibold">{{ session.selectedAccount?.nickname ?? 'Selecionar conta' }}</p>
-            <ChevronUpDownIcon class="h-4 w-4 shrink-0 text-nav-ink-2" aria-hidden="true" />
-          </div>
-          <select :value="session.selectedAccountId ?? ''" class="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label="Conta do Mercado Livre" data-test="seletor-conta" @change="onAccountChange">
-            <option v-for="acc in session.mlAccounts" :key="acc.id" :value="acc.id">{{ acc.nickname }}</option>
-          </select>
-        </div>
-      </div>
-
-      <nav class="flex-1 space-y-2 overflow-y-auto px-3 pb-2" aria-label="Navegação principal">
-        <div v-for="group in visibleGroups" :key="group.label">
-          <p v-if="!collapsed" class="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-nav-ink-2">{{ group.label }}</p>
-          <div v-else class="mx-auto mb-1 h-px w-6 bg-white/10" />
-          <NuxtLink
-            v-for="item in group.items"
-            :key="item.to"
-            :to="item.to"
-            class="group relative flex items-center gap-3 rounded-card px-2.5 py-[5px] text-[14.5px] font-medium transition-colors"
-            :class="[isActivePath(route.path, item.to) ? 'bg-nav-active text-white' : 'text-nav-ink-2 hover:bg-nav-hover hover:text-nav-ink', collapsed ? 'justify-center' : '']"
-            :title="collapsed ? item.label : undefined"
-            data-test="menu-novo-item"
-          >
-            <span v-if="isActivePath(route.path, item.to)" class="absolute -left-3 top-1.5 h-[calc(100%-12px)] w-[3px] rounded-r bg-primary" aria-hidden="true" />
-            <component :is="item.icon" class="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
-            <span v-if="!collapsed" class="truncate">{{ item.label }}</span>
-            <span
-              v-if="attention.pending(item.to)"
-              class="flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-bold text-white"
-              :class="collapsed ? 'absolute right-1 top-0.5 h-4 min-w-4 px-1 text-[10px]' : 'ml-auto'"
-              :aria-label="`${attention.pending(item.to)} a atender`"
-              data-test="menu-pendente"
-            >{{ attention.pending(item.to) }}</span>
-          </NuxtLink>
-        </div>
-      </nav>
+      <SideNav :compact="collapsed" />
 
       <div class="space-y-0.5 border-t border-white/10 p-3">
         <NuxtLink
@@ -234,22 +185,19 @@ function toggleTheme() { theme.setTheme(isDark.value ? 'claro' : 'escuro') }
               <span class="flex items-center gap-2.5"><img src="/brand/lunna-mark-128.png" alt="" class="h-8 w-8" /><span class="text-[18px] font-bold">Lunna</span></span>
               <button type="button" class="rounded-card p-2 text-nav-ink-2 hover:bg-nav-hover" aria-label="Fechar menu" @click="drawerOpen = false"><XMarkIcon class="h-5 w-5" /></button>
             </div>
-            <nav class="flex-1 space-y-4 overflow-y-auto px-3 pb-4" aria-label="Navegação principal">
-              <div v-for="group in [...visibleGroups, { label: 'Conta', items: accountItems(session.user) }]" :key="group.label">
-                <p class="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-nav-ink-2">{{ group.label }}</p>
-                <NuxtLink
-                  v-for="item in group.items"
-                  :key="item.to"
-                  :to="item.to"
-                  class="flex items-center gap-3 rounded-card px-2.5 py-2 text-[14px] font-medium"
-                  :class="isActivePath(route.path, item.to) ? 'bg-nav-active text-white' : 'text-nav-ink-2 hover:bg-nav-hover hover:text-nav-ink'"
-                >
-                  <component :is="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" />
-                  {{ item.label }}
-                  <span v-if="attention.pending(item.to)" class="ml-auto rounded-full bg-danger px-1.5 text-[11px] font-bold text-white">{{ attention.pending(item.to) }}</span>
-                </NuxtLink>
-              </div>
-            </nav>
+            <SideNav drawer />
+            <div class="space-y-0.5 border-t border-white/10 p-3">
+              <NuxtLink
+                v-for="item in accountItems(session.user)"
+                :key="item.to"
+                :to="item.to"
+                class="flex items-center gap-3 rounded-card px-2.5 py-2 text-[14px] font-medium"
+                :class="isActivePath(route.path, item.to) ? 'bg-nav-active text-white' : 'text-nav-ink-2 hover:bg-nav-hover hover:text-nav-ink'"
+              >
+                <component :is="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" />
+                {{ item.label }}
+              </NuxtLink>
+            </div>
           </DialogPanel>
         </div>
       </Dialog>
