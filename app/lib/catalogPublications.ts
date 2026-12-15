@@ -40,7 +40,9 @@ export interface PublicationData {
   /** produto de catálogo do anúncio de origem */
   catalog_product_id?: string
 }
-export interface PhotoInfo { id: number; name: string | null; origin: string | null; scene: string | null; scene_label: string | null; variation_key: string | null; review_status: string | null; approved: boolean; clean: boolean }
+export interface PhotoInfo { id: number; name: string | null; origin: string | null; scene: string | null; scene_label: string | null; variation_key: string | null; review_status: string | null; approved: boolean; clean: boolean
+  /** link assinado da foto (15/12/2026): carrega direto no <img>, sem pedido com login por foto */
+  url?: string }
 export interface PhotoOrderReport { slot: string; name: string | null; matched: number; shared?: number; unmatched: number; method: 'ia' | 'papel' | 'arquivo'; note: string | null }
 export interface PhotoGroup { key: string; name: string | null; kept: PhotoInfo[]; off: PhotoInfo[] }
 /** valor de um campo do ML: quem preencheu (usuario | ficha | ia) e de onde veio (ficha, descricao, variacao...) */
@@ -72,7 +74,7 @@ export interface GroupEntry { id: number; account_id: string | null; nickname: s
 export interface PublicationPayload { publication: Publication | null; context: PublicationContext; group?: GroupEntry[] }
 export interface PublishAllReport { id: number; account: string | null; status: string; started: boolean; reason: string | null }
 export interface SheetRow { line: number; listing: string; title: string; price: string; type: string; variation: string; sku: string; ean: string; errors: string[] }
-export interface SheetPreview { rows: SheetRow[]; listings: Listing[]; errors: number; global: string[] }
+export interface SheetPreview { rows: SheetRow[]; listings: Listing[]; errors: number; global: string[]; skus?: Record<string, string> }
 export interface ValidationResult {
   model: 'user_products' | 'variations'; ok: boolean
   listings: { key: string; number: number; ok: boolean; errors: string[]; warnings: string[]; margin: { price: number; mode?: string; margin_pct?: number | null; min_margin_pct?: number | null; max_margin_pct?: number | null; ok: boolean; message: string | null } | null }[]
@@ -160,7 +162,22 @@ export function quantityAnswered(pubId: number): boolean { return answers().incl
 export function markQuantityAnswered(pubId: number) { globalThis.sessionStorage?.setItem(QTY_KEY, JSON.stringify([...new Set([...answers(), pubId])])) }
 export function forgetQuantityAnswers() { globalThis.sessionStorage?.removeItem(QTY_KEY) }
 
-export function publicationClient(api: Api) {
+/**
+ * Fotos por variação (15/12/2026): a API manda os dados de cada foto uma vez só (`photo_info`) e, em cada variação, só os
+ * ids (`kept_ids`/`off_ids`); aqui a tela recebe os grupos já montados (kept/off com os dados de cada foto).
+ */
+interface RawPhotoGroup { key: string; name: string | null; kept_ids?: number[]; off_ids?: number[]; kept?: PhotoInfo[]; off?: PhotoInfo[] }
+export function hydratePhotos<T>(res: T): T {
+  const ctx = (res as { context?: { photos?: RawPhotoGroup[]; photo_info?: Record<string, PhotoInfo> } } | null)?.context
+  if (!ctx?.photos || !ctx.photo_info) return res
+  const info = ctx.photo_info
+  const pick = (ids?: number[]) => (ids ?? []).map((id) => info[String(id)]).filter((p): p is PhotoInfo => !!p)
+  ctx.photos = ctx.photos.map((g) => (g.kept_ids ? { key: g.key, name: g.name, kept: pick(g.kept_ids), off: pick(g.off_ids) } : g))
+  return res
+}
+
+export function publicationClient(rawApi: Api) {
+  const api = (async (...args: Parameters<Api>) => hydratePhotos(await (rawApi as (...a: unknown[]) => Promise<unknown>)(...args))) as unknown as Api
   return {
     forProduct: (productId: number | string, channel = 'mercado_livre') =>
       api<PublicationPayload>(`/api/catalog_products/${productId}/publication`, { query: { channel } }),

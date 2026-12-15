@@ -117,7 +117,7 @@ const previewErrors = computed(() => props.preview?.rows.filter((r) => r.errors.
 
     <p v-if="canEdit && emptyCount" class="rounded-card border border-warning bg-warning-soft px-3 py-2 text-[13px] text-ink" data-test="titulos-vazios">
       {{ emptyCount === 1 ? '1 anúncio está' : `${emptyCount} anúncios estão` }} sem título: os títulos sugeridos na criação do produto acabaram.
-      Use "Sugerir títulos" com "Só os vazios" para preencher.
+      Use "Sugerir títulos" com "Só os vazios e os acima do limite" para preencher.
     </p>
     <div class="overflow-x-auto">
       <table class="w-full min-w-[1000px] text-[13px]" data-test="anuncios-tabela">
@@ -130,7 +130,7 @@ const previewErrors = computed(() => props.preview?.rows.filter((r) => r.errors.
                   <SparklesIcon class="h-4 w-4" aria-hidden="true" /> {{ suggesting ? 'Sugerindo…' : 'Sugerir títulos' }}
                 </button>
                 <select v-model="suggestMode" class="input h-8 w-auto py-0 text-[12px]" :disabled="!canEdit || suggesting" aria-label="Quais títulos sugerir" data-test="sugerir-modo">
-                  <option value="vazios">Só os vazios</option>
+                  <option value="vazios">Só os vazios e os acima do limite</option>
                   <option value="todos">Todos de novo</option>
                 </select>
               </div>

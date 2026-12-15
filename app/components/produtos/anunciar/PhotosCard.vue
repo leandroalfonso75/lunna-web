@@ -33,17 +33,36 @@ const client = catalogClient($api as never)
 const lists = reactive<Record<string, { kept: PhotoInfo[]; off: PhotoInfo[] }>>({})
 const thumbs = reactive<Record<number, string>>({})
 const dragging = ref<{ group: string; index: number } | null>(null)
+// fotos fora da publicação: só aparecem quando pedidas (com muitas variações eram milhares de miniaturas na tela)
+const showOff = reactive<Record<string, boolean>>({})
+
+// 15/12/2026: com muitas variações (ex.: 50 com fotos próprias) eram centenas de pedidos de uma vez, repetidos a cada
+// salvamento — o servidor barrava por excesso e os botões da tela ficavam sem resposta. Agora a foto vem pelo link
+// assinado direto no <img> (carrega só quando aparece, com cache). Sem link: um pedido por foto, 4 por vez, sem repetir.
+const config = typeof useRuntimeConfig === 'function' ? useRuntimeConfig() : null
+const apiBase = String(config?.public?.apiUrl ?? '').replace(/\/$/, '')
+const srcOf = (p: PhotoInfo) => (p.url ? `${apiBase}${p.url}` : thumbs[p.id])
+const requested = new Set<number>()
+const queue: number[] = []
+let active = 0
+function pump() {
+  while (active < 4 && queue.length) {
+    const id = queue.shift()!
+    active++
+    client.assetBlob(id).then((blob) => { if (blob) thumbs[id] = URL.createObjectURL(blob) }).catch(() => undefined).finally(() => { active--; pump() })
+  }
+}
+function loadThumb(p: PhotoInfo) {
+  if (p.url || requested.has(p.id)) return
+  requested.add(p.id)
+  queue.push(p.id)
+  pump()
+}
 
 watch(() => props.groups, (groups) => {
   for (const g of groups) lists[g.key] = { kept: [...g.kept], off: [...g.off] }
-  for (const g of groups) for (const p of [...g.kept, ...g.off]) void loadThumb(p.id)
+  for (const g of groups) for (const p of [...g.kept, ...g.off]) loadThumb(p)
 }, { immediate: true, deep: true })
-
-async function loadThumb(id: number) {
-  if (thumbs[id]) return
-  const blob = await client.assetBlob(id).catch(() => null)
-  if (blob) thumbs[id] = URL.createObjectURL(blob)
-}
 onBeforeUnmount(() => Object.values(thumbs).forEach((u) => URL.revokeObjectURL(u)))
 
 function emitChange() {
@@ -131,7 +150,7 @@ function label(p: PhotoInfo) {
           @drop.prevent="onDrop(g.key, i)"
         >
           <div class="relative h-32 w-full overflow-hidden rounded bg-surface-2">
-            <img v-if="thumbs[p.id]" :src="thumbs[p.id]" :alt="label(p)" class="h-full w-full object-contain" draggable="false" />
+            <img v-if="srcOf(p)" :src="srcOf(p)" loading="lazy" decoding="async" :alt="label(p)" class="h-full w-full object-contain" draggable="false" />
             <PhotoIcon v-else class="m-auto mt-10 h-10 w-10 text-ink-3" />
             <span v-if="i === 0" class="absolute left-1 top-1 inline-flex items-center gap-0.5 rounded bg-primary px-1.5 py-0.5 text-[11px] font-semibold text-white"><StarIcon class="h-3 w-3" aria-hidden="true" /> Capa</span>
             <span v-else class="absolute left-1 top-1 rounded bg-white/90 px-1.5 py-0.5 text-[11px] font-semibold text-ink">{{ i + 1 }}</span>
@@ -150,10 +169,12 @@ function label(p: PhotoInfo) {
       </ol>
 
       <div v-if="lists[g.key]?.off.length" class="rounded-card border border-dashed border-line p-2">
-        <p class="mb-1 text-[12px] text-ink-3">Fora desta publicação ({{ lists[g.key]!.off.length }}) — continuam no produto</p>
-        <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn-link text-[12px]" :aria-expanded="!!showOff[g.key]" :data-test="`fotos-fora-mostrar-${g.key}`" @click="showOff[g.key] = !showOff[g.key]">
+          {{ showOff[g.key] ? 'Esconder' : 'Mostrar' }} as fotos fora desta publicação ({{ lists[g.key]!.off.length }}) — continuam no produto
+        </button>
+        <div v-if="showOff[g.key]" class="mt-1 flex flex-wrap gap-2">
           <div v-for="(p, i) in lists[g.key]!.off" :key="p.id" class="w-24 rounded border border-line p-1 opacity-70" :data-test="`foto-fora-${g.key}-${p.id}`">
-            <div class="h-16 overflow-hidden rounded bg-surface-2"><img v-if="thumbs[p.id]" :src="thumbs[p.id]" :alt="label(p)" class="h-full w-full object-contain" /></div>
+            <div class="h-16 overflow-hidden rounded bg-surface-2"><img v-if="srcOf(p)" :src="srcOf(p)" loading="lazy" decoding="async" :alt="label(p)" class="h-full w-full object-contain" /></div>
             <p class="truncate text-[10px] text-ink-3">{{ label(p) }}{{ p.approved ? '' : ' · não aprovada' }}</p>
             <button v-if="canEdit" type="button" class="btn-link inline-flex items-center gap-0.5 text-[11px]" :data-test="`foto-recolocar-${g.key}-${p.id}`" @click="putBack(g.key, i)"><ArrowUturnLeftIcon class="h-3 w-3" /> Recolocar</button>
           </div>

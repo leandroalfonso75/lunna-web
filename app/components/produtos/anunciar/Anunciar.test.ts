@@ -126,6 +126,7 @@ describe('PhotosCard', () => {
 
     await w.get('[data-test="foto-tirar-v127-1"]').trigger('click')
     expect(w.emitted('change')!.at(-1)![0]).toEqual({ v127: { order: [2], off: [3, 1] } })
+    await w.get('[data-test="fotos-fora-mostrar-v127"]').trigger('click') // as fotos fora só aparecem quando pedidas (15/12/2026)
     await w.get('[data-test="foto-recolocar-v127-3"]').trigger('click')
     expect(w.emitted('change')!.at(-1)![0]).toEqual({ v127: { order: [2, 3], off: [1] } })
   })

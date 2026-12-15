@@ -278,6 +278,8 @@ function uploadSheet(file: File) {
 function applyPreview() {
   if (!preview.value) return
   form.listings = preview.value.listings.map((l) => ({ ...l, title: l.title ?? '', type: l.type ?? 'classico' })) as Listing[]
+  // "SKU nesta conta" da planilha (15/12/2026)
+  if (preview.value.skus && Object.keys(preview.value.skus).length) form.skus = { ...(form.skus ?? {}), ...preview.value.skus }
   preview.value = null
   toast.success('Tabela preenchida com a planilha.')
 }
