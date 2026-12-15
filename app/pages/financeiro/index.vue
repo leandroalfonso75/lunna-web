@@ -522,7 +522,7 @@ function exportExpenses() {
 
       <p class="text-[12px] text-ink-3">
         Vendas guardadas no Lunna desde {{ dateShort(data.coverage.orders_from) }}; extrato do ML desde {{ data.coverage.billing_from ? dateShort(data.coverage.billing_from) : '—' }}.
-        Impostos e despesas operacionais são as porcentagens de Configurações › Empresa. Custo dos produtos: {{ erp }} (PEPS) ou custo manual.
+        Impostos e despesas operacionais são as porcentagens de cada conta (Configurações › Empresa). Custo dos produtos: {{ erp }} (PEPS) ou custo manual.
       </p>
     </template>
   </div>

@@ -121,11 +121,13 @@ async function copyPrevious() {
 
 /** Explicação do comparativo, conforme a situação do mês. */
 function stateText(s: FixedExpenseMonth) {
-  const def = `${num(s.default_pct, 2)}%`
-  if (s.state === 'aplicado') return `Mês fechado: todas as vendas de ${monthLabel(s.month)} usam ${num(s.applied_pct, 2)}% de despesas operacionais (no lugar do padrão de ${def}), em Vendas e no DRE.`
-  if (s.state === 'mes_corrente') return `Mês em andamento: as vendas de ${monthLabel(s.month)} seguem com o padrão de ${def} (Configurações › Empresa). O percentual lançado passa a valer quando o mês fechar.`
-  if (s.state === 'sem_faturamento') return `Não há faturamento em ${monthLabel(s.month)}; as vendas seguem com o padrão de ${def}.`
-  return `Sem despesas lançadas em ${monthLabel(s.month)}: as vendas usam o padrão de ${def} (Configurações › Empresa).`
+  // padrão por conta (15/12/2026): um só valor quando as contas usam o mesmo; senão, "o padrão de cada conta"
+  const pcts = [...new Set(session.mlAccounts.map((acc) => acc.settings?.fixed_expenses_pct ?? s.default_pct))]
+  const def = pcts.length > 1 ? 'o padrão de cada conta' : `o padrão de ${num(pcts[0] ?? s.default_pct, 2)}%`
+  if (s.state === 'aplicado') return `Mês fechado: todas as vendas de ${monthLabel(s.month)} usam ${num(s.applied_pct, 2)}% de despesas operacionais (no lugar de ${def}), em Vendas e no DRE.`
+  if (s.state === 'mes_corrente') return `Mês em andamento: as vendas de ${monthLabel(s.month)} seguem com ${def} (Configurações › Empresa). O percentual lançado passa a valer quando o mês fechar.`
+  if (s.state === 'sem_faturamento') return `Não há faturamento em ${monthLabel(s.month)}; as vendas seguem com ${def}.`
+  return `Sem despesas lançadas em ${monthLabel(s.month)}: as vendas usam ${def} (Configurações › Empresa).`
 }
 const STATE_LABEL: Record<FixedExpenseMonth['state'], { label: string; tone: string }> = {
   aplicado: { label: 'Valendo nas vendas', tone: 'bg-success-soft text-success' },

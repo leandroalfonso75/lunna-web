@@ -26,7 +26,6 @@ const saveError = ref('')
 
 const form = reactive({
   name: '',
-  fixed_expenses_pct: '',
   abc_cut_a: '',
   abc_cut_b: '',
   group_up_pct: '',
@@ -54,7 +53,6 @@ const savedSnapshot = ref('')
 
 function fillForm(c: Company) {
   form.name = c.name
-  form.fixed_expenses_pct = String(c.fixed_expenses_pct ?? 0)
   form.abc_cut_a = String(c.abc_cut_a)
   form.abc_cut_b = String(c.abc_cut_b)
   form.group_up_pct = String(c.group_up_pct)
@@ -90,7 +88,6 @@ async function submit() {
   try {
     const payload: CompanyUpdatePayload = {
       name: form.name,
-      fixed_expenses_pct: parseDecimal(form.fixed_expenses_pct),
       abc_cut_a: parseDecimal(form.abc_cut_a),
       abc_cut_b: parseDecimal(form.abc_cut_b),
       group_up_pct: parseDecimal(form.group_up_pct),
@@ -151,26 +148,6 @@ async function submit() {
           </div>
         </div>
         <p v-if="!session.mlAccounts.length" class="text-[12px] text-ink-3">Conecte uma conta de marketplace para escolher.</p>
-      </div>
-
-      <div class="space-y-4 border-t border-line pt-6">
-        <div>
-          <h3 class="section-title">Despesas operacionais</h3>
-          <p class="page-subtitle text-[13px]">Da empresa toda. Impostos e margens agora são por conta, logo abaixo.</p>
-        </div>
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div class="space-y-1.5">
-            <label for="fixed-expenses-pct" class="field-label">Despesas Operacionais (padrão)</label>
-            <div class="relative">
-              <input id="fixed-expenses-pct" v-model="form.fixed_expenses_pct" type="text" inputmode="decimal" class="input pr-8" data-test="desp-oper-padrao" />
-              <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[13px] text-ink-3">%</span>
-            </div>
-            <p class="text-[13px] text-ink-3">
-              Percentual do preço de venda descontado como despesa operacional. Vale para o mês corrente, para os meses sem despesas lançadas e para Anúncios, Curva ABC e Promoções.
-              Mês fechado com despesas lançadas em <NuxtLink to="/financeiro/despesas-operacionais" class="btn-link">Financeiro › Despesas › Incluir Despesas</NuxtLink> usa o percentual real daquele mês.
-            </p>
-          </div>
-        </div>
       </div>
 
       <div class="space-y-4 border-t border-line pt-6">

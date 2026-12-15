@@ -32,6 +32,13 @@ export function useAccountSettings() {
     return res.ml_account
   }
 
+  /** salva numa conta qualquer (ex.: "aplicar em todas as contas") */
+  async function saveFor(id: string, patch: Partial<AccountSettings>) {
+    const res = await $api<{ ml_account: MlAccount }>(`/api/ml_accounts/${id}/settings`, { method: 'PATCH', body: patch })
+    store(res.ml_account)
+    return res.ml_account
+  }
+
   async function copyFrom(fromId: string) {
     if (!account.value) throw new Error('Escolha uma conta.')
     const res = await $api<{ ml_account: MlAccount }>(`/api/ml_accounts/${account.value.id}/settings/copy`, { method: 'POST', body: { from_account_id: fromId } })
@@ -39,5 +46,5 @@ export function useAccountSettings() {
     return res.ml_account
   }
 
-  return { accountId, account, settings, save, copyFrom }
+  return { accountId, account, settings, save, saveFor, copyFrom }
 }

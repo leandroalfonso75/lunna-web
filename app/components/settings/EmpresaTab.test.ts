@@ -56,7 +56,7 @@ describe('EmpresaTab', () => {
     const salvar = wrapper.get('[data-test="salvar-empresa"]')
     expect(salvar.attributes('disabled')).toBeDefined()
 
-    await wrapper.get('#fixed-expenses-pct').setValue('12')
+    await wrapper.get('#abc-cut-a').setValue('70')
 
     expect(wrapper.get('[data-test="salvar-empresa"]').attributes('disabled')).toBeUndefined()
   })
@@ -65,7 +65,7 @@ describe('EmpresaTab', () => {
     const { wrapper, settingsApi } = mountEmpresaTab()
     await flushPromises()
 
-    await wrapper.get('#fixed-expenses-pct').setValue('12')
+    await wrapper.get('#abc-cut-a').setValue('70')
     expect(wrapper.get('[data-test="salvar-empresa"]').attributes('disabled')).toBeUndefined()
 
     await wrapper.get('form').trigger('submit.prevent')
@@ -81,7 +81,7 @@ describe('EmpresaTab', () => {
 
     expect(wrapper.text()).not.toContain('OpenRouter')
     expect(wrapper.find('#ai-api-key').exists()).toBe(false)
-    await wrapper.get('#fixed-expenses-pct').setValue('12')
+    await wrapper.get('#abc-cut-a').setValue('70')
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
     const payload = settingsApi.updateCompany.mock.calls[0]?.[0]
@@ -94,7 +94,7 @@ describe('EmpresaTab', () => {
     await flushPromises()
     settingsApi.updateCompany.mockResolvedValueOnce({ company: COMPANY_COM_IA })
 
-    await wrapper.get('#fixed-expenses-pct').setValue('12')
+    await wrapper.get('#abc-cut-a').setValue('70')
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
 
@@ -118,8 +118,8 @@ describe('EmpresaTab', () => {
     session.user = { id: 'u1', name: 'Ana', email: 'a@x.com', role: 'admin' }
     session.company = COMPANY
     session.setAccounts([
-      { id: 'acc1', seller_id: 1, nickname: 'LOJA_A', status: 'active', settings: { tax_pct: 6 } } as never,
-      { id: 'acc2', seller_id: 2, nickname: 'LOJA_B', status: 'active', settings: { tax_pct: 12 } } as never
+      { id: 'acc1', seller_id: 1, nickname: 'LOJA_A', status: 'active', settings: { tax_pct: 6, fixed_expenses_pct: 3 } } as never,
+      { id: 'acc2', seller_id: 2, nickname: 'LOJA_B', status: 'active', settings: { tax_pct: 12, fixed_expenses_pct: 3 } } as never
     ])
     api.mockResolvedValueOnce({ ml_account: { id: 'acc2', settings: { tax_pct: 15, min_margin_pct: 5, max_margin_pct: null } } } as never)
     const { wrapper: w } = mountEmpresaTab()
@@ -131,8 +131,17 @@ describe('EmpresaTab', () => {
     await box.get('[data-test="conta-imposto"]').setValue('15')
     await box.trigger('submit.prevent')
     await flushPromises()
-    expect(api).toHaveBeenCalledWith('/api/ml_accounts/acc2/settings', { method: 'PATCH', body: { tax_pct: 15, min_margin_pct: 5, max_margin_pct: null } })
+    expect(api).toHaveBeenCalledWith('/api/ml_accounts/acc2/settings', { method: 'PATCH', body: { tax_pct: 15, fixed_expenses_pct: 3, min_margin_pct: 5, max_margin_pct: null } })
     expect(session.mlAccounts[1]!.settings?.tax_pct).toBe(15)
     expect(session.mlAccounts[0]!.settings?.tax_pct).toBe(6)
+
+    // despesas operacionais: "Aplicar em todas as contas" salva nas duas
+    api.mockClear()
+    api.mockResolvedValue({ ml_account: { id: 'acc1', settings: { fixed_expenses_pct: 4 } } } as never)
+    await box.get('[data-test="conta-despesas"]').setValue('4')
+    await box.get('[data-test="conta-despesas-todas"]').setValue(true)
+    await box.trigger('submit.prevent')
+    await flushPromises()
+    expect(api).toHaveBeenCalledWith('/api/ml_accounts/acc1/settings', { method: 'PATCH', body: { fixed_expenses_pct: 4 } })
   })
 })
