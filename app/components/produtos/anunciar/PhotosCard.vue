@@ -16,7 +16,12 @@ const emit = defineEmits<{
   apply: [{ source: string; order: number[]; off: number[] }]
 }>()
 const confirming = ref(false)
+const applyError = ref('')
 function askApply() {
+  applyError.value = ''
+  // sem foto nesta variação não há ordem para copiar (15/12/2026: antes o botão não fazia nada)
+  const g = props.groups[0]
+  if (!g || !(lists[g.key]?.kept.length)) { applyError.value = 'Esta variação está sem fotos: recoloque as fotos dela (abaixo) antes de aplicar a ordem nas outras.'; return }
   if (props.customizedOthers) { confirming.value = true; return }
   doApply()
 }
@@ -82,6 +87,11 @@ function takeOut(group: string, index: number) {
   lists[group]!.off.push(p!)
   emitChange()
 }
+function putBackAll(group: string) {
+  const l = lists[group]!
+  l.kept.push(...l.off.splice(0))
+  emitChange()
+}
 function putBack(group: string, index: number) {
   const [p] = lists[group]!.off.splice(index, 1)
   lists[group]!.kept.push(p!)
@@ -122,6 +132,7 @@ function label(p: PhotoInfo) {
           <button type="button" class="btn-primary h-8" data-test="fotos-aplicar-sim" @click="doApply">Substituir</button>
           <button type="button" class="btn-secondary h-8" @click="confirming = false">Cancelar</button>
         </div>
+        <p v-if="applyError" class="text-[13px] text-danger" role="alert" data-test="fotos-aplicar-erro">{{ applyError }}</p>
         <ul v-if="report?.length" class="space-y-0.5 text-[12px]" data-test="fotos-aplicar-relato">
           <li v-for="r in report" :key="r.slot" :class="r.unmatched ? 'text-warning' : 'text-success'">
             Variação {{ r.name }}: {{ r.matched }} {{ r.matched === 1 ? 'foto' : 'fotos' }} {{ METHOD[r.method] }}<template v-if="r.shared">, {{ r.shared }} {{ r.shared === 1 ? 'foto geral igual' : 'fotos gerais iguais' }}</template><template v-if="r.unmatched">; {{ r.unmatched }} sem equivalente {{ r.unmatched === 1 ? 'foi' : 'foram' }} para o fim</template>.
@@ -172,6 +183,7 @@ function label(p: PhotoInfo) {
         <button type="button" class="btn-link text-[12px]" :aria-expanded="!!showOff[g.key]" :data-test="`fotos-fora-mostrar-${g.key}`" @click="showOff[g.key] = !showOff[g.key]">
           {{ showOff[g.key] ? 'Esconder' : 'Mostrar' }} as fotos fora desta publicação ({{ lists[g.key]!.off.length }}) — continuam no produto
         </button>
+        <button v-if="canEdit" type="button" class="btn-link ml-3 text-[12px]" :data-test="`fotos-recolocar-todas-${g.key}`" @click="putBackAll(g.key)">Recolocar todas</button>
         <div v-if="showOff[g.key]" class="mt-1 flex flex-wrap gap-2">
           <div v-for="(p, i) in lists[g.key]!.off" :key="p.id" class="w-24 rounded border border-line p-1 opacity-70" :data-test="`foto-fora-${g.key}-${p.id}`">
             <div class="h-16 overflow-hidden rounded bg-surface-2"><img v-if="srcOf(p)" :src="srcOf(p)" loading="lazy" decoding="async" :alt="label(p)" class="h-full w-full object-contain" /></div>

@@ -356,6 +356,11 @@ const account = computed(() => ctx.value?.channels[0]?.accounts.find((a) => a.id
 const mlBlocked = computed(() => !!validation.value && !validation.value.ok)
 // Estoque na própria tela (14/12/2026): anúncio sem estoque do Lunna ganha um campo aqui, sem sair e sem perder o que foi feito
 const noStock = computed(() => (ctx.value?.slots ?? []).filter((sl) => !(Number(sl.stock) > 0)))
+// "Aplicar estoque de 1 unidade em cada variação sem estoque e zerar após a publicação" (15/12/2026, pedido do dono)
+async function setOneThenZero(on: boolean) {
+  form.stock_one_then_zero = on
+  await save()
+}
 const stockDraft = reactive<Record<string, string>>({})
 const savingStock = ref(false)
 async function saveStock() {
@@ -900,6 +905,16 @@ watchEffect(() => {
             <button v-if="noStock.some((sl) => sl.stock_source !== 'erp')" type="button" class="btn-primary h-9" :disabled="savingStock" data-test="anunciar-estoque-salvar" @click="saveStock">{{ savingStock ? 'Salvando…' : 'Salvar estoque' }}</button>
           </div>
         </div>
+        <label v-if="(noStock.length || form.stock_one_then_zero) && editable" class="flex items-start gap-2 rounded-card border border-line bg-surface-2 p-3 text-[13px]" data-test="anunciar-estoque-um-zerar">
+          <input type="checkbox" class="mt-0.5 h-4 w-4" :checked="!!form.stock_one_then_zero" :disabled="saving" data-test="anunciar-estoque-um-zerar-caixa" @change="setOneThenZero(($event.target as HTMLInputElement).checked)" />
+          <span>
+            <span class="font-semibold text-ink">Aplicar estoque de 1 unidade em cada variação sem estoque e zerar após a publicação</span>
+            <span class="block text-[12px] text-ink-2">
+              Publica todas as variações, com e sem estoque ({{ noStock.length }} sem estoque). As sem estoque vão com 1 unidade no Mercado Livre e, logo depois de criadas,
+              o Lunna zera o estoque delas lá (só delas; o estoque do Lunna e do ERP não muda). Nesses segundos alguém pode comprar uma unidade; se o Lunna não conseguir zerar, avisa no resultado da publicação.
+            </span>
+          </span>
+        </label>
         <ul v-if="checks.warnings.length" class="space-y-1 text-[12px] text-warning">
           <li v-for="w in checks.warnings" :key="w.message" class="flex items-start gap-1"><ExclamationTriangleIcon class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {{ w.message }}</li>
         </ul>

@@ -137,6 +137,15 @@ describe('PhotosCard', () => {
     await w.get('[data-test="foto-v127-1"]').trigger('drop')
     expect(w.emitted('change')!.at(-1)![0]).toEqual({ v127: { order: [2, 1], off: [3] } })
   })
+  it('aplicar a ordem numa variação sem fotos avisa em vez de não fazer nada; Recolocar todas', async () => {
+    const empty: PhotoGroup[] = [{ key: 'v127', name: '127V', kept: [], off: [photo(3)] }, { key: 'v220', name: '220V', kept: [photo(4)], off: [] }]
+    const w = mount(PhotosCard, { props: { groups: empty, max: 10, canEdit: true, customizedOthers: true } })
+    await w.get('[data-test="fotos-aplicar-botao"]').trigger('click')
+    expect(w.get('[data-test="fotos-aplicar-erro"]').text()).toContain('sem fotos')
+    expect(w.emitted('apply')).toBeUndefined()
+    await w.get('[data-test="fotos-recolocar-todas-v127"]').trigger('click')
+    expect(w.emitted('change')!.at(-1)![0]).toMatchObject({ v127: { order: [3], off: [] } })
+  })
 })
 
 describe('Fotos: aplicar a ordem da 1ª variação nas outras', () => {

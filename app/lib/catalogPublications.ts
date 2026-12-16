@@ -35,6 +35,8 @@ export interface PublicationData {
   photos: Record<string, { order: number[]; off: number[] }>
   /** SKU próprio desta publicação, por variação (outra conta pode usar outro SKU; vazio = o do produto) */
   skus?: Record<string, string>
+  /** variações sem estoque vão com 1 unidade e o Lunna zera no ML logo depois de publicar (15/12/2026) */
+  stock_one_then_zero?: boolean
   /** "Replicar para outra conta" (14/12/2026): de onde veio este rascunho */
   replicated_from?: { item_id: string; account_id: string; nickname: string; at: string }
   /** produto de catálogo do anúncio de origem */
