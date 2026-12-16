@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ScopeSwitch from '../components/shell/ScopeSwitch.vue'
+import FullPlanPanel from '../components/estoque/FullPlanPanel.vue'
 import { useErpName } from '../composables/useErpName'
 import { ArchiveBoxIcon, BanknotesIcon, ClockIcon, CubeIcon, ExclamationTriangleIcon, PaperAirplaneIcon, ShoppingCartIcon, TruckIcon, ChevronDownIcon, ChevronUpIcon, MagnifyingGlassIcon  } from '@heroicons/vue/24/outline'
 import KpiTile from '../components/dashboard/KpiTile.vue'
@@ -89,6 +90,10 @@ function reload(debounced = false) {
 onMounted(load)
 watch(tab, () => { openRow.value = null; void load() })
 watch(() => session.generalAccountId, () => void load())
+// "Montar envio Full" (16/12/2026): com os anúncios desta lista (uma conta por vez)
+const fullPlanOpen = ref(false)
+const fullPlanAccount = computed(() => (session.generalAccountId === 'all' ? null : session.generalAccountId))
+const fullPlanItems = computed(() => (fullPlanAccount.value ? [...new Set((full.value?.rows ?? []).map((r) => r.item_id).filter((x): x is string => !!x))] : []))
 
 async function syncFull() {
   try {
@@ -229,7 +234,8 @@ watchEffect(() => {
       </div>
       <div v-if="isNew" class="flex flex-wrap items-center gap-2">
         <NvChips :chips="fullChips" :model-value="fullFilters.view" label="Mostrar" test-prefix="full" @update:model-value="(v) => { fullFilters.view = v; fullFilters.page = 1; reload() }" />
-        <button v-if="session.isAdmin" type="button" class="btn-secondary ml-auto" @click="syncFull">Reler do Mercado Livre</button>
+        <button v-if="fullPlanItems.length" type="button" class="btn-primary ml-auto" data-test="envio-full-estoque" @click="fullPlanOpen = true">Montar envio Full</button>
+        <button v-if="session.isAdmin" type="button" class="btn-secondary" :class="fullPlanItems.length ? '' : 'ml-auto'" @click="syncFull">Reler do Mercado Livre</button>
       </div>
       <div v-else class="flex flex-wrap items-center gap-2">
         <button v-for="v in FULL_VIEWS" :key="v.value" type="button" class="rounded-md px-2.5 py-1 text-[13px]"
@@ -403,5 +409,6 @@ watchEffect(() => {
         <button type="button" class="btn-secondary h-8" :disabled="depotFilters.page >= pages(depot.total, depot.per_page)" @click="depotFilters.page++; reload()">Próxima</button>
       </div>
     </template>
+    <FullPlanPanel v-if="fullPlanOpen && fullPlanAccount" :item-ids="fullPlanItems" :account-id="fullPlanAccount" @close="fullPlanOpen = false" />
   </div>
 </template>

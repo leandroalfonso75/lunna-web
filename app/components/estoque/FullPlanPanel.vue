@@ -1,0 +1,258 @@
+<script setup lang="ts">
+import { ArrowDownTrayIcon, ChevronDownIcon, ChevronRightIcon, PhotoIcon, TruckIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { computed, reactive, ref, watch } from 'vue'
+import { useToast } from '../../composables/useToast'
+import { apiErrorMessage } from '../../lib/apiErrors'
+import { brl } from '../../lib/format'
+import { useSessionStore } from '../../stores/session'
+
+/**
+ * "Montar envio Full" (16/12/2026, pedido do dono) — 1ª etapa: painel por cima da tela (sem trocar de página) com a
+ * sugestão de envio ao Fulfillment por variação, para um ou mais anúncios da conta escolhida. Os ajustes recalculam na
+ * hora; a coluna "Enviar" é editável; baixa a planilha do envio e a lista do que falta comprar. Nada é gravado.
+ */
+const props = defineProps<{ itemIds: string[]; accountId?: string | null }>()
+const emit = defineEmits<{ close: [] }>()
+
+interface Row {
+  item_id: string; group: string; title: string; sku: string | null; thumbnail: string | null; status: string; logistic_type: string | null
+  sales_period: number; sales_30d: number; sales_60d: number; per_day: number; full_stock: number; available: number | null
+  suggested: number; send: number; missing: number; unit_cost: number | null; tags: string[]
+}
+interface Plan { rows: Row[]; stock_source: 'erp' | 'lunna'; summary: Record<string, number> }
+
+const { $api } = useNuxtApp()
+const session = useSessionStore()
+const toast = useToast()
+const accountId = computed(() => props.accountId ?? session.selectedAccountId)
+const accountName = computed(() => session.mlAccounts.find((a) => a.id === accountId.value)?.nickname)
+const opts = reactive({ cover_days: 30, base_days: 30, zero_sales: 'skip' as 'skip' | 'one' })
+const plan = ref<Plan | null>(null)
+const loading = ref(false)
+const error = ref('')
+const edited = reactive<Record<string, number>>({})
+const filter = ref<'todas' | 'enviar' | 'falta' | 'sem_venda' | 'negativo'>('todas')
+const sort = ref<'vendidos' | 'sku' | 'enviar'>('vendidos')
+const closed = reactive<Record<string, boolean>>({})
+const downloading = ref<string | null>(null)
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    plan.value = await $api<Plan>('/api/full_plan', { method: 'POST', query: { account_id: accountId.value }, body: { item_ids: props.itemIds, ...opts } })
+    Object.keys(edited).forEach((k) => delete edited[k])
+  } catch (err) {
+    error.value = apiErrorMessage(err, 'Não foi possível montar o envio agora.')
+  } finally {
+    loading.value = false
+  }
+}
+watch(() => [opts.cover_days, opts.base_days, opts.zero_sales, props.itemIds.join(',')], load, { immediate: true })
+
+const keyOf = (r: Row) => r.item_id
+const need = (r: Row) => r.suggested + r.missing
+const sendOf = (r: Row) => edited[keyOf(r)] ?? r.send
+const missingOf = (r: Row) => Math.max(need(r) - sendOf(r), 0)
+function setSend(r: Row, raw: string) {
+  const n = Math.max(0, Math.floor(Number(raw) || 0))
+  if (n === r.send) delete edited[keyOf(r)]
+  else edited[keyOf(r)] = n
+}
+const overAvailable = (r: Row) => r.available !== null && sendOf(r) > Math.max(r.available, 0)
+
+const rows = computed(() => plan.value?.rows ?? [])
+const summary = computed(() => ({
+  units: rows.value.reduce((s, r) => s + sendOf(r), 0),
+  variations: rows.value.filter((r) => sendOf(r) > 0).length,
+  missing: rows.value.reduce((s, r) => s + missingOf(r), 0),
+  value: rows.value.reduce((s, r) => s + sendOf(r) * (r.unit_cost ?? 0), 0),
+  noCost: rows.value.filter((r) => sendOf(r) > 0 && r.unit_cost === null).length
+}))
+const counts = computed(() => ({
+  todas: rows.value.length,
+  enviar: rows.value.filter((r) => sendOf(r) > 0).length,
+  falta: rows.value.filter((r) => missingOf(r) > 0).length,
+  sem_venda: rows.value.filter((r) => r.tags.includes('sem_venda')).length,
+  negativo: rows.value.filter((r) => r.tags.includes('negativo')).length
+}))
+const visible = computed(() => {
+  const list = rows.value.filter((r) => {
+    if (filter.value === 'enviar') return sendOf(r) > 0
+    if (filter.value === 'falta') return missingOf(r) > 0
+    if (filter.value === 'sem_venda' || filter.value === 'negativo') return r.tags.includes(filter.value)
+    return true
+  })
+  const by = sort.value
+  return [...list].sort((a, b) => (by === 'sku' ? String(a.sku).localeCompare(String(b.sku)) : by === 'enviar' ? sendOf(b) - sendOf(a) : b.sales_period - a.sales_period))
+})
+const groups = computed(() => {
+  const g: { name: string; rows: Row[] }[] = []
+  for (const r of visible.value) {
+    const found = g.find((x) => x.name === r.group)
+    if (found) found.rows.push(r)
+    else g.push({ name: r.group, rows: [r] })
+  }
+  return g
+})
+/** nome curto da variação: o título sem o começo comum do grupo */
+function variationLabel(r: Row) {
+  const base = r.group.toLowerCase()
+  const t = r.title
+  return t.toLowerCase().startsWith(base) && t.length > base.length + 1 ? t.slice(base.length).replace(/^[\s\-–]+/, '') : t
+}
+
+async function download(kind: 'envio' | 'compra') {
+  if (downloading.value) return
+  downloading.value = kind
+  try {
+    const body = { kind, rows: rows.value.map((r) => ({ item_id: r.item_id, sku: r.sku, title: r.title, send: sendOf(r), missing: missingOf(r), unit_cost: r.unit_cost })) }
+    const blob = await ($api as (u: string, o: Record<string, unknown>) => Promise<Blob>)('/api/full_plan/sheet', { method: 'POST', query: { account_id: accountId.value }, body, responseType: 'blob' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${kind === 'compra' ? 'lista-de-compra' : 'envio-full'}-${new Date().toISOString().slice(0, 10)}.xlsx`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 2000)
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível gerar a planilha.'))
+  } finally {
+    downloading.value = null
+  }
+}
+
+const TAGS: Record<string, { label: (r: Row) => string; cls: string }> = {
+  enviar: { label: (r) => `enviar ${sendOf(r)}`, cls: 'bg-success-soft text-success' },
+  falta: { label: (r) => `falta comprar ${missingOf(r)}`, cls: 'bg-warning-soft text-warning' },
+  sem_venda: { label: () => 'sem venda', cls: 'bg-surface-2 text-ink-3' },
+  negativo: { label: () => 'estoque negativo: confira', cls: 'bg-danger-soft text-danger' },
+  sem_sku: { label: () => 'sem SKU', cls: 'bg-danger-soft text-danger' }
+}
+function tagsOf(r: Row) {
+  const t: string[] = []
+  if (sendOf(r) > 0) t.push('enviar')
+  if (missingOf(r) > 0) t.push('falta')
+  for (const x of ['sem_venda', 'negativo', 'sem_sku']) if (r.tags.includes(x)) t.push(x)
+  return t
+}
+const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-surface text-ink-2 border-line hover:border-primary hover:text-ink')
+</script>
+
+<template>
+  <div class="fixed inset-0 z-[70] flex justify-end bg-black/40" role="dialog" aria-modal="true" aria-label="Montar envio Full" data-test="envio-full" @click.self="emit('close')">
+    <div class="flex h-full w-full max-w-6xl flex-col bg-bg shadow-lift">
+      <!-- topo -->
+      <div class="flex items-center gap-3 border-b border-line bg-surface px-5 py-3">
+        <TruckIcon class="h-6 w-6 text-primary" aria-hidden="true" />
+        <div class="min-w-0 flex-1">
+          <p class="text-[17px] font-semibold text-ink">Montar envio Full</p>
+          <p class="truncate text-[12px] text-ink-3">{{ accountName }} · {{ itemIds.length }} {{ itemIds.length === 1 ? 'anúncio' : 'anúncios' }} (as variações entram sozinhas) · estoque {{ plan?.stock_source === 'lunna' ? 'do Lunna' : 'do ERP' }}</p>
+        </div>
+        <button type="button" class="rounded-card p-2 text-ink-2 hover:bg-surface-2" aria-label="Fechar" data-test="envio-full-fechar" @click="emit('close')"><XMarkIcon class="h-5 w-5" /></button>
+      </div>
+
+      <div class="flex-1 space-y-4 overflow-y-auto p-5">
+        <!-- ajustes -->
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]" data-test="envio-full-ajustes">
+          <div class="flex items-center gap-1.5"><span class="text-ink-3">Cobrir</span>
+            <button v-for="d in [15, 30, 45]" :key="d" type="button" class="h-8 whitespace-nowrap rounded-full border px-3 font-medium" :class="seg(opts.cover_days === d)" :data-test="`envio-full-cobrir-${d}`" @click="opts.cover_days = d">{{ d }} dias</button>
+          </div>
+          <div class="flex items-center gap-1.5"><span class="text-ink-3">Vendas dos últimos</span>
+            <button v-for="d in [30, 60]" :key="d" type="button" class="h-8 whitespace-nowrap rounded-full border px-3 font-medium" :class="seg(opts.base_days === d)" :data-test="`envio-full-base-${d}`" @click="opts.base_days = d">{{ d }} dias</button>
+          </div>
+          <div class="flex items-center gap-1.5"><span class="text-ink-3">Variação sem venda</span>
+            <button type="button" class="h-8 whitespace-nowrap rounded-full border px-3 font-medium" :class="seg(opts.zero_sales === 'skip')" data-test="envio-full-sem-venda-nao" @click="opts.zero_sales = 'skip'">não enviar</button>
+            <button type="button" class="h-8 whitespace-nowrap rounded-full border px-3 font-medium" :class="seg(opts.zero_sales === 'one')" data-test="envio-full-sem-venda-um" @click="opts.zero_sales = 'one'">enviar 1 unidade</button>
+          </div>
+        </div>
+
+        <!-- resumo -->
+        <div class="grid grid-cols-2 gap-3 md:grid-cols-4" data-test="envio-full-resumo">
+          <div class="card p-4"><p class="text-[12px] text-ink-3">Unidades a enviar</p><p class="text-[28px] font-bold text-ink" data-test="envio-full-unidades">{{ summary.units }}</p></div>
+          <div class="card p-4"><p class="text-[12px] text-ink-3">Variações</p><p class="text-[28px] font-bold text-ink">{{ summary.variations }}</p></div>
+          <div class="card p-4"><p class="text-[12px] text-ink-3">Falta comprar</p><p class="text-[28px] font-bold" :class="summary.missing ? 'text-warning' : 'text-ink'">{{ summary.missing }}</p></div>
+          <div class="card p-4"><p class="text-[12px] text-ink-3">Valor do envio (custo)</p><p class="text-[28px] font-bold text-ink">{{ brl(summary.value) }}</p><p v-if="summary.noCost" class="text-[11px] text-warning">{{ summary.noCost }} sem custo</p></div>
+        </div>
+
+        <!-- filtros -->
+        <div class="flex flex-wrap items-center gap-1.5 text-[13px]">
+          <button v-for="f in ([['todas', 'Todas'], ['enviar', 'Enviar'], ['falta', 'Falta comprar'], ['sem_venda', 'Sem venda'], ['negativo', 'Estoque negativo']] as const)" :key="f[0]" type="button"
+                  class="h-8 whitespace-nowrap rounded-full border px-3 font-medium" :class="seg(filter === f[0])" :data-test="`envio-full-filtro-${f[0]}`" @click="filter = f[0]">
+            {{ f[1] }} <span class="ml-0.5 opacity-70">{{ counts[f[0]] }}</span>
+          </button>
+          <label class="ml-auto flex items-center gap-1.5 text-ink-3">Ordenar
+            <select v-model="sort" class="input h-8 w-auto py-0 text-[13px]" data-test="envio-full-ordem">
+              <option value="vendidos">mais vendidos</option><option value="enviar">mais a enviar</option><option value="sku">SKU</option>
+            </select>
+          </label>
+        </div>
+
+        <p v-if="error" class="text-[13px] text-danger" role="alert">{{ error }}</p>
+        <p v-else-if="loading && !plan" class="text-[13px] text-ink-3">Calculando…</p>
+
+        <!-- tabela por anúncio -->
+        <div v-for="g in groups" :key="g.name" class="card overflow-hidden" data-test="envio-full-grupo">
+          <button type="button" class="flex w-full items-center gap-2 border-b border-line bg-surface-2 px-4 py-2 text-left" @click="closed[g.name] = !closed[g.name]">
+            <component :is="closed[g.name] ? ChevronRightIcon : ChevronDownIcon" class="h-4 w-4 text-ink-3" aria-hidden="true" />
+            <span class="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{{ g.name }}</span>
+            <span class="text-[12px] text-ink-3">{{ g.rows.length }} variações · enviar {{ g.rows.reduce((s, r) => s + sendOf(r), 0) }}</span>
+          </button>
+          <div v-if="!closed[g.name]" class="overflow-x-auto">
+            <table class="w-full min-w-[860px] text-[13px]">
+              <thead>
+                <tr class="text-left text-[11px] uppercase tracking-wide text-ink-3">
+                  <th class="py-2 pl-4 font-semibold">Variação</th><th class="font-semibold">SKU</th>
+                  <th class="text-right font-semibold">Vendas {{ opts.base_days }}d</th><th class="text-right font-semibold">Por dia</th>
+                  <th class="text-right font-semibold">No Full</th><th class="text-right font-semibold">{{ plan?.stock_source === 'lunna' ? 'Lunna' : 'ERP' }}</th>
+                  <th class="text-right font-semibold">Sugestão</th><th class="w-24 pr-2 text-right font-semibold">Enviar</th><th class="pr-4 font-semibold">Situação</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="r in g.rows" :key="r.item_id" class="border-t border-line" :data-test="`envio-full-linha-${r.sku}`">
+                  <td class="py-1.5 pl-4">
+                    <div class="flex items-center gap-2">
+                      <img v-if="r.thumbnail" :src="r.thumbnail" alt="" class="h-9 w-9 rounded object-contain" loading="lazy" />
+                      <PhotoIcon v-else class="h-9 w-9 text-ink-3" aria-hidden="true" />
+                      <span class="min-w-0"><span class="block max-w-[240px] truncate text-ink" :title="r.title">{{ variationLabel(r) }}</span><span class="block text-[11px] text-ink-3">{{ r.item_id }}</span></span>
+                    </div>
+                  </td>
+                  <td class="font-mono text-[12px] text-ink-2">{{ r.sku ?? '—' }}</td>
+                  <td class="text-right" data-numeric>{{ r.sales_period }}</td>
+                  <td class="text-right text-ink-2" data-numeric>{{ r.per_day.toFixed(2).replace('.', ',') }}</td>
+                  <td class="text-right" data-numeric>{{ r.full_stock }}</td>
+                  <td class="text-right" :class="(r.available ?? 0) < 0 ? 'text-danger' : ''" data-numeric>{{ r.available ?? '—' }}</td>
+                  <td class="text-right text-ink-2" data-numeric>{{ r.suggested }}</td>
+                  <td class="pr-2 text-right">
+                    <input :value="sendOf(r)" type="number" min="0" step="1" inputmode="numeric" class="input h-8 w-20 text-right" :class="overAvailable(r) ? 'border-danger' : ''"
+                           :aria-label="`Enviar ${r.sku ?? r.item_id}`" :data-test="`envio-full-enviar-${r.sku}`" @input="setSend(r, ($event.target as HTMLInputElement).value)" />
+                  </td>
+                  <td class="pr-4">
+                    <div class="flex flex-wrap gap-1">
+                      <span v-for="t in tagsOf(r)" :key="t" class="rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="TAGS[t]!.cls">{{ TAGS[t]!.label(r) }}</span>
+                      <span v-if="overAvailable(r)" class="rounded-full bg-danger-soft px-2 py-0.5 text-[11px] font-semibold text-danger">acima do estoque</span>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="text-[12px] text-ink-3">
+          Cálculo: ritmo de vendas de cada variação ({{ opts.base_days === 60 ? 'com mais peso nos últimos 30 dias' : 'últimos 30 dias' }}) × {{ opts.cover_days }} dias, menos o que já está no Full,
+          limitado ao estoque disponível. Nada é enviado nem gravado: baixe a planilha para montar o envio no Mercado Livre.
+        </p>
+      </div>
+
+      <!-- rodapé -->
+      <div class="flex flex-wrap items-center gap-2 border-t border-line bg-surface px-5 py-3">
+        <span class="text-[13px] text-ink-2"><strong class="text-ink">{{ summary.units }}</strong> unidades em <strong class="text-ink">{{ summary.variations }}</strong> variações</span>
+        <button type="button" class="btn-secondary ml-auto h-9 gap-1" :disabled="!summary.missing || !!downloading" data-test="envio-full-compra" @click="download('compra')">
+          <ArrowDownTrayIcon class="h-4 w-4" aria-hidden="true" /> {{ downloading === 'compra' ? 'Gerando…' : 'Baixar lista de compra' }}
+        </button>
+        <button type="button" class="btn-primary h-9 gap-1" :disabled="!summary.units || !!downloading" data-test="envio-full-planilha" @click="download('envio')">
+          <ArrowDownTrayIcon class="h-4 w-4" aria-hidden="true" /> {{ downloading === 'envio' ? 'Gerando…' : 'Baixar planilha do envio' }}
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
