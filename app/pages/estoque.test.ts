@@ -6,6 +6,7 @@ import { useSessionStore } from '../stores/session'
 /** Estoque › Full: colunas ordenáveis, com Sugerido decrescente ao abrir (pedido do usuário em 24/11/2026). */
 const api = vi.fn()
 vi.stubGlobal('useNuxtApp', () => ({ $api: api }))
+vi.stubGlobal('useRoute', () => ({ query: {} }))
 vi.mock('../composables/useToast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
 
 const EstoquePage = (await import('./estoque.vue')).default

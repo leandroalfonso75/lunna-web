@@ -90,7 +90,8 @@ export function accountItems(user: { role?: string; platform_admin?: boolean } |
 export const QUICK_ACTIONS: NavItem[] = [
   { to: '/produtos/ia/novo', label: 'Criar Produto com IA', icon: SparklesIcon, keywords: 'novo cadastro kit variações' },
   { to: '/perguntas', label: 'Responder perguntas', icon: QuestionMarkCircleIcon, keywords: 'atender' },
-  { to: '/vendas?period=today', label: 'Vendas de hoje', icon: ShoppingBagIcon, keywords: 'hoje pedidos' }
+  { to: '/vendas?period=today', label: 'Vendas de hoje', icon: ShoppingBagIcon, keywords: 'hoje pedidos' },
+  { to: '/estoque?envio=1', label: 'Montar envio Full', icon: ArchiveBoxIcon, keywords: 'fulfillment reposição plano envio' }
 ]
 
 export function isActivePath(path: string, to: string): boolean {

@@ -28,6 +28,7 @@ import type { StockDepotResponse, StockFullResponse, StockFullRow } from '../typ
  */
 const { $api } = useNuxtApp()
 const session = useSessionStore()
+const route = useRoute()
 const header = usePageHeader()
 const toast = useToast()
 
@@ -92,7 +93,9 @@ watch(tab, () => { openRow.value = null; void load() })
 watch(() => session.generalAccountId, () => void load())
 // "Montar envio Full" (16/12/2026): com os anúncios desta lista (uma conta por vez)
 const fullPlanOpen = ref(false)
-const fullPlanAccount = computed(() => (session.generalAccountId === 'all' ? null : session.generalAccountId))
+// 16/12/2026: com "Todas as contas" o botão sumia; agora vale a conta escolhida no menu (o painel mostra qual)
+const fullPlanAccount = computed(() => (session.generalAccountId === 'all' ? session.selectedAccountId : session.generalAccountId))
+onMounted(() => { if (route.query.envio === '1') { tab.value = 'full'; fullPlanOpen.value = true } })
 // abre vazio: o usuário busca e escolhe o(s) anúncio(s) no próprio painel (16/12/2026)
 const fullPlanItems: string[] = []
 
