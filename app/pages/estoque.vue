@@ -93,7 +93,8 @@ watch(() => session.generalAccountId, () => void load())
 // "Montar envio Full" (16/12/2026): com os anúncios desta lista (uma conta por vez)
 const fullPlanOpen = ref(false)
 const fullPlanAccount = computed(() => (session.generalAccountId === 'all' ? null : session.generalAccountId))
-const fullPlanItems = computed(() => (fullPlanAccount.value ? [...new Set((full.value?.rows ?? []).map((r) => r.item_id).filter((x): x is string => !!x))] : []))
+// abre vazio: o usuário busca e escolhe o(s) anúncio(s) no próprio painel (16/12/2026)
+const fullPlanItems: string[] = []
 
 async function syncFull() {
   try {
@@ -234,8 +235,8 @@ watchEffect(() => {
       </div>
       <div v-if="isNew" class="flex flex-wrap items-center gap-2">
         <NvChips :chips="fullChips" :model-value="fullFilters.view" label="Mostrar" test-prefix="full" @update:model-value="(v) => { fullFilters.view = v; fullFilters.page = 1; reload() }" />
-        <button v-if="fullPlanItems.length" type="button" class="btn-primary ml-auto" data-test="envio-full-estoque" @click="fullPlanOpen = true">Montar envio Full</button>
-        <button v-if="session.isAdmin" type="button" class="btn-secondary" :class="fullPlanItems.length ? '' : 'ml-auto'" @click="syncFull">Reler do Mercado Livre</button>
+        <button v-if="fullPlanAccount" type="button" class="btn-primary ml-auto" data-test="envio-full-estoque" @click="fullPlanOpen = true">Montar envio Full</button>
+        <button v-if="session.isAdmin" type="button" class="btn-secondary" :class="fullPlanAccount ? '' : 'ml-auto'" @click="syncFull">Reler do Mercado Livre</button>
       </div>
       <div v-else class="flex flex-wrap items-center gap-2">
         <button v-for="v in FULL_VIEWS" :key="v.value" type="button" class="rounded-md px-2.5 py-1 text-[13px]"

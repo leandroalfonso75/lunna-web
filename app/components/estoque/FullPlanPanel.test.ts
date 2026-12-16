@@ -6,7 +6,9 @@ import { useSessionStore } from '../../stores/session'
 /** "Montar envio Full" (16/12/2026): ajustes recalculam na API; "Enviar" editável recalcula o resumo na tela. */
 const row = (sku: string, over = {}) => ({ item_id: `MLB-${sku}`, group: 'Stick', title: `Stick ${sku}`, sku, thumbnail: null, status: 'active', logistic_type: null,
   sales_period: 3, sales_30d: 3, sales_60d: 3, per_day: 0.1, full_stock: 0, available: 10, suggested: 3, send: 3, missing: 0, unit_cost: 10, tags: ['enviar'], ...over })
-const api = vi.fn(async (url: string, _opts: Record<string, unknown>) => (url === '/api/full_plan'
+const api = vi.fn(async (url: string, _opts: Record<string, unknown>) => (url === '/api/full_plan/search'
+  ? { results: [{ item_id: 'MLB-X', family_id: 'F2', title: 'Escova', sku: null, thumbnail: null, variations: 3 }] }
+  : url === '/api/full_plan'
   ? { stock_source: 'erp', summary: {}, rows: [row('A'), row('B', { suggested: 2, send: 2, missing: 4, available: 2, tags: ['enviar', 'falta'] }), row('C', { sales_period: 0, suggested: 0, send: 0, tags: ['sem_venda'] })] }
   : new Blob(['x'])))
 vi.stubGlobal('useNuxtApp', () => ({ $api: api }))
@@ -45,5 +47,22 @@ describe('FullPlanPanel', () => {
     await flushPromises()
     const call = api.mock.calls.find((c) => c[0] === '/api/full_plan/sheet')!
     expect((call[1] as { body: { rows: { sku: string; send: number }[] } }).body.rows.find((r) => r.sku === 'A')!.send).toBe(7)
+  })
+  it('abre vazio, busca e adiciona um anúncio (um ou vários), e tira do plano', async () => {
+    const w = mount(FullPlanPanel, { props: { itemIds: [], accountId: 'acc' } })
+    await flushPromises()
+    expect(api).not.toHaveBeenCalledWith('/api/full_plan', expect.anything())
+    expect(w.text()).toContain('Nenhum anúncio no plano')
+    await w.get('[data-test="envio-full-busca"]').setValue('escova')
+    await new Promise((r) => setTimeout(r, 400))
+    await flushPromises()
+    expect(api).toHaveBeenCalledWith('/api/full_plan/search', { query: { account_id: 'acc', q: 'escova' } })
+    await w.get('[data-test="envio-full-resultado"]').trigger('click')
+    await flushPromises()
+    expect(api.mock.calls.at(-1)![1]).toMatchObject({ body: { item_ids: ['MLB-X'] } })
+    expect(w.findAll('[data-test="envio-full-anuncio"]')).toHaveLength(1)
+    await w.get('[data-test="envio-full-anuncio-tirar"]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-test="envio-full-anuncio"]')).toHaveLength(0)
   })
 })

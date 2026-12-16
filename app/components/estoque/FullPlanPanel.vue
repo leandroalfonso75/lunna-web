@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDownTrayIcon, ChevronDownIcon, ChevronRightIcon, PhotoIcon, TruckIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { ArrowDownTrayIcon, ChevronDownIcon, ChevronRightIcon, MagnifyingGlassIcon, PhotoIcon, PlusIcon, TruckIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, reactive, ref, watch } from 'vue'
 import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
@@ -15,7 +15,7 @@ const props = defineProps<{ itemIds: string[]; accountId?: string | null }>()
 const emit = defineEmits<{ close: [] }>()
 
 interface Row {
-  item_id: string; group: string; title: string; sku: string | null; thumbnail: string | null; status: string; logistic_type: string | null
+  item_id: string; family_id?: string | null; group: string; title: string; sku: string | null; thumbnail: string | null; status: string; logistic_type: string | null
   sales_period: number; sales_30d: number; sales_60d: number; per_day: number; full_stock: number; available: number | null
   suggested: number; send: number; missing: number; unit_cost: number | null; tags: string[]
 }
@@ -36,19 +36,58 @@ const sort = ref<'vendidos' | 'sku' | 'enviar'>('vendidos')
 const closed = reactive<Record<string, boolean>>({})
 const downloading = ref<string | null>(null)
 
+// anúncios do plano (16/12/2026, pedido do dono): um ou vários, escolhidos aqui mesmo pela busca; recalcula ao mudar
+interface Pick { item_id: string; family_id: string | null; title: string; sku: string | null; thumbnail: string | null; variations: number }
+const picked = ref<Pick[]>(props.itemIds.map((id) => ({ item_id: id, family_id: null, title: id, sku: null, thumbnail: null, variations: 1 })))
+const ids = computed(() => picked.value.map((p) => p.item_id))
+const query = ref('')
+const results = ref<Pick[]>([])
+const searching = ref(false)
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+watch(query, (q) => {
+  if (searchTimer) clearTimeout(searchTimer)
+  if (q.trim().length < 2) { results.value = []; return }
+  searchTimer = setTimeout(async () => {
+    searching.value = true
+    try {
+      results.value = (await $api<{ results: Pick[] }>('/api/full_plan/search', { query: { account_id: accountId.value, q: q.trim() } })).results
+    } catch {
+      results.value = []
+    } finally {
+      searching.value = false
+    }
+  }, 300)
+})
+const isPicked = (r: Pick) => picked.value.some((p) => p.item_id === r.item_id || (r.family_id && p.family_id === r.family_id))
+function add(r: Pick) {
+  if (!isPicked(r)) picked.value = [...picked.value, r]
+  query.value = ''
+  results.value = []
+}
+function remove(p: Pick) {
+  picked.value = picked.value.filter((x) => x !== p)
+}
+
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    plan.value = await $api<Plan>('/api/full_plan', { method: 'POST', query: { account_id: accountId.value }, body: { item_ids: props.itemIds, ...opts } })
+    if (!ids.value.length) { plan.value = null; return }
+    plan.value = await $api<Plan>('/api/full_plan', { method: 'POST', query: { account_id: accountId.value }, body: { item_ids: ids.value, ...opts } })
     Object.keys(edited).forEach((k) => delete edited[k])
+    // os nomes dos anúncios escolhidos vêm do cálculo (quem veio da lista de Anúncios chega só com o número)
+    picked.value = picked.value.map((p) => {
+      const r = plan.value!.rows.find((x) => x.item_id === p.item_id)
+      return r && p.title === p.item_id ? { ...p, title: r.group, family_id: r.family_id ?? null, thumbnail: r.thumbnail, variations: plan.value!.rows.filter((x) => x.group === r.group).length } : p
+    })
   } catch (err) {
     error.value = apiErrorMessage(err, 'Não foi possível montar o envio agora.')
   } finally {
     loading.value = false
   }
 }
-watch(() => [opts.cover_days, opts.base_days, opts.zero_sales, props.itemIds.join(',')], load, { immediate: true })
+// chave em texto: o nome dos anúncios é preenchido depois do cálculo e não pode recalcular de novo (evita laço)
+watch(() => `${opts.cover_days}|${opts.base_days}|${opts.zero_sales}|${ids.value.join(',')}`, load, { immediate: true })
 
 const keyOf = (r: Row) => r.item_id
 const need = (r: Row) => r.suggested + r.missing
@@ -147,12 +186,41 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
         <TruckIcon class="h-6 w-6 text-primary" aria-hidden="true" />
         <div class="min-w-0 flex-1">
           <p class="text-[17px] font-semibold text-ink">Montar envio Full</p>
-          <p class="truncate text-[12px] text-ink-3">{{ accountName }} · {{ itemIds.length }} {{ itemIds.length === 1 ? 'anúncio' : 'anúncios' }} (as variações entram sozinhas) · estoque {{ plan?.stock_source === 'lunna' ? 'do Lunna' : 'do ERP' }}</p>
+          <p class="truncate text-[12px] text-ink-3">{{ accountName }} · {{ picked.length }} {{ picked.length === 1 ? 'anúncio' : 'anúncios' }} (as variações entram sozinhas) · estoque {{ plan?.stock_source === 'lunna' ? 'do Lunna' : 'do ERP' }}</p>
         </div>
         <button type="button" class="rounded-card p-2 text-ink-2 hover:bg-surface-2" aria-label="Fechar" data-test="envio-full-fechar" @click="emit('close')"><XMarkIcon class="h-5 w-5" /></button>
       </div>
 
       <div class="flex-1 space-y-4 overflow-y-auto p-5">
+        <!-- anúncios do plano: escolhidos como etiquetas; a busca adiciona -->
+        <div class="space-y-2" data-test="envio-full-anuncios">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span v-for="p in picked" :key="p.item_id" class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-primary bg-primary-soft py-0.5 pl-1 pr-1.5 text-[13px] text-ink" data-test="envio-full-anuncio">
+              <img v-if="p.thumbnail" :src="p.thumbnail" alt="" class="h-6 w-6 rounded-full object-contain" />
+              <span class="max-w-[260px] truncate" :title="p.title">{{ p.title }}</span>
+              <span v-if="p.variations > 1" class="text-[11px] text-ink-3">{{ p.variations }} var.</span>
+              <button type="button" class="rounded-full p-0.5 text-ink-3 hover:bg-white hover:text-danger" :aria-label="`Tirar ${p.title} do plano`" data-test="envio-full-anuncio-tirar" @click="remove(p)"><XMarkIcon class="h-3.5 w-3.5" /></button>
+            </span>
+            <span v-if="!picked.length" class="text-[13px] text-ink-3">Nenhum anúncio no plano. Busque abaixo e adicione um ou mais.</span>
+          </div>
+          <div class="relative max-w-xl">
+            <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
+            <input v-model="query" type="search" class="input h-9 pl-9" placeholder="Adicionar anúncio: título, SKU, número do anúncio (MLB) ou do grupo" aria-label="Buscar anúncio para o plano" data-test="envio-full-busca" />
+            <div v-if="query.trim().length >= 2" class="absolute left-0 right-0 top-10 z-10 max-h-80 overflow-y-auto rounded-card border border-line bg-surface p-1 shadow-lift" data-test="envio-full-resultados">
+              <p v-if="searching && !results.length" class="px-3 py-2 text-[13px] text-ink-3">Buscando…</p>
+              <p v-else-if="!results.length" class="px-3 py-2 text-[13px] text-ink-3">Nenhum anúncio encontrado nesta conta.</p>
+              <button v-for="r in results" :key="r.item_id" type="button" class="flex w-full items-center gap-2 rounded-card px-2 py-1.5 text-left text-[13px] hover:bg-surface-2 disabled:opacity-50"
+                      :disabled="isPicked(r)" data-test="envio-full-resultado" @click="add(r)">
+                <img v-if="r.thumbnail" :src="r.thumbnail" alt="" class="h-8 w-8 rounded object-contain" />
+                <PhotoIcon v-else class="h-8 w-8 text-ink-3" aria-hidden="true" />
+                <span class="min-w-0 flex-1"><span class="block truncate text-ink">{{ r.title }}</span>
+                  <span class="block text-[11px] text-ink-3">{{ r.variations > 1 ? `${r.variations} variações` : r.sku ?? r.item_id }}<template v-if="r.family_id"> · grupo {{ r.family_id }}</template></span></span>
+                <span class="shrink-0 text-[12px] font-semibold" :class="isPicked(r) ? 'text-ink-3' : 'text-primary'"><template v-if="isPicked(r)">no plano</template><template v-else><PlusIcon class="inline h-4 w-4" aria-hidden="true" /> adicionar</template></span>
+              </button>
+            </div>
+          </div>
+        </div>
+
         <!-- ajustes -->
         <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]" data-test="envio-full-ajustes">
           <div class="flex items-center gap-1.5"><span class="text-ink-3">Cobrir</span>
