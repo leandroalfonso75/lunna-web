@@ -19,4 +19,13 @@ describe('VariationsDialog', () => {
     expect(w.get('[data-test="so-este"]').text()).toBe('Confirmar')
     expect(w.get('[data-test="aviso-caixa"]').text()).toContain('3 minutos')
   })
+
+  it('pergunta e botões próprios (guia Sem promoção)', async () => {
+    const w = mount(VariationsDialog, { props: { title: 'Aplicar melhor oferta', message: 'x', siblings: [{ item_id: 'MLB2', title: 'BR02' }, { item_id: 'MLB3', title: 'BR03' }],
+      question: 'Aplicar às demais variações sem promoção deste anúncio?', onlyLabel: 'Só esta variação', allLabel: 'Sim, também às 2 sem promoção' } })
+    expect(w.get('[data-test="pergunta-variacoes"]').text()).toBe('Aplicar às demais variações sem promoção deste anúncio?')
+    expect(w.get('[data-test="so-este"]').text()).toBe('Só esta variação')
+    await w.get('[data-test="aplicar-todas"]').trigger('click')
+    expect(w.emitted('choose')?.[0]).toEqual([true])
+  })
 })

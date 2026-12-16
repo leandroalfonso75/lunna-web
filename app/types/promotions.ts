@@ -157,6 +157,17 @@ export interface PromotionItemRow {
   /** "Ciente, nada a ser feito": fora da guia "Para revisar" (fica na guia "Ciente") enquanto seguir em revisão. */
   review_dismissed?: boolean
   drop_ref?: PromotionDropRefInfo | null
+  /** Guia "Sem promoção" (16/12/2026): só nos anúncios sem promoção de preço hoje. */
+  no_promo?: PromotionNoPromo | null
+}
+
+/** Por que o anúncio está sem promoção e a melhor oferta barrada (o "Aplicar mesmo assim"). */
+export interface PromotionNoPromo {
+  code: 'sem_custo' | 'programado' | 'manual' | 'proxima_rodada' | 'prejuizo' | 'minima' | 'sem_ofertas' | 'catalogo' | 'limites'
+  text: string
+  offers: number
+  reasons: { reason: string; offers: number }[]
+  blocked: { promotion_id: string | null; type: string; label: string; name: string | null; price: number; margin_pct: number | null; reason: string | null; shortfall: string | null } | null
 }
 
 /** Produto com variações: uma linha para o produto pai (Olist) e os anúncios de todas as variações dentro. */

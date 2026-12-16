@@ -69,6 +69,12 @@ export function createPromotionsClient(api: ApiFn) {
         method: 'POST', query: { account_id: accountId }, body: alsoItemIds.length ? { also_item_ids: alsoItemIds } : {}
       })
     },
+    /** Guia "Sem promoção": "Aplicar melhor oferta" (best) ou "Aplicar mesmo assim" (force) no anúncio e nas outras variações sem promoção. */
+    noPromoApply(accountId: string, itemId: string, mode: 'best' | 'force', alsoItemIds: string[] = []): Promise<{ results: { item_id: string; ok: boolean; message: string }[] }> {
+      return api(`/api/promotions/items/${itemId}/no_promo_apply`, {
+        method: 'POST', query: { account_id: accountId }, body: alsoItemIds.length ? { mode, also_item_ids: alsoItemIds } : { mode }
+      })
+    },
     /** CSV com todas as promoções da Central e os anúncios de cada uma (ativos e candidatos). */
     export(accountId: string): Promise<Blob> {
       return api('/api/promotions/export', { query: { account_id: accountId }, responseType: 'blob' })

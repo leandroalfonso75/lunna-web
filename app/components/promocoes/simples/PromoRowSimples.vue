@@ -11,10 +11,17 @@ import type { PromotionItemRow } from '../../../types/promotions'
  * só, com uma frase do que o Lunna vai fazer. Tudo o mais (ofertas, custos, limites, escolher outra) fica no detalhe,
  * que abre ao clicar.
  */
-const props = defineProps<{ row: PromotionItemRow; selected: boolean; nested?: boolean; isAdmin?: boolean; busy?: boolean }>()
-/** dismiss/undismiss: "Ciente, nada a fazer" (e desfazer); resolve: "Resolvido, aplicar promoção" (sem custo). */
-const emit = defineEmits<{ toggle: []; dismiss: []; undismiss: []; resolve: [] }>()
-const canDismiss = computed(() => (props.row.needs ?? []).some((n) => n === 'limites' || n === 'prejuizo' || n === 'catalogo'))
+const props = defineProps<{ row: PromotionItemRow; selected: boolean; nested?: boolean; isAdmin?: boolean; busy?: boolean; noPromo?: boolean }>()
+/**
+ * dismiss/undismiss: "Ciente, nada a fazer" (e desfazer); resolve: "Resolvido, aplicar promoção" (sem custo).
+ * Na guia "Sem promoção" (noPromo, 16/12/2026): best = "Aplicar melhor oferta"; force = "Aplicar mesmo assim".
+ */
+const emit = defineEmits<{ toggle: []; dismiss: []; undismiss: []; resolve: []; best: []; force: [] }>()
+/** Guia "Sem promoção": o motivo e as ações dela. */
+const np = computed(() => (props.noPromo && !props.row.current ? props.row.no_promo ?? null : null))
+const canBest = computed(() => !!np.value && !!props.row.best)
+const canForce = computed(() => !!np.value && !props.row.best && !!np.value.blocked)
+const canDismiss = computed(() => !!np.value || (props.row.needs ?? []).some((n) => n === 'limites' || n === 'prejuizo' || n === 'catalogo'))
 const canResolve = computed(() => (props.row.needs ?? []).includes('sem_custo'))
 const canUndo = computed(() => state.value === 'dismissed')
 
@@ -106,7 +113,14 @@ const limitText = computed(() => {
       </template>
     </td>
 
-    <td>
+    <td v-if="np" data-test="motivo-sem-promocao">
+      <span class="badge-warning !whitespace-normal">Sem promoção</span>
+      <p class="mt-1 text-[13px] leading-snug text-ink-2">{{ np.text }}</p>
+      <p v-if="canForce && np.blocked" class="mt-1 text-[12px] leading-snug text-ink-3" data-test="oferta-mesmo-assim">
+        Mais perto: {{ np.blocked.name || np.blocked.label }} a {{ brl(np.blocked.price) }}<template v-if="np.blocked.margin_pct !== null"> ({{ pct(np.blocked.margin_pct) }})</template><template v-if="np.blocked.shortfall"> · {{ np.blocked.shortfall }}</template>
+      </p>
+    </td>
+    <td v-else>
       <span :class="SIMPLE_BADGE[state]" class="!whitespace-normal" data-test="situacao-simples">{{ SIMPLE_LABEL[state] }}</span>
       <p v-if="note" class="mt-1 text-[13px] leading-snug text-ink-2">{{ note }}</p>
     </td>
@@ -115,6 +129,12 @@ const limitText = computed(() => {
       <div class="flex flex-col items-end gap-1.5">
         <button v-if="isAdmin && canResolve" type="button" class="nbtn-success nbtn-sm" :disabled="busy" data-test="resolvido-aplicar" @click.stop="emit('resolve')">
           <span v-if="busy" class="nbtn-spin" aria-hidden="true" />{{ busy ? 'Aplicando…' : 'Resolvido, aplicar promoção' }}
+        </button>
+        <button v-if="isAdmin && canBest" type="button" class="nbtn-success nbtn-sm" :disabled="busy" data-test="aplicar-melhor" @click.stop="emit('best')">
+          <span v-if="busy" class="nbtn-spin" aria-hidden="true" />{{ busy ? 'Aplicando…' : 'Aplicar melhor oferta' }}
+        </button>
+        <button v-if="isAdmin && canForce" type="button" class="nbtn-primary nbtn-sm" :disabled="busy" data-test="aplicar-mesmo-assim" @click.stop="emit('force')">
+          <span v-if="busy" class="nbtn-spin" aria-hidden="true" />{{ busy ? 'Aplicando…' : 'Aplicar mesmo assim' }}
         </button>
         <button v-if="isAdmin && canDismiss" type="button" class="nbtn-secondary nbtn-sm" :disabled="busy" data-test="ciente" @click.stop="emit('dismiss')">
           Ciente, nada a fazer

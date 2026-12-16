@@ -13,6 +13,11 @@ const props = defineProps<{
   warning?: string
   siblings: { item_id: string; title: string }[]
   busy?: boolean
+  /** Pergunta sobre as outras variações (padrão: "na mesma situação"). */
+  question?: string
+  /** Rótulos dos botões (padrão: "Só este" e "Aplicar a todas (N)"). */
+  onlyLabel?: string
+  allLabel?: string
 }>()
 const emit = defineEmits<{ choose: [all: boolean]; cancel: [] }>()
 
@@ -30,8 +35,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <p class="mt-1 text-[14px] text-ink-2">{{ message }}</p>
       <p v-if="warning" class="mt-3 rounded-[10px] border border-warning bg-warning-soft px-3 py-2 text-[14px] text-ink" role="note" data-test="aviso-caixa">{{ warning }}</p>
       <template v-if="siblings.length">
-        <p class="mt-3 text-[14px] font-semibold text-ink">
-          {{ siblings.length === 1 ? 'Outra variação do produto está' : `Outras ${siblings.length} variações do produto estão` }} na mesma situação:
+        <p class="mt-3 text-[14px] font-semibold text-ink" data-test="pergunta-variacoes">
+          <template v-if="question">{{ question }}</template>
+          <template v-else>{{ siblings.length === 1 ? 'Outra variação do produto está' : `Outras ${siblings.length} variações do produto estão` }} na mesma situação:</template>
         </p>
         <ul class="mt-1 max-h-44 space-y-1 overflow-y-auto rounded-[10px] bg-surface-2 p-2 text-[13px] text-ink-2">
           <li v-for="s in siblings" :key="s.item_id" class="truncate" :title="s.title"><span class="text-ink-3">{{ s.item_id }}</span> · {{ s.title }}</li>
@@ -40,10 +46,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <div class="mt-4 flex flex-wrap justify-end gap-2">
         <button type="button" class="nbtn-ghost" :disabled="busy" @click="emit('cancel')">Cancelar</button>
         <button type="button" :class="siblings.length ? 'nbtn-secondary' : 'nbtn-primary'" :disabled="busy" data-test="so-este" @click="emit('choose', false)">
-          <span v-if="busy" class="nbtn-spin" aria-hidden="true" />{{ siblings.length ? 'Só este' : 'Confirmar' }}
+          <span v-if="busy" class="nbtn-spin" aria-hidden="true" />{{ siblings.length ? (onlyLabel ?? 'Só este') : 'Confirmar' }}
         </button>
         <button v-if="siblings.length" type="button" class="nbtn-primary" :disabled="busy" data-test="aplicar-todas" @click="emit('choose', true)">
-          Aplicar a todas ({{ siblings.length + 1 }})
+          {{ allLabel ?? `Aplicar a todas (${siblings.length + 1})` }}
         </button>
       </div>
     </div>
