@@ -333,6 +333,8 @@ const checks = computed(() => pub.value?.checks ?? { ok: false, pending: [], war
 const grouped = computed(() => {
   const g: Record<string, string[]> = {}
   for (const c of checks.value.pending) (g[c.section] ??= []).push(c.message)
+  // o card de estoque fica na tela enquanto houver variação sem estoque (os campos não somem ao preencher)
+  if (editable.value && noStock.value.length && !g.estoque) g.estoque = []
   return g
 })
 const SECTION_ANCHOR: Record<string, string> = { conta: 'sec-conta', categoria: 'sec-categoria', anuncios: 'sec-anuncios', descricao: 'sec-descricao', ficha: 'sec-ficha', embalagem: 'sec-embalagem', garantia: 'sec-garantia', regulatorio: 'sec-garantia', promocao: 'sec-promocao', fotos: 'sec-fotos', estoque: 'sec-anuncios' }
@@ -356,6 +358,16 @@ const account = computed(() => ctx.value?.channels[0]?.accounts.find((a) => a.id
 const mlBlocked = computed(() => !!validation.value && !validation.value.ok)
 // Estoque na própria tela (14/12/2026): anúncio sem estoque do Lunna ganha um campo aqui, sem sair e sem perder o que foi feito
 const noStock = computed(() => (ctx.value?.slots ?? []).filter((sl) => !(Number(sl.stock) > 0)))
+// variações sem estoque (16/12/2026): campo de estoque a publicar no card de pendências; a lista não some ao digitar
+const stockPending = computed(() => noStock.value)
+const stockFromErp = computed(() => noStock.value.some((sl) => sl.stock_source === 'erp'))
+function setPublishStock(key: string, raw: string) {
+  const n = Math.floor(Number(raw))
+  const next = { ...(form.publish_stock ?? {}) }
+  if (n > 0) next[key] = n
+  else delete next[key]
+  form.publish_stock = next
+}
 // "Aplicar estoque de 1 unidade em cada variação sem estoque e zerar após a publicação" (15/12/2026, pedido do dono)
 async function setOneThenZero(on: boolean) {
   form.stock_one_then_zero = on
@@ -881,28 +893,23 @@ watchEffect(() => {
           <span v-else-if="checks.ok" class="inline-flex items-center gap-1 text-[13px] font-semibold text-success"><CheckCircleIcon class="h-5 w-5" aria-hidden="true" /> Tudo certo para publicar</span>
           <span v-else class="text-[13px] font-semibold text-danger">{{ checks.pending.length }} {{ checks.pending.length === 1 ? 'pendência' : 'pendências' }}</span>
         </div>
-        <div v-if="!checks.ok" class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          <div v-for="(msgs, sec) in grouped" :key="sec" class="rounded-card border border-danger bg-danger-soft p-3" :data-test="`pendencias-${sec}`">
+        <div v-if="!checks.ok || (editable && noStock.length)" class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div v-for="(msgs, sec) in grouped" :key="sec" class="rounded-card border p-3" :class="[msgs.length ? 'border-danger bg-danger-soft' : 'border-line bg-surface-2', sec === 'estoque' && editable ? 'md:col-span-2' : '']" :data-test="`pendencias-${sec}`">
             <button type="button" class="btn-link text-[13px] font-semibold" @click="goTo(String(sec))">{{ SECTION_LABELS[sec] ?? sec }}</button>
-            <ul class="mt-1 list-disc space-y-0.5 pl-4 text-[12px] text-ink">
+            <!-- estoque (16/12/2026, pedido do dono): o estoque a publicar ao lado de cada variação, só para este anúncio -->
+            <template v-if="sec === 'estoque' && editable">
+              <p class="mt-1 text-[12px] text-ink-2">Informe o estoque a publicar no Mercado Livre (vale só para este anúncio; não muda o estoque do Lunna nem do ERP e não é zerado depois). Ou use a caixa abaixo.</p>
+              <ul class="mt-2 space-y-1.5">
+                <li v-for="sl in stockPending" :key="sl.key" class="flex items-center gap-2 text-[12px] text-ink" :data-test="`estoque-publicar-${sl.key}`">
+                  <span class="min-w-0 flex-1 truncate">{{ sl.name ? `Variação ${sl.name}` : 'Produto' }}<span v-if="sl.sku" class="ml-1 font-mono text-[11px] text-ink-3">{{ sl.sku }}</span></span>
+                  <input :value="form.publish_stock?.[sl.key] ?? ''" type="number" min="1" step="1" inputmode="numeric" class="input h-8 w-24 text-right" placeholder="estoque"
+                         :aria-label="`Estoque a publicar ${sl.name ?? ''}`" :data-test="`estoque-publicar-campo-${sl.key}`" @input="setPublishStock(sl.key, ($event.target as HTMLInputElement).value)" />
+                </li>
+              </ul>
+            </template>
+            <ul v-else class="mt-1 list-disc space-y-0.5 pl-4 text-[12px] text-ink">
               <li v-for="m in msgs" :key="m">{{ m }}</li>
             </ul>
-          </div>
-        </div>
-        <div v-if="noStock.length && editable" class="space-y-2 rounded-card border border-warning bg-warning-soft p-3" data-test="anunciar-estoque">
-          <p class="text-[13px] font-semibold text-ink">Estoque para publicar</p>
-          <p class="text-[12px] text-ink-2">Informe aqui o estoque e salve: ele vai para o cadastro do produto e o Publicar é liberado, sem sair desta tela.</p>
-          <div class="flex flex-wrap items-end gap-3">
-            <template v-for="sl in noStock" :key="sl.key">
-              <label v-if="sl.stock_source !== 'erp'" class="flex flex-col gap-1 text-[12px] text-ink-2" :data-test="`anunciar-estoque-${sl.key}`">
-                {{ sl.name ? `Variação ${sl.name}` : 'Produto' }}<span v-if="sl.sku" class="font-mono text-[11px] text-ink-3">{{ sl.sku }}</span>
-                <input v-model="stockDraft[sl.key]" type="number" min="1" step="1" inputmode="numeric" class="input h-9 w-28 text-right" placeholder="0" />
-              </label>
-              <p v-else class="max-w-sm text-[12px] text-ink-2" :data-test="`anunciar-estoque-erp-${sl.key}`">
-                <strong>{{ sl.name ? `Variação ${sl.name}` : 'Produto' }}</strong> ({{ sl.sku }}): o estoque vem do ERP. Lance a entrada no Olist; o Lunna atualiza em até 3 minutos e a pendência sai sozinha.
-              </p>
-            </template>
-            <button v-if="noStock.some((sl) => sl.stock_source !== 'erp')" type="button" class="btn-primary h-9" :disabled="savingStock" data-test="anunciar-estoque-salvar" @click="saveStock">{{ savingStock ? 'Salvando…' : 'Salvar estoque' }}</button>
           </div>
         </div>
         <label v-if="(noStock.length || form.stock_one_then_zero) && editable" class="flex items-start gap-2 rounded-card border border-line bg-surface-2 p-3 text-[13px]" data-test="anunciar-estoque-um-zerar">
@@ -910,8 +917,9 @@ watchEffect(() => {
           <span>
             <span class="font-semibold text-ink">Aplicar estoque de 1 unidade em cada variação sem estoque e zerar após a publicação</span>
             <span class="block text-[12px] text-ink-2">
-              Publica todas as variações, com e sem estoque ({{ noStock.length }} sem estoque). As sem estoque vão com 1 unidade no Mercado Livre e, logo depois de criadas,
+              Vale para as variações sem estoque cujo campo acima ficou vazio ({{ stockPending.filter((sl) => !form.publish_stock?.[sl.key]).length }}). Elas vão com 1 unidade no Mercado Livre e, logo depois de criadas,
               o Lunna zera o estoque delas lá (só delas; o estoque do Lunna e do ERP não muda). Nesses segundos alguém pode comprar uma unidade; se o Lunna não conseguir zerar, avisa no resultado da publicação.
+              <template v-if="stockFromErp"> Atenção: se esta conta do Mercado Livre também estiver ligada ao ERP, o ERP pode depois atualizar o estoque do anúncio com o dele.</template>
             </span>
           </span>
         </label>
