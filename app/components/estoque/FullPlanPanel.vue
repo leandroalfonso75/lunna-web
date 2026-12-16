@@ -58,8 +58,58 @@ watch(query, (q) => {
     }
   }, 300)
 })
+// passo 1 (16/12/2026, pedido do dono): os anúncios da conta com sugestão de envio, para marcar; depois "Avançar"
+interface Candidate extends Pick { sales_period: number; full_stock: number; available: number; suggested: number; missing: number }
+const step = ref<'escolher' | 'plano'>(props.itemIds.length ? 'plano' : 'escolher')
+const candidates = ref<Candidate[]>([])
+const extras = ref<Pick[]>([])
+const chosen = ref<string[]>([])
+const loadingCands = ref(false)
+const candFilter = ref('')
+const addOpen = ref(false)
+async function loadCandidates() {
+  loadingCands.value = true
+  try {
+    candidates.value = (await $api<{ candidates: Candidate[] }>('/api/full_plan/candidates', { query: { account_id: accountId.value } })).candidates
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível carregar as sugestões.'))
+  } finally {
+    loadingCands.value = false
+  }
+}
+if (step.value === 'escolher') void loadCandidates()
+const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+const listed = computed(() => {
+  const q = norm(candFilter.value.trim())
+  const all: (Candidate | Pick)[] = [...extras.value, ...candidates.value]
+  return q ? all.filter((c) => norm(`${c.title} ${c.item_id} ${c.family_id ?? ''} ${c.sku ?? ''}`).includes(q)) : all
+})
+const allChosen = computed(() => listed.value.length > 0 && listed.value.every((c) => chosen.value.includes(c.item_id)))
+function toggleChoice(id: string, on: boolean) { chosen.value = on ? [...new Set([...chosen.value, id])] : chosen.value.filter((x) => x !== id) }
+function toggleAll(on: boolean) { listed.value.forEach((c) => toggleChoice(c.item_id, on)) }
+function addExtra(r: Pick) {
+  if (![...extras.value, ...candidates.value].some((c) => c.item_id === r.item_id || (r.family_id && c.family_id === r.family_id))) extras.value = [r, ...extras.value]
+  const same = [...extras.value, ...candidates.value].find((c) => c.item_id === r.item_id || (r.family_id && c.family_id === r.family_id))
+  toggleChoice(same?.item_id ?? r.item_id, true)
+  query.value = ''
+  results.value = []
+  addOpen.value = false
+}
+function advance() {
+  const all: (Candidate | Pick)[] = [...extras.value, ...candidates.value]
+  picked.value = chosen.value.map((id) => all.find((c) => c.item_id === id)).filter((c): c is Pick => !!c)
+    .map((c) => ({ item_id: c.item_id, family_id: c.family_id, title: c.title, sku: c.sku, thumbnail: c.thumbnail, variations: c.variations }))
+  step.value = 'plano'
+}
+function back() {
+  chosen.value = picked.value.map((p) => p.item_id)
+  if (!candidates.value.length) void loadCandidates()
+  step.value = 'escolher'
+}
+
 const isPicked = (r: Pick) => picked.value.some((p) => p.item_id === r.item_id || (r.family_id && p.family_id === r.family_id))
 function add(r: Pick) {
+  if (step.value === 'escolher') return addExtra(r)
   if (!isPicked(r)) picked.value = [...picked.value, r]
   query.value = ''
   results.value = []
@@ -72,7 +122,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    if (!ids.value.length) { plan.value = null; return }
+    if (!ids.value.length || step.value !== 'plano') { plan.value = null; return }
     plan.value = await $api<Plan>('/api/full_plan', { method: 'POST', query: { account_id: accountId.value }, body: { item_ids: ids.value, ...opts } })
     Object.keys(edited).forEach((k) => delete edited[k])
     // os nomes dos anúncios escolhidos vêm do cálculo (quem veio da lista de Anúncios chega só com o número)
@@ -87,7 +137,7 @@ async function load() {
   }
 }
 // chave em texto: o nome dos anúncios é preenchido depois do cálculo e não pode recalcular de novo (evita laço)
-watch(() => `${opts.cover_days}|${opts.base_days}|${opts.zero_sales}|${ids.value.join(',')}`, load, { immediate: true })
+watch(() => `${step.value}|${opts.cover_days}|${opts.base_days}|${opts.zero_sales}|${ids.value.join(',')}`, load, { immediate: true })
 
 const keyOf = (r: Row) => r.item_id
 const need = (r: Row) => r.suggested + r.missing
@@ -186,12 +236,69 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
         <TruckIcon class="h-6 w-6 text-primary" aria-hidden="true" />
         <div class="min-w-0 flex-1">
           <p class="text-[17px] font-semibold text-ink">Montar envio Full</p>
-          <p class="truncate text-[12px] text-ink-3">{{ accountName }} · {{ picked.length }} {{ picked.length === 1 ? 'anúncio' : 'anúncios' }} (as variações entram sozinhas) · estoque {{ plan?.stock_source === 'lunna' ? 'do Lunna' : 'do ERP' }}</p>
+          <p class="truncate text-[12px] text-ink-3">{{ accountName }} · <template v-if="step === 'escolher'">passo 1 de 2: escolher os anúncios</template><template v-else>passo 2 de 2: {{ picked.length }} {{ picked.length === 1 ? 'anúncio' : 'anúncios' }} (as variações entram sozinhas)</template> · estoque {{ plan?.stock_source === 'lunna' ? 'do Lunna' : 'do ERP' }}</p>
         </div>
         <button type="button" class="rounded-card p-2 text-ink-2 hover:bg-surface-2" aria-label="Fechar" data-test="envio-full-fechar" @click="emit('close')"><XMarkIcon class="h-5 w-5" /></button>
       </div>
 
-      <div class="flex-1 space-y-4 overflow-y-auto p-5">
+      <!-- passo 1: escolher os anúncios (os com sugestão de envio; "adicionar" para os que não estão na lista) -->
+      <div v-if="step === 'escolher'" class="flex-1 space-y-3 overflow-y-auto p-5" data-test="envio-full-passo1">
+        <div>
+          <p class="text-[15px] font-semibold text-ink">1. Escolha os anúncios do envio</p>
+          <p class="text-[12px] text-ink-3">Anúncios desta conta com sugestão de envio para 30 dias de vendas (o que falta no Full, até o estoque disponível). Marque os que quer e clique em Avançar.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="relative min-w-[240px] flex-1">
+            <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
+            <input v-model="candFilter" type="search" class="input h-9 pl-9" placeholder="Filtrar a lista: título, SKU, número do anúncio ou do grupo" data-test="envio-full-filtrar" />
+          </div>
+          <button type="button" class="btn-secondary h-9 gap-1" data-test="envio-full-adicionar-abrir" @click="addOpen = !addOpen"><PlusIcon class="h-4 w-4" aria-hidden="true" /> Adicionar anúncio que não está na lista</button>
+        </div>
+        <div v-if="addOpen" class="relative max-w-xl">
+          <input v-model="query" type="search" class="input h-9" placeholder="Código do anúncio (MLB), número do grupo, SKU ou título" aria-label="Adicionar anúncio" data-test="envio-full-busca" />
+          <div v-if="query.trim().length >= 2" class="absolute left-0 right-0 top-10 z-10 max-h-72 overflow-y-auto rounded-card border border-line bg-surface p-1 shadow-lift" data-test="envio-full-resultados">
+            <p v-if="!results.length" class="px-3 py-2 text-[13px] text-ink-3">{{ searching ? 'Buscando…' : 'Nenhum anúncio encontrado nesta conta.' }}</p>
+            <button v-for="r in results" :key="r.item_id" type="button" class="flex w-full items-center gap-2 rounded-card px-2 py-1.5 text-left text-[13px] hover:bg-surface-2" data-test="envio-full-resultado" @click="add(r)">
+              <img v-if="r.thumbnail" :src="r.thumbnail" alt="" class="h-8 w-8 rounded object-contain" />
+              <span class="min-w-0 flex-1"><span class="block truncate text-ink">{{ r.title }}</span><span class="block text-[11px] text-ink-3">{{ r.variations > 1 ? `${r.variations} variações` : r.sku ?? r.item_id }}</span></span>
+              <span class="shrink-0 text-[12px] font-semibold text-primary"><PlusIcon class="inline h-4 w-4" aria-hidden="true" /> adicionar</span>
+            </button>
+          </div>
+        </div>
+        <p v-if="loadingCands" class="text-[13px] text-ink-3">Calculando as sugestões…</p>
+        <p v-else-if="!listed.length" class="text-[13px] text-ink-3">Nenhum anúncio com sugestão de envio{{ candFilter ? ' com esse filtro' : '' }}. Use "Adicionar anúncio que não está na lista".</p>
+        <div v-else class="card overflow-x-auto">
+          <table class="w-full min-w-[760px] text-[13px]">
+            <thead>
+              <tr class="text-left text-[11px] uppercase tracking-wide text-ink-3">
+                <th class="w-10 py-2 pl-4"><input type="checkbox" class="h-4 w-4" :checked="allChosen" aria-label="Selecionar todos" data-test="envio-full-todos" @change="toggleAll(($event.target as HTMLInputElement).checked)" /></th>
+                <th class="font-semibold">Anúncio</th><th class="text-right font-semibold">Variações</th><th class="text-right font-semibold">Vendas 30d</th>
+                <th class="text-right font-semibold">No Full</th><th class="text-right font-semibold">Estoque</th><th class="pr-4 text-right font-semibold">Sugestão</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="c in listed" :key="c.item_id" class="cursor-pointer border-t border-line hover:bg-surface-2" :class="chosen.includes(c.item_id) ? 'bg-primary-soft' : ''" :data-test="`envio-full-candidato-${c.item_id}`" @click="toggleChoice(c.item_id, !chosen.includes(c.item_id))">
+                <td class="py-1.5 pl-4" @click.stop><input type="checkbox" class="h-4 w-4" :checked="chosen.includes(c.item_id)" :aria-label="`Escolher ${c.title}`" @change="toggleChoice(c.item_id, ($event.target as HTMLInputElement).checked)" /></td>
+                <td class="py-1.5">
+                  <div class="flex items-center gap-2">
+                    <img v-if="c.thumbnail" :src="c.thumbnail" alt="" class="h-9 w-9 rounded object-contain" loading="lazy" />
+                    <PhotoIcon v-else class="h-9 w-9 text-ink-3" aria-hidden="true" />
+                    <span class="min-w-0"><span class="block max-w-[380px] truncate text-ink" :title="c.title">{{ c.title }}</span><span class="block text-[11px] text-ink-3">{{ c.family_id ? `grupo ${c.family_id}` : c.item_id }}<template v-if="!('suggested' in c)"> · adicionado</template></span></span>
+                  </div>
+                </td>
+                <td class="text-right" data-numeric>{{ c.variations }}</td>
+                <td class="text-right" data-numeric>{{ 'sales_period' in c ? c.sales_period : '—' }}</td>
+                <td class="text-right" data-numeric>{{ 'full_stock' in c ? c.full_stock : '—' }}</td>
+                <td class="text-right" data-numeric>{{ 'available' in c ? c.available : '—' }}</td>
+                <td class="pr-4 text-right font-semibold text-ink" data-numeric>{{ 'suggested' in c ? c.suggested : '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div v-if="step === 'plano'" class="flex-1 space-y-4 overflow-y-auto p-5">
+        <button type="button" class="btn-link text-[13px]" data-test="envio-full-voltar" @click="back">← Voltar para escolher os anúncios</button>
         <!-- anúncios do plano: escolhidos como etiquetas; a busca adiciona -->
         <div class="space-y-2" data-test="envio-full-anuncios">
           <div class="flex flex-wrap items-center gap-1.5">
@@ -313,8 +420,14 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
         </p>
       </div>
 
+      <!-- rodapé do passo 1 -->
+      <div v-if="step === 'escolher'" class="flex flex-wrap items-center gap-2 border-t border-line bg-surface px-5 py-3">
+        <span class="text-[13px] text-ink-2"><strong class="text-ink">{{ chosen.length }}</strong> {{ chosen.length === 1 ? 'anúncio escolhido' : 'anúncios escolhidos' }}</span>
+        <button type="button" class="btn-primary ml-auto h-9" :disabled="!chosen.length" data-test="envio-full-avancar" @click="advance">Avançar ({{ chosen.length }} {{ chosen.length === 1 ? 'anúncio' : 'anúncios' }})</button>
+      </div>
+
       <!-- rodapé -->
-      <div class="flex flex-wrap items-center gap-2 border-t border-line bg-surface px-5 py-3">
+      <div v-if="step === 'plano'" class="flex flex-wrap items-center gap-2 border-t border-line bg-surface px-5 py-3">
         <span class="text-[13px] text-ink-2"><strong class="text-ink">{{ summary.units }}</strong> unidades em <strong class="text-ink">{{ summary.variations }}</strong> variações</span>
         <button type="button" class="btn-secondary ml-auto h-9 gap-1" :disabled="!summary.missing || !!downloading" data-test="envio-full-compra" @click="download('compra')">
           <ArrowDownTrayIcon class="h-4 w-4" aria-hidden="true" /> {{ downloading === 'compra' ? 'Gerando…' : 'Baixar lista de compra' }}

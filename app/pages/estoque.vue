@@ -93,9 +93,20 @@ watch(tab, () => { openRow.value = null; void load() })
 watch(() => session.generalAccountId, () => void load())
 // "Montar envio Full" (16/12/2026): com os anúncios desta lista (uma conta por vez)
 const fullPlanOpen = ref(false)
-// 16/12/2026: com "Todas as contas" o botão sumia; agora vale a conta escolhida no menu (o painel mostra qual)
-const fullPlanAccount = computed(() => (session.generalAccountId === 'all' ? session.selectedAccountId : session.generalAccountId))
-onMounted(() => { if (route.query.envio === '1') { tab.value = 'full'; fullPlanOpen.value = true } })
+// 16/12/2026 (pedido do dono): o botão aparece sempre; com "Todas as contas", primeiro escolhe a conta do envio
+const fullPlanAccount = ref<string | null>(null)
+const choosingAccount = ref(false)
+function openFullPlan() {
+  const only = session.mlAccounts.length === 1 ? session.mlAccounts[0]!.id : null
+  const scoped = session.generalAccountId !== 'all' ? session.generalAccountId : only
+  if (scoped) { fullPlanAccount.value = scoped; fullPlanOpen.value = true } else choosingAccount.value = true
+}
+function chooseAccount(id: string) {
+  choosingAccount.value = false
+  fullPlanAccount.value = id
+  fullPlanOpen.value = true
+}
+onMounted(() => { if (route.query.envio === '1') { tab.value = 'full'; openFullPlan() } })
 // abre vazio: o usuário busca e escolhe o(s) anúncio(s) no próprio painel (16/12/2026)
 const fullPlanItems: string[] = []
 
@@ -238,8 +249,8 @@ watchEffect(() => {
       </div>
       <div v-if="isNew" class="flex flex-wrap items-center gap-2">
         <NvChips :chips="fullChips" :model-value="fullFilters.view" label="Mostrar" test-prefix="full" @update:model-value="(v) => { fullFilters.view = v; fullFilters.page = 1; reload() }" />
-        <button v-if="fullPlanAccount" type="button" class="btn-primary ml-auto" data-test="envio-full-estoque" @click="fullPlanOpen = true">Montar envio Full</button>
-        <button v-if="session.isAdmin" type="button" class="btn-secondary" :class="fullPlanAccount ? '' : 'ml-auto'" @click="syncFull">Reler do Mercado Livre</button>
+        <button type="button" class="btn-primary ml-auto" data-test="envio-full-estoque" @click="openFullPlan">Montar envio Full</button>
+        <button v-if="session.isAdmin" type="button" class="btn-secondary" @click="syncFull">Reler do Mercado Livre</button>
       </div>
       <div v-else class="flex flex-wrap items-center gap-2">
         <button v-for="v in FULL_VIEWS" :key="v.value" type="button" class="rounded-md px-2.5 py-1 text-[13px]"
@@ -413,6 +424,19 @@ watchEffect(() => {
         <button type="button" class="btn-secondary h-8" :disabled="depotFilters.page >= pages(depot.total, depot.per_page)" @click="depotFilters.page++; reload()">Próxima</button>
       </div>
     </template>
+    <div v-if="choosingAccount" class="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Escolha a conta" data-test="envio-full-escolher-conta" @click.self="choosingAccount = false">
+      <div class="card w-full max-w-sm space-y-3 p-5">
+        <p class="text-[16px] font-semibold text-ink">Escolha a conta para montar o envio</p>
+        <p class="text-[13px] text-ink-2">O envio ao Full é de uma conta do Mercado Livre por vez.</p>
+        <div class="space-y-2">
+          <button v-for="a in session.mlAccounts" :key="a.id" type="button" class="flex w-full items-center gap-3 rounded-card border border-line px-3 py-2.5 text-left hover:border-primary hover:bg-primary-soft" :data-test="`envio-full-conta-${a.nickname}`" @click="chooseAccount(a.id)">
+            <span class="flex h-8 w-8 items-center justify-center rounded-[10px] text-[11px] font-extrabold" style="background:#FFE600;color:#2D3277" aria-hidden="true">ML</span>
+            <span class="font-semibold text-ink">{{ a.nickname }}</span>
+          </button>
+        </div>
+        <div class="flex justify-end"><button type="button" class="btn-secondary" @click="choosingAccount = false">Cancelar</button></div>
+      </div>
+    </div>
     <FullPlanPanel v-if="fullPlanOpen && fullPlanAccount" :item-ids="fullPlanItems" :account-id="fullPlanAccount" @close="fullPlanOpen = false" />
   </div>
 </template>
