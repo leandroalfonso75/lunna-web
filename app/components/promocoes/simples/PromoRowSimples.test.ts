@@ -52,4 +52,27 @@ describe('PromoRowSimples', () => {
     expect(loss.emitted('dismiss')).toHaveLength(1)
     expect(simpleState(makeRow({ status: { key: 'ok', label: 'ok', tone: 'ok' }, best: null, needs: ['catalogo'] }))).toBe('needs_you')
   })
+
+  it('guia Sem promoção: mostra o motivo e as ações que cabem (melhor oferta, mesmo assim, ciente)', async () => {
+    const np = { code: 'proxima_rodada' as const, text: 'Cabe 12.12 a R$ 39,04 (margem 25,0%); a rotina aplica na próxima rodada.', offers: 2, reasons: [], blocked: null }
+    const withBest = mount(PromoRowSimples, { props: { row: makeRow({ current: null, status: { key: 'sem_promocao', label: 'Sem promoção', tone: 'warn' }, no_promo: np }), selected: false, isAdmin: true, noPromo: true } })
+    expect(withBest.get('[data-test="motivo-sem-promocao"]').text()).toContain('a rotina aplica na próxima rodada')
+    expect(withBest.find('[data-test="aplicar-mesmo-assim"]').exists()).toBe(false)
+    await withBest.get('[data-test="aplicar-melhor"]').trigger('click')
+    await withBest.get('[data-test="ciente"]').trigger('click')
+    expect(withBest.emitted('best')).toHaveLength(1)
+    expect(withBest.emitted('dismiss')).toHaveLength(1)
+    expect(withBest.emitted('toggle')).toBeUndefined()
+
+    const blocked = { promotion_id: null, type: 'PRICE_DISCOUNT', label: 'Desconto próprio', name: null, price: 45, margin_pct: 7.5, reason: 'abaixo da margem mínima', shortfall: 'margem 7.5%, mínima 9.0%: faltam 1.5 p.p.' }
+    const forced = mount(PromoRowSimples, { props: { row: makeRow({ current: null, best: null, status: { key: 'preco_cheio', label: 'Fica no preço cheio', tone: 'ok' }, no_promo: { ...np, code: 'limites', text: 'Nenhuma oferta cabe nos seus limites; fica no preço cheio.', blocked } }), selected: false, isAdmin: true, noPromo: true } })
+    expect(forced.find('[data-test="aplicar-melhor"]').exists()).toBe(false)
+    expect(forced.get('[data-test="oferta-mesmo-assim"]').text()).toContain('faltam 1.5 p.p.')
+    await forced.get('[data-test="aplicar-mesmo-assim"]').trigger('click')
+    expect(forced.emitted('force')).toHaveLength(1)
+
+    // fora da guia, a linha segue como antes (sem as ações novas)
+    const outside = mount(PromoRowSimples, { props: { row: makeRow({ current: null, status: { key: 'sem_promocao', label: 'Sem promoção', tone: 'warn' }, no_promo: np }), selected: false, isAdmin: true } })
+    expect(outside.find('[data-test="aplicar-melhor"]').exists()).toBe(false)
+  })
 })

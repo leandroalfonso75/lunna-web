@@ -68,6 +68,8 @@ export type SimpleState = 'ok' | 'next_run' | 'scheduled' | 'full_price' | 'need
 
 interface SimpleRowLike {
   manual: boolean
+  /** Promoção de hoje (null = sem promoção). */
+  current?: unknown
   status: { key: string }
   best: { action: string } | null
   unreachable?: { loss: boolean } | null
@@ -90,7 +92,7 @@ export function simpleState(row: SimpleRowLike): SimpleState {
     if (k === 'minima_inalcancavel' && row.unreachable?.loss) return 'needs_you'
   }
   if (row.manual) return 'manual'
-  if ((k === 'para_revisar' || k === 'minima_inalcancavel' || row.catalog_alert) && row.review_dismissed) return 'dismissed'
+  if ((k === 'para_revisar' || k === 'minima_inalcancavel' || row.catalog_alert || row.current === null) && row.review_dismissed) return 'dismissed'
   if (k === 'para_revisar') return 'needs_you'
   if (k === 'minima_inalcancavel') return row.unreachable?.loss ? 'dismissed' : 'unreachable'
   if (k === 'programado') return 'scheduled'

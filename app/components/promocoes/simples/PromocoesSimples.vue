@@ -48,6 +48,7 @@ const histView = ref<'mudancas' | 'rodadas'>('mudancas')
 const CHIPS = [
   { value: '', label: 'Todos' },
   { value: 'precisa_voce', label: 'Precisa de você', tone: 'bg-danger' },
+  { value: 'sem_promo', label: 'Sem promoção', tone: 'bg-warning' },
   { value: 'programado', label: 'Programados', tone: 'bg-accent' },
   { value: 'preco_cheio', label: 'Fica no preço cheio' },
   { value: 'catalogo', label: 'Catálogo' },
@@ -124,14 +125,24 @@ const needItems = computed(() => [
 
 // ---- ações por anúncio, com a pergunta das outras variações (09/12/2026) ----
 const toast = useToast()
-type Pending = { kind: 'dismiss' | 'undismiss' | 'resolve'; row: PromotionItemRow; siblings: { item_id: string; title: string }[] }
+type Pending = { kind: 'dismiss' | 'undismiss' | 'resolve' | 'best' | 'force'; row: PromotionItemRow; siblings: { item_id: string; title: string }[]; noPromo?: boolean }
+/** Guia "Sem promoção" (16/12/2026): motivo e ações próprias (melhor oferta, mesmo assim, ciente). */
+const inNoPromo = computed(() => chip.value === 'sem_promo')
 const pending = ref<Pending | null>(null)
 const busyIds = ref<string[]>([])
 /** Outras variações do mesmo produto (mesmo grupo) na mesma situação. */
-function siblingsOf(row: PromotionItemRow, kind: Pending['kind']) {
+function siblingsOf(row: PromotionItemRow, kind: Pending['kind'], noPromo = false) {
   const group = (response.value?.items ?? []).find((r) => 'group' in r && r.children.some((c) => c.item_id === row.item_id)) as PromotionGroupRow | undefined
   if (!group) return []
   const same = (c: PromotionItemRow) => {
+    // guia "Sem promoção": só as outras variações que também estão sem promoção (nunca as que já têm uma)
+    // (e, nas ações de aplicar, só as que têm o que aplicar: a melhor oferta; no "mesmo assim", também a mais perto)
+    if (noPromo) {
+      if (c.current || !c.no_promo || c.review_dismissed) return false
+      if (kind === 'best') return !!c.best
+      if (kind === 'force') return !!c.best || !!c.no_promo.blocked
+      return true
+    }
     if (kind === 'resolve') return (c.needs ?? []).includes('sem_custo')
     if (kind === 'undismiss') return simpleState(c) === 'dismissed'
     const mine: string[] = (row.needs ?? []).filter((n) => n === 'limites' || n === 'prejuizo' || n === 'catalogo')
@@ -140,10 +151,18 @@ function siblingsOf(row: PromotionItemRow, kind: Pending['kind']) {
   return group.children.filter((c) => c.item_id !== row.item_id && same(c)).map((c) => ({ item_id: c.item_id, title: c.title }))
 }
 function ask(kind: Pending['kind'], row: PromotionItemRow) {
-  const siblings = siblingsOf(row, kind)
-  if (!siblings.length && kind !== 'resolve') return run({ kind, row, siblings }, false)
-  pending.value = { kind, row, siblings }
+  const noPromo = kind === 'best' || kind === 'force' || (kind === 'dismiss' && inNoPromo.value)
+  const siblings = siblingsOf(row, kind, noPromo)
+  // sem outras variações na mesma situação, não pergunta nada (o "Resolvido" sempre mostra o aviso do custo)
+  if (!siblings.length && kind !== 'resolve') return run({ kind, row, siblings, noPromo }, false)
+  pending.value = { kind, row, siblings, noPromo }
 }
+const NO_PROMO_QUESTION = 'Aplicar às demais variações sem promoção deste anúncio?'
+const dialogLabels = computed(() => {
+  const p = pending.value
+  if (!p?.noPromo) return { question: undefined, only: undefined, all: undefined }
+  return { question: NO_PROMO_QUESTION, only: 'Só esta variação', all: `Sim, também às ${p.siblings.length} sem promoção` }
+})
 const dialogText = computed(() => {
   const p = pending.value
   if (!p) return { title: '', message: '', warning: undefined as string | undefined }
@@ -152,6 +171,11 @@ const dialogText = computed(() => {
       warning: 'Depois de informar o custo no ERP, aguarde até 3 minutos para a sincronização antes de confirmar. Se o custo ainda não tiver chegado, o Lunna avisa e não aplica nada.' }
   }
   if (p.kind === 'undismiss') return { title: 'Voltar a mostrar', message: 'O anúncio volta para "Precisa de você".', warning: undefined }
+  if (p.kind === 'best') return { title: 'Aplicar melhor oferta', message: 'Cada variação entra na melhor oferta que cabe nos limites dela. O preço muda no Mercado Livre na hora.', warning: undefined }
+  if (p.kind === 'force') {
+    return { title: 'Aplicar mesmo assim', message: 'Cada variação entra na oferta mais perto dos limites dela, mesmo ferindo a regra (fica registrado no Histórico). Variação em que alguma oferta cabe entra na melhor que cabe. O preço muda no Mercado Livre na hora.', warning: undefined }
+  }
+  if (p.noPromo) return { title: 'Ciente, nada a ser feito', message: 'O anúncio sai da guia "Sem promoção" até entrar numa promoção.', warning: undefined }
   return { title: 'Ciente, nada a ser feito', message: 'O anúncio sai de "Precisa de você" enquanto continuar na mesma promoção. Quando ela acabar e entrar outra, ele pode voltar a aparecer.', warning: undefined }
 })
 async function run(p: Pending, all: boolean) {
@@ -161,7 +185,13 @@ async function run(p: Pending, all: boolean) {
   const ids = [p.row.item_id, ...also]
   busyIds.value = [...busyIds.value, ...ids]
   try {
-    if (p.kind === 'resolve') {
+    if (p.kind === 'best' || p.kind === 'force') {
+      const { results } = await promos.client.noPromoApply(accountId, p.row.item_id, p.kind, also)
+      const ok = results.filter((r) => r.ok).length
+      const first = results[0]
+      if (results.length === 1 && first) toast[first.ok ? 'success' : 'error'](first.message)
+      else toast.show(ok === results.length ? 'success' : 'error', `${ok} de ${results.length} variações aplicadas. ${results.find((r) => !r.ok)?.message ?? ''}`.trim(), 10000)
+    } else if (p.kind === 'resolve') {
       const { results } = await promos.client.costResolved(accountId, p.row.item_id, also)
       const ok = results.filter((r) => r.ok).length
       const first = results[0]
@@ -170,7 +200,9 @@ async function run(p: Pending, all: boolean) {
     } else {
       await promos.client.setReviewDismissed(accountId, p.row.item_id, p.kind === 'dismiss', also)
       toast.success(p.kind === 'dismiss'
-        ? `Ciente: ${ids.length === 1 ? 'o anúncio saiu' : `${ids.length} anúncios saíram`} de "Precisa de você" enquanto durar a promoção.`
+        ? p.noPromo
+          ? `Ciente: ${ids.length === 1 ? 'o anúncio saiu' : `${ids.length} anúncios saíram`} de "Sem promoção" até entrar numa promoção.`
+          : `Ciente: ${ids.length === 1 ? 'o anúncio saiu' : `${ids.length} anúncios saíram`} de "Precisa de você" enquanto durar a promoção.`
         : `${ids.length === 1 ? 'O anúncio voltou' : `${ids.length} anúncios voltaram`} para "Precisa de você".`)
     }
     pending.value = null
@@ -492,7 +524,8 @@ function openAlert(itemId: string) {
                   </tr>
                   <template v-if="isOpen(row)">
                     <template v-for="child in row.children" :key="child.item_id">
-                      <PromoRowSimples :row="child" :selected="selected === child.item_id" nested :is-admin="session.isAdmin" :busy="busyIds.includes(child.item_id)"
+                      <PromoRowSimples :row="child" :selected="selected === child.item_id" nested :is-admin="session.isAdmin" :busy="busyIds.includes(child.item_id)" :no-promo="inNoPromo"
+                        @best="ask('best', child)" @force="ask('force', child)"
                         @toggle="toggle(child)" @dismiss="ask('dismiss', child)" @undismiss="ask('undismiss', child)" @resolve="ask('resolve', child)" />
                       <tr v-if="selected === child.item_id && groupPanel !== row.key">
                         <td colspan="4" class="!bg-bg !p-4 shadow-[inset_4px_0_0_var(--primary)]">
@@ -508,7 +541,8 @@ function openAlert(itemId: string) {
                   </template>
                 </template>
                 <template v-else>
-                  <PromoRowSimples :row="row" :selected="selected === row.item_id" :is-admin="session.isAdmin" :busy="busyIds.includes(row.item_id)"
+                  <PromoRowSimples :row="row" :selected="selected === row.item_id" :is-admin="session.isAdmin" :busy="busyIds.includes(row.item_id)" :no-promo="inNoPromo"
+                    @best="ask('best', row)" @force="ask('force', row)"
                     @toggle="toggle(row)" @dismiss="ask('dismiss', row)" @undismiss="ask('undismiss', row)" @resolve="ask('resolve', row)" />
                   <tr v-if="selected === row.item_id">
                     <td colspan="4" class="!bg-bg !p-4 shadow-[inset_4px_0_0_var(--primary)]">
@@ -575,6 +609,7 @@ function openAlert(itemId: string) {
     </template>
 
     <VariationsDialog v-if="pending" :title="dialogText.title" :message="dialogText.message" :warning="dialogText.warning" :siblings="pending.siblings"
+      :question="dialogLabels.question" :only-label="dialogLabels.only" :all-label="dialogLabels.all"
       :busy="busyIds.includes(pending.row.item_id)" @choose="(all) => pending && run(pending, all)" @cancel="pending = null" />
   </div>
 </template>
