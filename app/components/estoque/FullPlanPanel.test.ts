@@ -34,6 +34,10 @@ describe('FullPlanPanel', () => {
 
     await w.get('[data-test="envio-full-enviar-A"]').setValue('7')
     expect(w.get('[data-test="envio-full-unidades"]').text()).toBe('9')
+    // enviar menos por escolha não vira "falta comprar" (16/12/2026): a falta é só o que o estoque não cobre
+    await w.get('[data-test="envio-full-enviar-B"]').setValue('1')
+    expect(w.get('[data-test="envio-full-resumo"]').text()).toContain('Falta comprar4')
+    expect(w.get('[data-test="envio-full-linha-B"]').text()).toContain('ajustado (sugestão 2)')
     await w.get('[data-test="envio-full-filtro-sem_venda"]').trigger('click')
     expect(w.findAll('[data-test^="envio-full-linha-"]').map((x) => x.attributes('data-test'))).toEqual(['envio-full-linha-C'])
 

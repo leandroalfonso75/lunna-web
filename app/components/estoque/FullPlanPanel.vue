@@ -53,7 +53,8 @@ watch(() => [opts.cover_days, opts.base_days, opts.zero_sales, props.itemIds.joi
 const keyOf = (r: Row) => r.item_id
 const need = (r: Row) => r.suggested + r.missing
 const sendOf = (r: Row) => edited[keyOf(r)] ?? r.send
-const missingOf = (r: Row) => Math.max(need(r) - sendOf(r), 0)
+// falta comprar = o que o estoque não cobre da meta; enviar menos por escolha não vira "falta" (16/12/2026)
+const missingOf = (r: Row) => r.missing
 function setSend(r: Row, raw: string) {
   const n = Math.max(0, Math.floor(Number(raw) || 0))
   if (n === r.send) delete edited[keyOf(r)]
@@ -230,6 +231,7 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
                     <div class="flex flex-wrap gap-1">
                       <span v-for="t in tagsOf(r)" :key="t" class="rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="TAGS[t]!.cls">{{ TAGS[t]!.label(r) }}</span>
                       <span v-if="overAvailable(r)" class="rounded-full bg-danger-soft px-2 py-0.5 text-[11px] font-semibold text-danger">acima do estoque</span>
+                      <span v-if="sendOf(r) !== r.send" class="rounded-full bg-info-soft px-2 py-0.5 text-[11px] font-semibold text-info">ajustado (sugestão {{ r.send }})</span>
                     </div>
                   </td>
                 </tr>
