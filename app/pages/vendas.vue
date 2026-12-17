@@ -11,6 +11,8 @@ import { useLayoutPref } from '../composables/useLayoutPref'
 import PageHeader from '../components/painel/PageHeader.vue'
 import SaleDetailPanel from '../components/vendas/SaleDetailPanel.vue'
 import SalesSummary from '../components/vendas/SalesSummary.vue'
+import ErpInvoiceDialog from '../components/vendas/ErpInvoiceDialog.vue'
+import { canEdit } from '../lib/permissions'
 import { usePageHeader } from '../composables/usePageHeader'
 import { useSales } from '../composables/useSales'
 import { brl, dateTimeShort, int, num, pct } from '../lib/format'
@@ -69,7 +71,8 @@ const LOGISTIC_TABS: { value: SalesFilters['logistic']; label: string }[] = [
 ]
 
 const COLUMNS = [
-  { key: 'date', label: 'Data', sort: 'date', width: 'w-[7%]', align: 'left' },
+  { key: 'pick', label: '', width: 'w-[2.5%]', align: 'left' },
+  { key: 'date', label: 'Data', sort: 'date', width: 'w-[6.5%]', align: 'left' },
   { key: 'sale', label: 'Venda', width: 'w-[14%] max-xl:w-[24%]', align: 'left' },
   { key: 'buyer', label: 'Cliente', width: 'w-[11%] max-xl:w-[14%]', align: 'left' },
   { key: 'total', label: 'Valor', sort: 'total', width: 'w-[7%]', align: 'right' },
@@ -97,6 +100,27 @@ const money = (v: number | null | undefined) => (v === null || v === undefined ?
 /** Percentual de um custo sobre a receita da venda. */
 const share = (v: number | null | undefined, revenue: number | null | undefined) => (v === null || v === undefined || !revenue ? '' : pct((v / revenue) * 100))
 const expanded = ref<number | null>(null)
+
+// ---- nota fiscal no ERP (17/12/2026): marcar vendas e emitir a nota pelo ERP ----
+const canInvoice = computed(() => canEdit(session.user, 'vendas'))
+const picked = ref<number[]>([])
+const invoiceOpen = ref(false)
+const pickable = (row: SaleRow) => row.status.key !== 'cancelled' && row.erp_invoice?.status !== 'emitida'
+const pageRows = computed(() => (response.value?.sales ?? []).filter(pickable))
+const allPicked = computed(() => pageRows.value.length > 0 && pageRows.value.every((r) => picked.value.includes(r.order_id)))
+function togglePick(row: SaleRow) {
+  picked.value = picked.value.includes(row.order_id) ? picked.value.filter((id) => id !== row.order_id) : [...picked.value, row.order_id]
+}
+function togglePickAll() {
+  const ids = pageRows.value.map((r) => r.order_id)
+  picked.value = allPicked.value ? picked.value.filter((id) => !ids.includes(id)) : [...new Set([...picked.value, ...ids])]
+}
+const accountName = computed(() => session.selectedAccount?.nickname ?? 'conta da venda')
+function closeInvoice(changed: boolean) {
+  invoiceOpen.value = false
+  if (changed) { picked.value = []; sales.refreshNow() }
+}
+const NF_LABEL: Record<string, string> = { emitida: 'NF', processando: 'NF em emissão', erro: 'NF: erro' }
 
 
 function toggle(row: SaleRow) {
@@ -298,6 +322,13 @@ function onDate(which: 'from' | 'to', event: Event) {
         </div>
       </div>
 
+      <!-- vendas marcadas: nota fiscal no ERP -->
+      <div v-if="canInvoice && picked.length" class="sticky top-2 z-20 flex flex-wrap items-center gap-3 rounded-panel border border-primary bg-primary-soft px-4 py-2.5 shadow-lift" data-test="nf-barra">
+        <p class="text-[14px] font-semibold text-ink">{{ int(picked.length) }} {{ picked.length === 1 ? 'venda marcada' : 'vendas marcadas' }}</p>
+        <button type="button" class="nbtn-primary nbtn-sm" data-test="nf-abrir" @click="invoiceOpen = true">Emitir nota fiscal no ERP</button>
+        <button type="button" class="btn-link" @click="picked = []">Desmarcar</button>
+      </div>
+
       <!-- tabela -->
       <div class="card overflow-hidden">
         <table class="w-full table-fixed border-collapse text-[12px]" style="--mt: 1050px">
@@ -311,12 +342,13 @@ function onDate(which: 'from' | 'to', event: Event) {
                 :class="[colWidth(c.width), c.align === 'right' ? 'text-right' : 'text-left', c.hide ? hideCls : '']"
                 :aria-sort="c.sort && response?.sort === c.sort ? (response?.dir === 'asc' ? 'ascending' : 'descending') : undefined"
               >
-                <button v-if="c.sort" type="button" class="inline-flex items-center gap-1 hover:text-ink" :class="response?.sort === c.sort ? 'text-ink' : ''" @click="sales.sortBy(c.sort)">
+                <input v-if="c.key === 'pick' && canInvoice" type="checkbox" :checked="allPicked" :disabled="!pageRows.length" aria-label="Marcar todas as vendas desta página" data-test="nf-marcar-todas" @change="togglePickAll" />
+                <button v-else-if="c.sort" type="button" class="inline-flex items-center gap-1 hover:text-ink" :class="response?.sort === c.sort ? 'text-ink' : ''" @click="sales.sortBy(c.sort)">
                   {{ c.label }}
                   <ChevronUpIcon v-if="response?.sort === c.sort && response?.dir === 'asc'" class="h-3.5 w-3.5" aria-hidden="true" />
                   <ChevronDownIcon v-else-if="response?.sort === c.sort && response?.dir === 'desc'" class="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
-                <span v-else>
+                <span v-else-if="c.key !== 'pick'">
                   {{ c.label }}
                   <span v-if="c.key === 'profit' || c.key === 'profit_after_ads'" class="block text-[10px] font-normal text-ink-3">R$ e %</span>
                 </span>
@@ -335,7 +367,12 @@ function onDate(which: 'from' | 'to', event: Event) {
 
             <template v-for="row in response?.sales ?? []" :key="row.order_id">
               <tr class="cursor-pointer border-b border-line hover:bg-surface-2" :class="row.status.tone === 'bad' ? 'opacity-70' : ''" data-test="sale-row" @click="toggle(row)">
-                <td class="px-2 py-2 align-top text-ink-2" :class="row.cart ? 'border-l-2 border-l-primary' : ''">{{ dateTimeShort(row.date_created) }}</td>
+                <td class="px-2 py-2 align-top" :class="row.cart ? 'border-l-2 border-l-primary' : ''" @click.stop>
+                  <input v-if="canInvoice" type="checkbox" :checked="picked.includes(row.order_id)" :disabled="!pickable(row)"
+                    :title="pickable(row) ? 'Marcar para emitir a nota fiscal no ERP' : row.erp_invoice?.status === 'emitida' ? 'Nota fiscal já emitida no ERP' : 'Venda cancelada'"
+                    :aria-label="`Marcar a venda ${row.order_id}`" data-test="nf-marcar" @change="togglePick(row)" />
+                </td>
+                <td class="px-2 py-2 align-top text-ink-2">{{ dateTimeShort(row.date_created) }}</td>
                 <td class="px-2 py-2 align-top">
                   <div class="flex items-start gap-2">
                     <img v-if="row.items[0]?.thumbnail" :src="row.items[0].thumbnail" alt="" class="h-12 w-12 shrink-0 rounded object-cover" loading="lazy" />
@@ -359,6 +396,13 @@ function onDate(which: 'from' | 'to', event: Event) {
                         Mesmo pedido · {{ row.cart.position }}/{{ row.cart.size }}
                       </p>
                       <p v-if="row.issue" class="truncate text-[12px]" :class="tone(row.issue.tone)" :title="row.issue.label" data-test="sale-issue">{{ row.issue.label }}</p>
+                      <p v-if="row.erp_invoice" class="mt-0.5 truncate text-[12px]" data-test="sale-nf-erp"
+                        :title="row.erp_invoice.status === 'emitida' ? `Nota fiscal emitida no ERP${row.erp_invoice.access_key ? ` · chave ${row.erp_invoice.access_key}` : ''}${row.erp_invoice.error ? ` · ${row.erp_invoice.error}` : ''}` : (row.erp_invoice.error ?? 'Nota fiscal no ERP')">
+                        <span :class="row.erp_invoice.status === 'emitida' ? 'pill-success' : row.erp_invoice.status === 'erro' ? 'pill-danger' : 'pill-warning'">
+                          {{ NF_LABEL[row.erp_invoice.status] }}<template v-if="row.erp_invoice.number"> nº {{ row.erp_invoice.number }}</template>
+                        </span>
+                        <a v-if="row.erp_invoice.link" :href="row.erp_invoice.link" target="_blank" rel="noopener" class="ml-1 font-semibold text-primary hover:underline" @click.stop>DANFE</a>
+                      </p>
                     </div>
                   </div>
                 </td>
@@ -454,5 +498,6 @@ function onDate(which: 'from' | 'to', event: Event) {
         </div>
       </div>
     </template>
+    <ErpInvoiceDialog v-if="invoiceOpen && session.selectedAccountId" :client="sales.client" :account-id="session.selectedAccountId" :account-name="accountName" :order-ids="picked" @close="closeInvoice" />
   </div>
 </template>

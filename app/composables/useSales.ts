@@ -141,6 +141,7 @@ export function useSales() {
   )
 
   return {
+    client,
     filters, response, loading, stale, loadError, details, syncing, syncMessage,
     setPeriod, setCustomRange, setQuery, sortBy, setPage, clearFilters, change, loadDetail, syncThreeMonths,
     ...polling

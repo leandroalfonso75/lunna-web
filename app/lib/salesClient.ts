@@ -1,4 +1,4 @@
-import type { SaleDetail, SalesFilters, SalesResponse } from '../types/sales'
+import type { ErpInvoiceMode, ErpInvoicePreview, ErpInvoiceResult, SaleDetail, SalesFilters, SalesResponse } from '../types/sales'
 
 type ApiFn = (path: string, options?: Record<string, unknown>) => Promise<any>
 
@@ -31,6 +31,14 @@ export function createSalesClient(api: ApiFn) {
     /** Baixa de novo os últimos 3 meses (pedidos + envios). Só administradores. */
     sync(accountId: string): Promise<{ queued: boolean }> {
       return api('/api/sales/sync', { method: 'POST', query: { account_id: accountId } })
+    },
+    /** Nota fiscal no ERP: conferência (destinatário, itens e valores no modo escolhido, o que falta, naturezas). */
+    erpInvoicePreview(accountId: string, orderIds: number[], mode: ErpInvoiceMode, values: Record<string, Record<string, string>> = {}): Promise<ErpInvoicePreview> {
+      return api('/api/sales/erp_invoices/preview', { method: 'POST', query: { account_id: accountId }, body: { order_ids: orderIds, mode, values } })
+    },
+    /** Nota fiscal no ERP: cria o pedido, gera e autoriza a nota de cada venda. */
+    erpInvoiceEmit(accountId: string, orderIds: number[], mode: ErpInvoiceMode, natureId: number | null, values: Record<string, Record<string, string>> = {}): Promise<{ results: ErpInvoiceResult[] }> {
+      return api('/api/sales/erp_invoices', { method: 'POST', query: { account_id: accountId }, body: { order_ids: orderIds, mode, values, nature_id: natureId } })
     }
   }
 }
