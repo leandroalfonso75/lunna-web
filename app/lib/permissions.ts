@@ -29,12 +29,13 @@ const PATH_SECTIONS: Record<string, string> = {
   promocoes: 'promocoes',
   'curva-abc': 'curva_abc',
   financeiro: 'financeiro',
+  calculadora: 'calculadora',
   'radar-ml': 'radar'
 }
 
 /** Ordem do menu antigo, para achar a primeira página que a pessoa pode abrir. */
 const MENU_ORDER = ['/', '/produtos', '/estoque', '/anuncios', '/vendas', '/reclamacoes', '/perguntas', '/mensagens', '/ads',
-  '/promocoes', '/curva-abc', '/financeiro', '/radar-ml']
+  '/promocoes', '/curva-abc', '/financeiro', '/calculadora', '/radar-ml']
 
 export function sectionForPath(path: string): string | null {
   const first = (path.split('?')[0] ?? '').split('/')[1] ?? ''

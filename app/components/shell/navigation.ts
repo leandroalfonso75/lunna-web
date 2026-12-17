@@ -1,5 +1,5 @@
 import {
-  ArchiveBoxIcon, BanknotesIcon, ChartBarIcon, ChatBubbleLeftRightIcon, Cog6ToothIcon, CubeIcon, EnvelopeIcon, HomeIcon,
+  ArchiveBoxIcon, BanknotesIcon, CalculatorIcon, ChartBarIcon, ChatBubbleLeftRightIcon, Cog6ToothIcon, CubeIcon, EnvelopeIcon, HomeIcon,
   CreditCardIcon, ListBulletIcon, MegaphoneIcon, QuestionMarkCircleIcon, ShieldCheckIcon, ShoppingBagIcon, SignalIcon, SparklesIcon,
   TagIcon
 } from '@heroicons/vue/24/outline'
@@ -14,7 +14,8 @@ export interface NavGroup { label: string; items: NavItem[] }
 
 /**
  * Menu por escopo (15/12/2026, pedido do dono):
- * - GERAL: o que vale para a empresa toda, independente da conta (Visão geral, Produtos, Estoque, Financeiro);
+ * - GERAL: o que vale para a empresa toda, independente da conta (Visão geral, Produtos, Estoque, Financeiro, Calculadora
+ *   de Preços);
  * - POR CONTA DE CANAL DE VENDA (Mercado Livre hoje; Shopee e outros depois): cada seção mostra só a conta escolhida.
  * O Radar Mercado Livre fica fora do menu em produção (só no ambiente de desenvolvimento).
  */
@@ -22,7 +23,8 @@ export const GENERAL_ITEMS: NavItem[] = [
   { to: '/', label: 'Visão geral', icon: HomeIcon, keywords: 'painel inicio dashboard resumo' },
   { to: '/produtos', label: 'Produtos', icon: CubeIcon, keywords: 'erp olist sku' },
   { to: '/estoque', label: 'Estoque', icon: ArchiveBoxIcon, keywords: 'full reposição' },
-  { to: '/financeiro', label: 'Financeiro', icon: BanknotesIcon, keywords: 'dre repasses despesas' }
+  { to: '/financeiro', label: 'Financeiro', icon: BanknotesIcon, keywords: 'dre repasses despesas' },
+  { to: '/calculadora', label: 'Calculadora de Preços', icon: CalculatorIcon, keywords: 'preço margem tarifa frete simular' }
 ]
 
 /** Seções de cada conta, em grupos curtos para a leitura rápida. */
