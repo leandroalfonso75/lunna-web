@@ -30,6 +30,7 @@ const PATH_SECTIONS: Record<string, string> = {
   'curva-abc': 'curva_abc',
   financeiro: 'financeiro',
   calculadora: 'calculadora',
+  shopee: 'anuncios',
   'radar-ml': 'radar'
 }
 

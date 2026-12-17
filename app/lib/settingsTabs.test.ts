@@ -43,8 +43,8 @@ describe('settingsTabPath', () => {
 })
 
 describe('rótulo curto das abas (barra rolável no celular)', () => {
-  it('"contas" tem o rótulo curto "Contas ML" para caber abaixo de sm', () => {
-    expect(SETTINGS_TABS.find((t) => t.value === 'contas')?.shortLabel).toBe('Contas ML')
+  it('"contas" (Canais de venda) tem o rótulo curto "Canais" para caber abaixo de sm', () => {
+    expect(SETTINGS_TABS.find((t) => t.value === 'contas')?.shortLabel).toBe('Canais')
   })
 
   it('as demais abas não precisam de rótulo curto (o nome já é enxuto)', () => {

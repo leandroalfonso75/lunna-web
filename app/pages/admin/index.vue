@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watchEffect } from 'vue'
 import AdminCompanyDetail from '../../components/admin/AdminCompanyDetail.vue'
 import AdminAiForm from '../../components/admin/AdminAiForm.vue'
+import AdminShopeeForm from '../../components/admin/AdminShopeeForm.vue'
 import AdminPlanForm from '../../components/admin/AdminPlanForm.vue'
 import { usePageHeader } from '../../composables/usePageHeader'
 import { createAdminClient, type AdminCompany } from '../../lib/adminClient'
@@ -17,7 +18,7 @@ const admin = createAdminClient($api as never)
 const route = useRoute()
 const toast = useToast()
 
-const tab = computed(() => (route.query.aba === 'plano' ? 'plano' : route.query.aba === 'ia' ? 'ia' : 'clientes'))
+const tab = computed(() => (route.query.aba === 'plano' ? 'plano' : route.query.aba === 'ia' ? 'ia' : route.query.aba === 'shopee' ? 'shopee' : 'clientes'))
 
 const companies = ref<AdminCompany[]>([])
 const summary = ref<{ total: number; blocked: number; by_status: Record<string, number> } | null>(null)
@@ -87,10 +88,12 @@ watchEffect(() => {
       <NuxtLink to="/admin" :class="tab === 'clientes' ? 'tab-active' : 'tab'" data-test="aba-clientes">Clientes</NuxtLink>
       <NuxtLink to="/admin?aba=plano" :class="tab === 'plano' ? 'tab-active' : 'tab'" data-test="aba-plano">Plano e preços</NuxtLink>
       <NuxtLink to="/admin?aba=ia" :class="tab === 'ia' ? 'tab-active' : 'tab'" data-test="aba-ia">Inteligência artificial</NuxtLink>
+      <NuxtLink to="/admin?aba=shopee" :class="tab === 'shopee' ? 'tab-active' : 'tab'" data-test="aba-shopee">Shopee</NuxtLink>
     </nav>
 
     <AdminPlanForm v-if="tab === 'plano'" :admin="admin" />
     <AdminAiForm v-else-if="tab === 'ia'" :admin="admin" />
+    <AdminShopeeForm v-else-if="tab === 'shopee'" />
 
     <template v-else>
       <div v-if="summary" class="flex flex-wrap gap-2 text-[13px]" data-test="resumo-clientes">

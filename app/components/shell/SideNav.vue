@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ChevronDownIcon, ChevronRightIcon, PlusIcon } from '@heroicons/vue/24/outline'
+import { ChevronDownIcon, ChevronRightIcon, ListBulletIcon, PlusIcon } from '@heroicons/vue/24/outline'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useAttention } from '../../composables/useAttention'
 import { canOpenPath } from '../../lib/permissions'
 import { useSessionStore } from '../../stores/session'
 import type { MlAccount } from '../../types/api'
+import { createShopeeClient, type ShopeeShop } from '../../lib/shopeeClient'
 import { ACCOUNT_SECTIONS, CHANNELS, GENERAL_ITEMS, RADAR_ITEM, isActivePath, radarVisible, type NavItem } from './navigation'
 
 /**
@@ -52,6 +53,14 @@ const itemClass = (to: string) => [
   props.compact ? 'justify-center' : '',
   props.drawer ? 'py-2' : 'py-[5px]'
 ]
+// Lojas da Shopee (17/12/2026): um bloco por loja, por enquanto só com os anúncios (vendas e o resto nas próximas etapas)
+const shopeeShops = ref<ShopeeShop[]>([])
+onMounted(async () => {
+  if (typeof useNuxtApp !== 'function') return
+  try { shopeeShops.value = (await createShopeeClient(useNuxtApp().$api as never).list()).shops } catch { shopeeShops.value = [] }
+})
+const shopeeOpen = (id: string) => route.path.startsWith('/shopee') && route.query.loja === id
+
 const initials = (s: string) => s.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?'
 </script>
 
@@ -162,6 +171,22 @@ const initials = (s: string) => s.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpp
             </div>
           </div>
         </div>
+      </div>
+
+      <div v-for="s in shopeeShops" :key="s.id" class="mt-1.5 rounded-panel" :class="shopeeOpen(s.id) && !compact ? 'bg-white/[0.04] ring-1 ring-white/10' : ''" data-test="menu-shopee">
+        <NuxtLink :to="`/shopee/anuncios?loja=${s.id}`" class="flex w-full items-center gap-2.5 rounded-panel text-left transition-colors hover:bg-nav-hover" :class="compact ? 'justify-center p-1.5' : 'px-2 py-2'" :title="compact ? `Shopee · ${s.name}` : undefined">
+          <span class="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-[11px] font-extrabold" :style="{ background: CHANNELS.shopee!.bg, color: CHANNELS.shopee!.ink }" aria-hidden="true">
+            {{ compact ? initials(s.name) : CHANNELS.shopee!.short }}
+            <span class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-nav-bg" :class="s.status === 'active' ? 'bg-success' : 'bg-danger'" />
+          </span>
+          <span v-if="!compact" class="min-w-0 flex-1">
+            <span class="block truncate text-[13.5px] font-semibold text-nav-ink">{{ s.name }}</span>
+            <span class="block truncate text-[11px]" :class="s.status === 'active' ? 'text-nav-ink-2' : 'text-danger'">Shopee · {{ s.status === 'active' ? 'conectada' : 'reconectar' }}</span>
+          </span>
+        </NuxtLink>
+        <NuxtLink v-if="shopeeOpen(s.id) && !compact" :to="`/shopee/anuncios?loja=${s.id}`" class="mx-1 mb-2 flex items-center gap-3 rounded-card bg-nav-active px-2.5 py-[5px] text-[14px] font-medium text-white">
+          <ListBulletIcon class="h-[18px] w-[18px] shrink-0" aria-hidden="true" /> Anúncios
+        </NuxtLink>
       </div>
 
       <NuxtLink
