@@ -24,13 +24,13 @@ function setup() {
 describe('SideNav', () => {
   beforeEach(() => { setActivePinia(createPinia()); localStorage.clear() })
 
-  it('Geral com Visão geral, Produtos, Estoque e Financeiro; seções por conta só na conta escolhida; trocar de conta', async () => {
+  it('Geral com Visão geral, Produtos, Estoque, Financeiro e Calculadora; seções por conta só na conta escolhida; trocar de conta', async () => {
     const session = setup()
     const w = mount(SideNav, { global: { stubs: { NuxtLink } } })
     await flushPromises()
 
     const geral = w.get('[data-test="menu-geral"]').findAll('a').map((a) => a.attributes('href'))
-    expect(geral).toEqual(['/', '/produtos', '/estoque', '/financeiro']) // sem Radar em produção
+    expect(geral).toEqual(['/', '/produtos', '/estoque', '/financeiro', '/calculadora']) // sem Radar em produção
     expect(w.findAll('[data-test="menu-conta"]')).toHaveLength(2)
     expect(w.get('[data-test="menu-conta-LOJA_A"]').find('[data-test="menu-conta-secoes"]').exists()).toBe(true)
     expect(w.get('[data-test="menu-conta-LOJA_B"]').find('[data-test="menu-conta-secoes"]').exists()).toBe(false)
