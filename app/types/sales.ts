@@ -78,6 +78,8 @@ export interface SaleRow {
   shipping: SaleShipping
   /** Cancelamento, reclamação ou devolução da venda (null quando não houve). */
   issue: SaleIssue | null
+  /** Nota fiscal emitida no ERP a partir da venda (17/12/2026); null/ausente quando nunca foi pedida. */
+  erp_invoice?: ErpInvoiceSummary | null
   economics: SaleEconomics | null
 }
 
@@ -222,3 +224,43 @@ export interface SalesFilters {
   page: number
   perPage: number
 }
+
+/** Nota fiscal no ERP a partir da venda (POST /api/sales/erp_invoices). */
+export interface ErpInvoiceSummary {
+  id: string
+  status: 'processando' | 'emitida' | 'erro'
+  number: number | null
+  serie: number | null
+  access_key: string | null
+  sefaz_status: string | null
+  link: string | null
+  erp_order_number: string | null
+  amount: number | null
+  value_mode: ErpInvoiceMode
+  error: string | null
+  at: string
+}
+
+export type ErpInvoiceMode = 'venda' | 'custo' | 'outro'
+
+export interface ErpInvoicePreviewSale {
+  order_id: number
+  pack_id: number | null
+  date: string
+  buyer: { name: string | null; doc: string | null; doc_type: string | null; address: { street: string | null; number: string | null; complement: string | null; district: string | null; city: string | null; uf: string | null; cep: string | null } }
+  items: { item_id: string; sku: string | null; title: string; quantity: number; sale_unit: number; cost_unit: number | null; unit: number | null }[]
+  total: number
+  problems: string[]
+  ready: boolean
+  invoice: ErpInvoiceSummary | null
+}
+
+export interface ErpInvoicePreview {
+  natures: { id: number; name: string }[]
+  nature_id: number | null
+  nature_error: string | null
+  mode: ErpInvoiceMode
+  sales: ErpInvoicePreviewSale[]
+}
+
+export interface ErpInvoiceResult { order_id: number; ok: boolean; message: string; invoice: ErpInvoiceSummary | null }
