@@ -144,7 +144,9 @@ function setShipping(accountId: string, field: 'shipping' | 'shipping_cost', val
 function bestType(accountId: string) {
   const rs = TYPES.map((t) => quoteFor(accountId, t)?.result ?? null)
   if (rs.some((r) => !r)) return null
-  return rs[0]!.profit_after_ads >= rs[1]!.profit_after_ads ? TYPES[0] : TYPES[1]
+  const diff = rs[0]!.profit_after_ads - rs[1]!.profit_after_ads
+  if (Math.abs(diff) < 0.01) return null // empate: nenhum destaque
+  return diff > 0 ? TYPES[0] : TYPES[1]
 }
 const firstQuote = (accountId: string) => TYPES.map((t) => quoteFor(accountId, t)).find(Boolean) ?? null
 function useSuggested(c: CalcChannelInput) { c.price = '' }
@@ -367,7 +369,8 @@ function clearAll() {
 
           <article v-for="o in ctx?.other_channels ?? []" :key="o.key" class="panel flex items-center justify-between gap-2 p-4 opacity-70" data-test="calc-canal-desconectado">
             <p class="text-[14px] font-semibold text-ink">{{ o.label }}</p>
-            <p class="text-[12px] text-ink-3">não conectado: conecte o canal para calcular</p>
+            <p v-if="o.connected" class="text-[12px] text-ink-2" data-test="calc-shopee-conectada">conectada ({{ o.shops?.join(', ') }}) · a comissão da {{ o.label }} entra na próxima etapa</p>
+            <p v-else class="text-[12px] text-ink-3">não conectado: conecte o canal para calcular</p>
           </article>
         </div>
       </section>

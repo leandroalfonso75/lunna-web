@@ -21,7 +21,7 @@ export const SETTINGS_TABS: SettingsTabDef[] = [
   { value: 'ads', label: 'Ads', roles: ['admin'] },
   { value: 'promocoes', label: 'Promoções', roles: ['admin'] },
   { value: 'usuarios', label: 'Usuários', roles: ['admin'] },
-  { value: 'contas', label: 'Contas do Mercado Livre', shortLabel: 'Contas ML', roles: ['admin', 'member'] },
+  { value: 'contas', label: 'Canais de venda', shortLabel: 'Canais', roles: ['admin', 'member'] },
   { value: 'erp', label: 'ERP', roles: ['admin'] }
 ]
 

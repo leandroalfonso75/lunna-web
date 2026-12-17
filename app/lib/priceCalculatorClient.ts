@@ -2,7 +2,7 @@ type ApiFn = (path: string, options?: Record<string, unknown>) => Promise<any>
 
 /** Calculadora de Preços (menu Geral, 17/12/2026): leituras e cálculo na API (`/api/price_calculator`). */
 export interface CalcChannel { key: string; label: string; account_id: string; nickname: string; tax_pct: number; fixed_expenses_pct: number; min_margin_pct: number | null; max_margin_pct: number | null }
-export interface CalcContext { channels: CalcChannel[]; other_channels: { key: string; label: string }[]; listing_types: { value: string; label: string }[] }
+export interface CalcContext { channels: CalcChannel[]; other_channels: { key: string; label: string; connected?: boolean; shops?: string[] }[]; listing_types: { value: string; label: string }[] }
 export interface CalcCategory { id: string; name: string; path: string }
 export interface CalcSearchResult { kind: 'anuncio' | 'produto'; id: string; title: string; sku: string | null; thumbnail: string | null; price: number | null }
 export interface CalcPrefill { title: string; sku: string | null; item_id?: string; account_id?: string; price: number | null; listing_type: string | null; cost: number | null; category: CalcCategory | null; weight_kg: number | null; height: number | null; width: number | null; length: number | null }

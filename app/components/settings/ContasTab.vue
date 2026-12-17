@@ -8,6 +8,7 @@ import { connectErrorMessage, mlCallbackMessage, type MlCallbackMessage } from '
 import type { SettingsClient } from '../../lib/settingsClient'
 import type { MlAccount } from '../../types/api'
 import SettingsSkeleton from './SettingsSkeleton.vue'
+import ShopeeShopsCard from './ShopeeShopsCard.vue'
 
 const props = defineProps<{ settingsApi: SettingsClient; isAdmin: boolean }>()
 const emit = defineEmits<{ loaded: [count: number] }>()
@@ -234,5 +235,6 @@ async function confirmDisconnect(account: MlAccount) {
         </div>
       </li>
     </ul>
+    <ShopeeShopsCard :is-admin="isAdmin" class="mt-8 border-t border-line pt-6" />
   </div>
 </template>
