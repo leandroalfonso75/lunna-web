@@ -35,11 +35,13 @@ const form = reactive<CalcInput>({
 const productTitle = ref('')
 const category = ref<CalcCategory | null>(null)
 const channels = ref<CalcChannelInput[]>([])
+const TYPES = ['gold_special', 'gold_pro'] as const
 
 onMounted(async () => {
   try {
     ctx.value = await client.context()
-    channels.value = ctx.value.channels.map((c) => ({ account_id: c.account_id, listing_type: 'gold_special', shipping: 'auto', shipping_cost: '', fee_pct: '', price: '' }))
+    // Mercado Livre: Clássico e Premium lado a lado, para comparar (pedido do dono em 17/12/2026)
+    channels.value = ctx.value.channels.flatMap((c) => TYPES.map((t) => ({ account_id: c.account_id, listing_type: t, shipping: 'auto' as const, shipping_cost: '', fee_pct: '', price: '' })))
   } catch (err) {
     ctxError.value = apiErrorMessage(err, 'Não foi possível carregar os canais de venda.')
   }
@@ -71,7 +73,6 @@ async function pick(r: CalcSearchResult) {
     const s = (v: number | null) => (v === null || v === undefined ? '' : String(v).replace('.', ','))
     Object.assign(form, { cost: s(p.cost), weight_kg: s(p.weight_kg), height: s(p.height), width: s(p.width), length: s(p.length) })
     if (p.category) { category.value = p.category; form.category_id = p.category.id }
-    if (p.listing_type) channels.value.forEach((c) => { c.listing_type = p.listing_type === 'gold_pro' ? 'gold_pro' : 'gold_special' })
     channels.value.forEach((c) => { c.price = '' })
   } catch (err) {
     quoteError.value = apiErrorMessage(err, 'Não foi possível carregar esse anúncio.')
@@ -132,10 +133,20 @@ watch([() => JSON.stringify(form), () => JSON.stringify(channels.value)], () => 
 })
 onBeforeUnmount(() => { clearTimeout(quoteTimer); clearTimeout(searchTimer) })
 
-const quoteFor = (accountId: string) => quote.value.find((q) => q.account_id === accountId) ?? null
-/** Lista de 0 ou 1 resultado, para o template ter o resultado do canal num nome só. */
-const quoteList = (accountId: string) => { const q = quoteFor(accountId); return q ? [q] : [] }
-const chanCtx = (accountId: string) => ctx.value?.channels.find((c) => c.account_id === accountId) ?? null
+const quoteFor = (accountId: string, type: string) => quote.value.find((q) => q.account_id === accountId && q.listing_type === type) ?? null
+/** Entradas (Clássico e Premium) de uma conta. */
+const inputsOf = (accountId: string) => channels.value.filter((c) => c.account_id === accountId)
+/** Frete (calculado ou informado) é da conta: vale para as duas colunas. */
+function setShipping(accountId: string, field: 'shipping' | 'shipping_cost', value: string) {
+  inputsOf(accountId).forEach((c) => { (c as Record<string, string>)[field] = value })
+}
+/** Coluna com mais lucro pós Ads no preço de cada uma (só destaca quando as duas têm resultado). */
+function bestType(accountId: string) {
+  const rs = TYPES.map((t) => quoteFor(accountId, t)?.result ?? null)
+  if (rs.some((r) => !r)) return null
+  return rs[0]!.profit_after_ads >= rs[1]!.profit_after_ads ? TYPES[0] : TYPES[1]
+}
+const firstQuote = (accountId: string) => TYPES.map((t) => quoteFor(accountId, t)).find(Boolean) ?? null
 function useSuggested(c: CalcChannelInput) { c.price = '' }
 
 // ---- copiar resumo e simulações salvas (no navegador) ----
@@ -168,7 +179,7 @@ function openSim(s: Saved) {
   productTitle.value = s.name
   Object.assign(form, s.form)
   category.value = s.category
-  channels.value = channels.value.map((c) => s.channels.find((x) => x.account_id === c.account_id) ?? c)
+  channels.value = channels.value.map((c) => s.channels.find((x) => x.account_id === c.account_id && x.listing_type === c.listing_type) ?? c)
 }
 function removeSim(s: Saved) { saved.value = saved.value.filter((x) => x !== s); persist() }
 function clearAll() {
@@ -287,64 +298,71 @@ function clearAll() {
         <p v-if="!ready" class="panel p-6 text-center text-[14px] text-ink-2" data-test="calc-vazio">Informe o custo do produto para ver o preço sugerido em cada canal.</p>
 
         <div class="grid gap-4 2xl:grid-cols-2">
-          <article v-for="c in channels" :key="c.account_id" class="panel p-4" data-test="calc-canal">
+          <article v-for="a in ctx?.channels ?? []" :key="a.account_id" class="panel p-4 2xl:col-span-2" data-test="calc-canal">
             <header class="flex flex-wrap items-start justify-between gap-2">
               <div class="flex items-center gap-2">
                 <img src="/logistica/ml-oval.png" alt="" class="h-6 w-auto" />
-                <div><p class="text-[15px] font-bold text-ink">Mercado Livre · {{ chanCtx(c.account_id)?.nickname }}</p>
-                  <p v-if="quoteFor(c.account_id)" class="text-[12px] text-ink-3">imposto {{ pct(quoteFor(c.account_id)!.rates.tax) }} · despesas {{ pct(quoteFor(c.account_id)!.rates.fixed) }} · margem desejada {{ pct(quoteFor(c.account_id)!.rates.target) }}</p></div>
+                <div><p class="text-[15px] font-bold text-ink">Mercado Livre · {{ a.nickname }}</p>
+                  <p v-if="firstQuote(a.account_id)" class="text-[12px] text-ink-3">imposto {{ pct(firstQuote(a.account_id)!.rates.tax) }} · despesas {{ pct(firstQuote(a.account_id)!.rates.fixed) }} · margem desejada {{ pct(firstQuote(a.account_id)!.rates.target) }}</p></div>
               </div>
               <div class="flex flex-wrap gap-2">
-                <select v-model="c.listing_type" class="input h-9 text-[13px]" aria-label="Tipo de anúncio" data-test="calc-tipo">
-                  <option v-for="t in ctx?.listing_types ?? []" :key="t.value" :value="t.value">{{ t.label }}</option>
-                </select>
-                <select v-model="c.shipping" class="input h-9 text-[13px]" aria-label="Frete">
+                <select :value="inputsOf(a.account_id)[0]?.shipping" class="input h-9 text-[13px]" aria-label="Frete" @change="setShipping(a.account_id, 'shipping', ($event.target as HTMLSelectElement).value)">
                   <option value="auto">Frete calculado pelo ML</option>
                   <option value="manual">Frete informado</option>
                 </select>
-                <input v-if="c.shipping === 'manual'" v-model="c.shipping_cost" type="text" inputmode="decimal" class="input h-9 w-24 text-right text-[13px]" placeholder="R$ frete" aria-label="Frete informado (R$)" />
+                <input v-if="inputsOf(a.account_id)[0]?.shipping === 'manual'" :value="inputsOf(a.account_id)[0]?.shipping_cost" type="text" inputmode="decimal" class="input h-9 w-24 text-right text-[13px]" placeholder="R$ frete" aria-label="Frete informado (R$)"
+                  @input="setShipping(a.account_id, 'shipping_cost', ($event.target as HTMLInputElement).value)" />
               </div>
             </header>
 
-            <template v-for="q in quoteList(c.account_id)" :key="q.account_id">
-              <div class="mt-3 grid gap-3 sm:grid-cols-2">
-                <div class="rounded-[12px] bg-primary-soft px-3 py-2" data-test="calc-sugerido">
-                  <p class="text-[12px] font-semibold text-primary">Preço sugerido</p>
-                  <p class="text-[22px] font-bold leading-tight text-ink" data-numeric>{{ q.suggested_rounded !== null ? brl(q.suggested_rounded) : '—' }}</p>
-                  <p class="text-[12px] text-ink-3">para {{ pct(q.rates.target) }} de margem pós Ads<template v-if="q.suggested_price !== null && q.suggested_rounded !== q.suggested_price"> · exato {{ brl(q.suggested_price) }}</template></p>
+            <div class="mt-3 grid gap-3 lg:grid-cols-2">
+              <section v-for="c in inputsOf(a.account_id)" :key="c.listing_type" class="rounded-[12px] border p-3"
+                :class="bestType(a.account_id) === c.listing_type ? 'border-success shadow-[0_0_0_1px_var(--success)]' : 'border-line'" :data-test="`calc-coluna-${c.listing_type}`">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="text-[15px] font-bold text-ink">{{ c.listing_type === 'gold_pro' ? 'Premium' : 'Clássico' }}</h3>
+                  <span v-if="bestType(a.account_id) === c.listing_type" class="pill-success" data-test="calc-melhor">Mais lucro</span>
                 </div>
-                <label class="block rounded-[12px] border border-line px-3 py-2">
-                  <span class="text-[12px] font-semibold text-ink-2">Preço de venda</span>
-                  <input v-model="c.price" type="text" inputmode="decimal" class="input mt-1 h-10 w-full text-right text-[16px] font-bold" :placeholder="q.suggested_rounded !== null ? brl(q.suggested_rounded) : 'R$'" data-test="calc-preco" />
-                  <button v-if="c.price" type="button" class="btn-link mt-1 text-[12px]" @click="useSuggested(c)">Usar o sugerido</button>
-                </label>
-              </div>
+                <template v-for="q in (quoteFor(a.account_id, c.listing_type) ? [quoteFor(a.account_id, c.listing_type)!] : [])" :key="q.listing_type">
+                  <div class="mt-2 grid grid-cols-2 gap-2">
+                    <div class="rounded-[10px] bg-primary-soft px-3 py-2" data-test="calc-sugerido">
+                      <p class="text-[12px] font-semibold text-primary">Preço sugerido</p>
+                      <p class="text-[20px] font-bold leading-tight text-ink" data-numeric>{{ q.suggested_rounded !== null ? brl(q.suggested_rounded) : '—' }}</p>
+                      <p class="text-[11px] text-ink-3">para {{ pct(q.rates.target) }} pós Ads<template v-if="q.suggested_price !== null && q.suggested_rounded !== q.suggested_price"> · exato {{ brl(q.suggested_price) }}</template></p>
+                    </div>
+                    <label class="block rounded-[10px] border border-line px-3 py-2">
+                      <span class="text-[12px] font-semibold text-ink-2">Preço de venda</span>
+                      <input v-model="c.price" type="text" inputmode="decimal" class="input mt-1 h-9 w-full text-right text-[15px] font-bold" :placeholder="q.suggested_rounded !== null ? brl(q.suggested_rounded) : 'R$'" data-test="calc-preco" />
+                      <button v-if="c.price" type="button" class="btn-link mt-1 text-[12px]" @click="useSuggested(c)">Usar o sugerido</button>
+                    </label>
+                  </div>
 
-              <table v-if="q.result" class="mt-3 w-full text-[13px]" data-test="calc-detalhe">
-                <tbody>
-                  <tr class="border-b border-line"><td class="py-1.5 font-semibold text-ink">Valor da venda</td><td class="py-1.5 text-right font-semibold" data-numeric>{{ brl(q.result.price) }}</td><td class="w-16 py-1.5 text-right text-ink-3">100%</td></tr>
-                  <tr><td class="py-1 text-ink-2">Tarifa ({{ q.listing_label }}<template v-if="q.result.fee.pct"> · {{ pct(q.result.fee.pct) }}</template>)<span class="block text-[11px] text-ink-3">{{ q.result.fee.source }}</span></td><td class="py-1 text-right text-danger" data-numeric>− {{ brl(q.result.fee.amount) }}</td><td class="py-1 text-right text-ink-3">{{ pct(q.result.fee.amount / q.result.price * 100) }}</td></tr>
-                  <tr><td class="py-1 text-ink-2">Frete<span class="block text-[11px] text-ink-3">{{ q.result.shipping.source }}<template v-if="q.result.shipping.discount_pct"> · desconto de {{ q.result.shipping.discount_pct }}% já aplicado</template></span></td><td class="py-1 text-right text-danger" data-numeric>− {{ brl(q.result.shipping.amount) }}</td><td class="py-1 text-right text-ink-3">{{ pct(q.result.shipping.amount / q.result.price * 100) }}</td></tr>
-                  <tr><td class="py-1 text-ink-2">Imposto</td><td class="py-1 text-right text-danger" data-numeric>− {{ brl(q.result.tax) }}</td><td class="py-1 text-right text-ink-3">{{ pct(q.rates.tax) }}</td></tr>
-                  <tr><td class="py-1 text-ink-2">Despesas operacionais</td><td class="py-1 text-right text-danger" data-numeric>− {{ brl(q.result.fixed_expenses) }}</td><td class="py-1 text-right text-ink-3">{{ pct(q.rates.fixed) }}</td></tr>
-                  <tr class="border-b border-line"><td class="py-1 text-ink-2">Custo do produto</td><td class="py-1 text-right text-danger" data-numeric>− {{ brl(q.result.cost) }}</td><td class="py-1 text-right text-ink-3">{{ pct(q.result.cost / q.result.price * 100) }}</td></tr>
-                  <tr><td class="py-1.5 font-semibold text-ink">Lucro antes Ads</td><td class="py-1.5 text-right font-bold" :class="q.result.profit_before_ads < 0 ? 'text-danger' : 'text-success'" data-numeric data-test="calc-lucro-antes">{{ brl(q.result.profit_before_ads) }}</td><td class="py-1.5 text-right font-semibold" :class="q.result.profit_before_ads < 0 ? 'text-danger' : 'text-success'">{{ pct(q.result.margin_before_ads_pct) }}</td></tr>
-                  <tr class="border-b border-line"><td class="py-1 text-ink-2">Ads</td><td class="py-1 text-right" :class="q.result.ads ? 'text-danger' : 'text-ink-3'" data-numeric>{{ q.result.ads ? `− ${brl(q.result.ads)}` : '—' }}</td><td class="py-1 text-right text-ink-3">{{ pct(q.rates.ads) }}</td></tr>
-                  <tr><td class="py-1.5 font-semibold text-ink">Lucro pós Ads</td><td class="py-1.5 text-right text-[15px] font-bold" :class="q.result.loss || q.result.below_min ? 'text-danger' : 'text-success'" data-numeric data-test="calc-lucro-pos">{{ brl(q.result.profit_after_ads) }}</td><td class="py-1.5 text-right font-semibold" :class="q.result.loss || q.result.below_min ? 'text-danger' : 'text-success'">{{ pct(q.result.margin_after_ads_pct) }}</td></tr>
-                </tbody>
-              </table>
-              <p v-if="q.result?.loss" class="mt-2 text-[13px] font-semibold text-danger" data-test="calc-alerta">Prejuízo neste preço.</p>
-              <p v-else-if="q.result?.below_min" class="mt-2 text-[13px] font-semibold text-danger" data-test="calc-alerta">Abaixo da margem mínima da conta ({{ pct(q.rates.min ?? 0) }}).</p>
+                  <table v-if="q.result" class="mt-3 w-full text-[13px]" data-test="calc-detalhe">
+                    <tbody>
+                      <tr class="border-b border-line"><td class="py-1.5 font-semibold text-ink">Valor da venda</td><td class="py-1.5 text-right font-semibold" data-numeric>{{ brl(q.result.price) }}</td><td class="w-14 py-1.5 text-right text-ink-3">100%</td></tr>
+                      <tr><td class="py-1 text-ink-2">Tarifa<template v-if="q.result.fee.pct"> ({{ pct(q.result.fee.pct) }})</template><span class="block text-[11px] text-ink-3">{{ q.result.fee.source }}</span></td><td class="py-1 text-right text-danger" data-numeric>− {{ brl(q.result.fee.amount) }}</td><td class="py-1 text-right text-ink-3">{{ pct(q.result.fee.amount / q.result.price * 100) }}</td></tr>
+                      <tr><td class="py-1 text-ink-2">Frete<span class="block text-[11px] text-ink-3">{{ q.result.shipping.source }}<template v-if="q.result.shipping.discount_pct"> · desconto de {{ q.result.shipping.discount_pct }}% já aplicado</template></span></td><td class="py-1 text-right text-danger" data-numeric>− {{ brl(q.result.shipping.amount) }}</td><td class="py-1 text-right text-ink-3">{{ pct(q.result.shipping.amount / q.result.price * 100) }}</td></tr>
+                      <tr><td class="py-1 text-ink-2">Imposto</td><td class="py-1 text-right text-danger" data-numeric>− {{ brl(q.result.tax) }}</td><td class="py-1 text-right text-ink-3">{{ pct(q.rates.tax) }}</td></tr>
+                      <tr><td class="py-1 text-ink-2">Despesas operacionais</td><td class="py-1 text-right text-danger" data-numeric>− {{ brl(q.result.fixed_expenses) }}</td><td class="py-1 text-right text-ink-3">{{ pct(q.rates.fixed) }}</td></tr>
+                      <tr class="border-b border-line"><td class="py-1 text-ink-2">Custo do produto</td><td class="py-1 text-right text-danger" data-numeric>− {{ brl(q.result.cost) }}</td><td class="py-1 text-right text-ink-3">{{ pct(q.result.cost / q.result.price * 100) }}</td></tr>
+                      <tr><td class="py-1.5 font-semibold text-ink">Lucro antes Ads</td><td class="py-1.5 text-right font-bold" :class="q.result.profit_before_ads < 0 ? 'text-danger' : 'text-success'" data-numeric data-test="calc-lucro-antes">{{ brl(q.result.profit_before_ads) }}</td><td class="py-1.5 text-right font-semibold" :class="q.result.profit_before_ads < 0 ? 'text-danger' : 'text-success'">{{ pct(q.result.margin_before_ads_pct) }}</td></tr>
+                      <tr class="border-b border-line"><td class="py-1 text-ink-2">Ads</td><td class="py-1 text-right" :class="q.result.ads ? 'text-danger' : 'text-ink-3'" data-numeric>{{ q.result.ads ? `− ${brl(q.result.ads)}` : '—' }}</td><td class="py-1 text-right text-ink-3">{{ pct(q.rates.ads) }}</td></tr>
+                      <tr><td class="py-1.5 font-semibold text-ink">Lucro pós Ads</td><td class="py-1.5 text-right text-[15px] font-bold" :class="q.result.loss || q.result.below_min ? 'text-danger' : 'text-success'" data-numeric data-test="calc-lucro-pos">{{ brl(q.result.profit_after_ads) }}</td><td class="py-1.5 text-right font-semibold" :class="q.result.loss || q.result.below_min ? 'text-danger' : 'text-success'">{{ pct(q.result.margin_after_ads_pct) }}</td></tr>
+                    </tbody>
+                  </table>
+                  <p v-if="q.result?.loss" class="mt-2 text-[13px] font-semibold text-danger" data-test="calc-alerta">Prejuízo neste preço.</p>
+                  <p v-else-if="q.result?.below_min" class="mt-2 text-[13px] font-semibold text-danger" data-test="calc-alerta">Abaixo da margem mínima da conta ({{ pct(q.rates.min ?? 0) }}).</p>
 
-              <details class="mt-2 text-[12px] text-ink-2">
-                <summary class="cursor-pointer text-ink-3">Ajustar a tarifa manualmente</summary>
-                <label class="mt-1 flex items-center gap-2">Tarifa (%) <input v-model="c.fee_pct" type="text" inputmode="decimal" class="input h-8 w-20 text-right" placeholder="da API" /></label>
-              </details>
-              <ul v-if="q.warnings.length" class="mt-2 space-y-1 text-[12px] text-warning" data-test="calc-avisos">
-                <li v-for="w in q.warnings" :key="w" class="flex items-start gap-1"><ExclamationTriangleIcon class="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />{{ w }}</li>
-              </ul>
-            </template>
-            <p v-if="ready && !quoteFor(c.account_id)" class="mt-3 text-[13px] text-ink-3">{{ quoting ? 'Calculando…' : 'Sem resultado ainda.' }}</p>
+                  <details class="mt-2 text-[12px] text-ink-2">
+                    <summary class="cursor-pointer text-ink-3">Ajustar a tarifa manualmente</summary>
+                    <label class="mt-1 flex items-center gap-2">Tarifa (%) <input v-model="c.fee_pct" type="text" inputmode="decimal" class="input h-8 w-20 text-right" placeholder="da API" /></label>
+                  </details>
+                  <ul v-if="q.warnings.length" class="mt-2 space-y-1 text-[12px] text-warning" data-test="calc-avisos">
+                    <li v-for="w in q.warnings" :key="w" class="flex items-start gap-1"><ExclamationTriangleIcon class="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />{{ w }}</li>
+                  </ul>
+                </template>
+                <p v-if="ready && !quoteFor(a.account_id, c.listing_type)" class="mt-3 text-[13px] text-ink-3">{{ quoting ? 'Calculando…' : 'Sem resultado ainda.' }}</p>
+              </section>
+            </div>
           </article>
 
           <article v-for="o in ctx?.other_channels ?? []" :key="o.key" class="panel flex items-center justify-between gap-2 p-4 opacity-70" data-test="calc-canal-desconectado">
