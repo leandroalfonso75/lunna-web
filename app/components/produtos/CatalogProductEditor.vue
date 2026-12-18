@@ -10,7 +10,7 @@ import { apiErrorMessage } from '../../lib/apiErrors'
 import { brl, dateTimeShort } from '../../lib/format'
 import { useSessionStore } from '../../stores/session'
 import {
-  AXIS_SUGGESTIONS, ICMS_ORIGINS, KIND_LABELS, SPED_TYPES, STATUS_LABELS, TITLE_MAX, TITLE_MIN, buildGrid, catalogClient, compositionCost, compositionPrice, importVariationsSheet, validGtin, variationsSheet,
+  AXIS_SUGGESTIONS, ICMS_ORIGINS, KIND_LABELS, SPED_TYPES, STATUS_LABELS, TITLE_MAX, TITLE_MIN, buildGrid, catalogClient, citedVariation, compositionCost, compositionPrice, importVariationsSheet, validGtin, variationsSheet,
   type CatalogProduct, type ComponentInfo, type SkuHit, type Variation
 } from '../../lib/catalogProducts'
 
@@ -668,10 +668,13 @@ const TABS = [
           <div v-else-if="tab === 'conteudo'" class="space-y-3">
             <div>
               <p class="mb-1 text-[13px] font-semibold">Títulos sugeridos <span class="font-normal text-ink-3">(de {{ TITLE_MIN }} a {{ TITLE_MAX }} caracteres, diferentes entre si: o ML inativa anúncios com o mesmo título)</span></p>
-              <div v-for="(_, i) in form.titles" :key="i" class="mb-1 flex items-center gap-2">
+              <div v-for="(_, i) in form.titles" :key="i" class="mb-1">
+               <div class="flex items-center gap-2">
                 <input v-model="form.titles[i]" class="input h-9 flex-1" :class="(form.titles[i]?.length ?? 0) > TITLE_MAX ? 'border-danger' : ''" data-test="campo-titulo" />
                 <span class="w-12 text-right text-[12px]" :class="titleTone(form.titles[i])" data-test="contador-titulo">{{ form.titles[i]?.length ?? 0 }}/{{ TITLE_MAX }}</span>
                 <button type="button" class="btn-link p-0.5" aria-label="Tirar título" @click="form.titles = form.titles.filter((_, k) => k !== i)"><XMarkIcon class="h-4 w-4" /></button>
+               </div>
+               <p v-if="citedVariation(form.titles[i], form)" class="mt-0.5 text-[12px] text-danger" data-test="titulo-variacao">Cita a variação {{ citedVariation(form.titles[i], form) }}: o anúncio vende todas, tire do título.</p>
               </div>
               <div class="flex flex-wrap items-center gap-3">
                 <button type="button" class="btn-link text-[13px]" @click="addTitle">+ título</button>

@@ -354,4 +354,15 @@ describe('CatalogProductEditor', () => {
     expect(w.get('[data-test="buscas-reais"]').text()).toContain('1 de 2 encontradas')
     expect(w.get('[data-test="buscas-reais"]').text()).toContain('6º')
   })
+
+  it('avisa quando o título cita uma variação; marca igual à cor não conta (18/12/2026)', async () => {
+    asAdmin()
+    const v = (tom: string) => ({ attrs: { Tom: tom }, sku: null, gtin: null, components: [] }) as unknown as CatalogProduct['variations'][number]
+    const w = mount(CatalogProductEditor, { props: { product: product({ kind: 'variations', name: 'Pó', brand: 'Boca Rosa', variation_axes: ['Tom'], variations: [v('Jujuba'), v('Rosa')],
+      titles: ['Pó Compacto Boca Rosa JUJUBA 9g', 'Pó Compacto Boca Rosa 9g'] }) } })
+    await w.findAll('button').find((b) => b.text().startsWith('Títulos'))!.trigger('click')
+    const warnings = w.findAll('[data-test="titulo-variacao"]')
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]!.text()).toContain('Cita a variação Jujuba')
+  })
 })

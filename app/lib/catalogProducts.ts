@@ -76,6 +76,22 @@ export const STATUS_LABELS: Record<CatalogStatus, string> = { rascunho: 'Rascunh
 export const TITLE_MAX = 60
 /** Sugestão da IA nunca menor que isso (18/12/2026): o título é o campo que mais pesa na busca. */
 export const TITLE_MIN = 55
+/** Valor de variação citado no título, ou null: o anúncio é um só e vende todas (mesma regra de Catalog::TitleVariation na API). */
+export function citedVariation(title: string | null | undefined, p: Pick<CatalogProduct, 'variations' | 'brand' | 'line'>): string | null {
+  if (p.variations.length < 2 || !title) return null
+  const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+  let text = ` ${norm(title)} `
+  for (const b of [p.brand, p.line]) if (b && norm(b)) text = text.split(` ${norm(b)} `).join(' | ')
+  for (const v of p.variations) {
+    for (const value of Object.values(v.attrs)) {
+      const full = norm(String(value))
+      const parts = String(value).split(/\s+-\s+|\s*[/|,;]\s*/).map(norm).filter((x) => x.length >= 3)
+      if ([full, ...parts].some((x) => x && text.includes(` ${x} `))) return String(value)
+    }
+  }
+  return null
+}
+
 export const AXIS_SUGGESTIONS = ['Cor', 'Voltagem', 'Tamanho', 'Tom']
 export const ICMS_ORIGINS = [
   '0 - Nacional', '1 - Estrangeira, importação direta', '2 - Estrangeira, adquirida no mercado interno',
