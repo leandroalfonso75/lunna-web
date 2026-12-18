@@ -167,9 +167,10 @@ const rows = computed(() => [{ key: null as string | null, label: 'Em comum', si
         <div>
           <p class="text-[13px] font-semibold text-ink">Variações</p>
           <p class="text-[12px] text-ink-3">A cor do produto vem da foto real. A orientação diz à IA o que muda, como o tom de pele da modelo.</p>
+          <p v-if="canEdit" class="text-[12px] text-ink-3" data-test="plano-dica-anexar">Dá para anexar várias fotos de uma vez, e a IA acha a variação pelo SKU ou pelo nome do arquivo.</p>
         </div>
         <div v-if="canEdit" class="flex flex-wrap gap-2">
-          <label class="btn-secondary h-8 cursor-pointer px-3 text-[13px]" title="O Lunna acha a variação pelo SKU ou pelo nome dela no nome do arquivo">{{ attaching ? 'Anexando…' : 'Anexar várias fotos' }}
+          <label class="btn-secondary h-8 cursor-pointer px-3 text-[13px]">{{ attaching ? 'Anexando…' : 'Anexar várias fotos' }}
             <input type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" :disabled="attaching" data-test="plano-anexar-varias" @change="attach($event, null)" /></label>
           <button type="button" class="btn-secondary h-8 px-3 text-[13px]" :disabled="suggesting" title="A IA olha a foto e o nome de cada variação; confira e ajuste" data-test="plano-sugerir" @click="suggest">
             <component :is="suggesting ? ArrowPathIcon : SparklesIcon" class="h-4 w-4" :class="{ 'animate-spin': suggesting }" aria-hidden="true" /> {{ suggesting ? 'Sugerindo…' : 'Sugerir orientações com IA' }}</button>

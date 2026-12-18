@@ -28,6 +28,7 @@ describe('VariationImagesPlan', () => {
     api.mockImplementation(async (url: string) => (url.endsWith('/estimate') ? { plan: {}, own: 3, common: 7, variations: 5, total: 22, done: 0, without_photo: [], estimate: estimate(22) } : product()))
     const w = show()
     expect(w.get('[data-test="plano-total"]').text()).toContain('22 imagens')
+    expect(w.get('[data-test="plano-dica-anexar"]').text()).toBe('Dá para anexar várias fotos de uma vez, e a IA acha a variação pelo SKU ou pelo nome do arquivo.')
 
     await w.get('[data-test="plano-gerar"]').trigger('click')
     await flushPromises()
