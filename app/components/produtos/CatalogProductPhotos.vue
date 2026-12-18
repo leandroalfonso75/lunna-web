@@ -34,6 +34,18 @@ const allTargets = ref(true)
 const arts = ref<string[]>([])
 // artes com pessoa gerada pela IA (aprovado em 30/11/2026): no máximo 2 por galeria, com "Imagem ilustrativa"
 const people = ref(false)
+/** Orientações para as imagens (18/12/2026): valem para todas as fotos e artes geradas pela IA, inclusive "Excluir e gerar nova". */
+const guidance = ref(props.product.images_guidance ?? '')
+watch(() => props.product.images_guidance, (v) => { if ((v ?? '') !== guidance.value && document.activeElement?.getAttribute('data-test') !== 'fotos-orientacoes') guidance.value = v ?? '' })
+const guidanceSaved = ref(false)
+async function saveGuidance() {
+  if (!props.canEdit || guidance.value.trim() === (props.product.images_guidance ?? '').trim()) return
+  try {
+    emit('update', await client.update(props.product.id, { images_guidance: guidance.value.trim() || null }))
+    guidanceSaved.value = true
+    setTimeout(() => { guidanceSaved.value = false }, 2500)
+  } catch (e) { toast.error(apiErrorMessage(e, 'Não foi possível salvar as orientações.')) }
+}
 watch(info, (i) => {
   if (!i) return
   if (!scenes.value.length) scenes.value = i.scenes.filter((s) => s.default).map((s) => s.key)
@@ -97,7 +109,7 @@ async function generate() {
   busy.value = true
   try {
     // todos: o servidor pega o produto e cada variação que tiver foto real; '' = o produto (null some no JSON do Rails)
-    const body = { white: white.value, scenes: scenes.value, arts: arts.value, pessoas: people.value, ...(allTargets.value ? {} : { variation_keys: [target.value ?? ''] }) }
+    const body = { white: white.value, scenes: scenes.value, arts: arts.value, pessoas: people.value, images_guidance: guidance.value.trim(), ...(allTargets.value ? {} : { variation_keys: [target.value ?? ''] }) }
     emit('update', await client.generateImages(props.product.id, body))
   } catch (e) {
     toast.error(apiErrorMessage(e, 'Não foi possível iniciar a geração.'))
@@ -244,6 +256,12 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
         <label v-for="s in info.arts" :key="s.key" class="flex items-center gap-1.5"><input v-model="arts" type="checkbox" :value="s.key" :data-test="`fotos-arte-${s.key}`" /> {{ s.label }}</label>
       </div>
       <label v-if="info.arts?.length" class="flex items-center gap-1.5 text-[13px]" title="O diretor de arte escolhe até 2 artes com uma pessoa (usando o produto ou antes e depois). O produto real é conferido; cada uma leva a marca &quot;Imagem ilustrativa&quot; e conta no limite diário de cenas."><input v-model="people" type="checkbox" data-test="fotos-pessoas" /> Artes com pessoa gerada pela IA (até 2, "imagem ilustrativa")</label>
+      <label class="block text-[13px]">
+        <span class="mb-1 flex items-center justify-between gap-2 font-semibold text-ink">Orientações para as imagens <span v-if="guidanceSaved" class="text-[12px] font-normal text-success">salvo</span></span>
+        <textarea v-model="guidance" rows="2" maxlength="1000" class="input h-auto py-2" :disabled="!canEdit"
+          placeholder="Ex.: fundo claro, sem modelo masculino, mostrar o produto na mão, clima de verão" data-test="fotos-orientacoes" @blur="saveGuidance" />
+        <span class="mt-0.5 block text-[12px] text-ink-3">Valem para todas as fotos e artes geradas pela IA (cenas, pessoas, artes e "Excluir e gerar nova"). Ficam salvas no produto.</span>
+      </label>
       <p class="text-[13px]" :class="plan.fixed > plan.max ? 'text-danger' : 'text-ink-2'" data-test="fotos-total">
         <strong>{{ plan.total }} de {{ plan.max }} fotos</strong> (limite do Mercado Livre por anúncio).
         <template v-if="plan.fixed > plan.max"> Capa, fundo branco e cenas marcados somam {{ plan.fixed }}: {{ plan.fixed - plan.max }} ficariam de fora. Desmarque alguma.</template>
@@ -332,6 +350,7 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
       <div class="card w-full max-w-md space-y-3 p-5">
         <p class="text-[16px] font-semibold text-ink">Excluir e gerar nova</p>
         <p class="text-[13px] text-ink-2">A imagem sai e a IA faz outra, fugindo da proposta desta. Se quiser, diga o que ficou ruim, o que melhorar ou o que você quer na nova.</p>
+        <p v-if="guidance.trim()" class="text-[12px] text-ink-3" data-test="gerar-nova-orientacoes">As orientações para as imagens também valem: “{{ guidance.trim() }}”</p>
         <textarea v-model="replaceNote" rows="4" maxlength="500" class="input h-auto py-2 text-[13px]" placeholder="Ex.: a modelo ficou parecida com a da foto; quero as presilhas espalhadas sobre uma penteadeira, luz natural" data-test="gerar-nova-texto" />
         <div class="flex justify-end gap-2">
           <button type="button" class="btn-secondary" @click="replaceTarget = null">Cancelar</button>

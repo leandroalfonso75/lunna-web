@@ -61,7 +61,22 @@ describe('CatalogProductPhotos', () => {
     await w.get('[data-test="fotos-gerar-botao"]').trigger('click')
     await flushPromises()
 
-    expect(api).toHaveBeenCalledWith('/api/catalog_products/9/images', { method: 'POST', body: { white: false, scenes: ['uso', 'detalhe'], arts: ['diferencial'], pessoas: false } })
+    expect(api).toHaveBeenCalledWith('/api/catalog_products/9/images', { method: 'POST', body: { white: false, scenes: ['uso', 'detalhe'], arts: ['diferencial'], pessoas: false, images_guidance: '' } })
+  })
+
+  it('orientações para as imagens: vêm do produto, vão no pedido de geração e são salvas ao sair do campo (18/12/2026)', async () => {
+    const w = mount(CatalogProductPhotos, { props: { product: product({ images_guidance: 'fundo claro' } as Partial<CatalogProduct>), canEdit: true } })
+    const field = w.get('[data-test="fotos-orientacoes"]')
+    expect((field.element as HTMLTextAreaElement).value).toBe('fundo claro')
+
+    await field.setValue('fundo claro, sem modelo masculino')
+    await field.trigger('blur')
+    await flushPromises()
+    expect(api).toHaveBeenCalledWith('/api/catalog_products/9', { method: 'PATCH', body: { images_guidance: 'fundo claro, sem modelo masculino' } })
+
+    await w.get('[data-test="fotos-gerar-botao"]').trigger('click')
+    await flushPromises()
+    expect(api).toHaveBeenCalledWith('/api/catalog_products/9/images', expect.objectContaining({ body: expect.objectContaining({ images_guidance: 'fundo claro, sem modelo masculino' }) }))
   })
 
   it('geração que parou (serviço caiu): mostra a mensagem e o botão "Tentar de novo"', async () => {
