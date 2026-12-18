@@ -7,6 +7,7 @@ import { dateTimeShort, int } from '../../lib/format'
 /**
  * Estoque do Lunna no anúncio do Mercado Livre (17/12/2026), por conta. Só anúncios cujo estoque é controlado pelo
  * Lunna (nunca os do ERP nem os do Full). Ligar mostra antes a lista do que vai mudar no ML e pede confirmação.
+ * 18/12/2026: atualização na hora por SKU e conferência 4 vezes ao dia.
  */
 interface PlanRow { item_id: string; variation_id: number | null; title: string; sku: string; current: number; target: number }
 interface LogRow { item_id: string; variation_id: number | null; sku: string | null; before: number | null; after: number; reason: string | null; ok: boolean; error: string | null; created_at: string }
@@ -56,7 +57,7 @@ const label = computed(() => (data.value ? (data.value.enabled ? 'Ligado' : 'Des
       <span class="text-[13px]" :class="data?.enabled ? 'text-success' : 'text-ink-3'">{{ label || (open ? '' : 'ver') }}</span>
     </button>
     <div v-if="open" class="space-y-3 border-t border-line px-3 py-3 text-[13px]">
-      <p class="text-ink-2">Para os anúncios cujo estoque é controlado no Lunna (não os do ERP nem os do Full), o Lunna grava no anúncio o saldo do Lunna a cada venda, cancelamento, devolução ou entrada, e confere a cada 30 minutos. Kit recebe o saldo do componente ÷ unidades do kit.</p>
+      <p class="text-ink-2">Para os anúncios cujo estoque é controlado no Lunna (não os do ERP nem os do Full), o Lunna grava no anúncio o saldo do Lunna na hora, a cada venda, cancelamento, devolução ou entrada (só nos anúncios do SKU que mudou e dos kits que usam ele), e confere todos 4 vezes ao dia (00h, 06h, 12h e 18h). Kit recebe o saldo do componente ÷ unidades do kit.</p>
       <p v-if="loading" class="text-ink-3">Carregando…</p>
       <p v-if="error" class="text-danger">{{ error }}</p>
       <template v-if="data">
