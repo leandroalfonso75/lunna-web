@@ -41,6 +41,8 @@ export interface CatalogProduct {
   brand: string | null; line: string | null; model: string | null; category: string | null; condition: string; sale_format: string
   titles: string[]; description: string | null; technical_sheet: SheetRow[]; keywords: string | null; seo_title: string | null; seo_description: string | null; video_url: string | null
   warranty: string | null; supplier: string | null; regulatory: { anvisa?: string }; notes: string | null
+  /** Orientações para as imagens geradas pela IA (18/12/2026). */
+  images_guidance?: string | null
   references: { links?: string[]; text?: string }; no_reference_skus: boolean; use_component_references: boolean
   /** Kit = 1 produto com variações + 1 produto simples: cada variação do pai vira um kit (variação + simples). */
   kit_with_variations: boolean; kit_simple_sku: string | null; kit_simple_quantity: string | number; kit_parent_sku: string | null; kit_parent_quantity: string | number
@@ -322,7 +324,7 @@ export function catalogClient(api: Api) {
     addAsset: (id: number, data: string, name: string, variationKey?: string | null) =>
       api<Asset>(`/api/catalog_products/${id}/assets`, { method: 'POST', body: { data, name, variation_key: variationKey ?? null } }),
     /** Fotos com IA (29/11/2026): recorte da foto real + cenas pela IA, em segundo plano. */
-    generateImages: (id: number, body: { white: boolean; scenes: string[]; arts?: string[]; cenario?: boolean; pessoas?: boolean; variation_keys?: string[] }) =>
+    generateImages: (id: number, body: { white: boolean; scenes: string[]; arts?: string[]; cenario?: boolean; pessoas?: boolean; variation_keys?: string[]; images_guidance?: string }) =>
       api<CatalogProduct>(`/api/catalog_products/${id}/images`, { method: 'POST', body }),
     orderImages: (id: number, ids: number[]) => api<CatalogProduct>(`/api/catalog_products/${id}/images/order`, { method: 'POST', body: { ids } }),
     reviewImage: (assetId: number, status: 'aprovada' | 'reprovada' | 'pendente') =>
