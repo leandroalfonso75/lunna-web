@@ -26,7 +26,7 @@ function product(over: Partial<CatalogProduct> = {}): CatalogProduct {
 beforeEach(() => {
   setActivePinia(createPinia())
   api.mockReset()
-  api.mockImplementation(async (url: string) => (url.includes('/api/catalog_product_assets/') && !url.endsWith('/review') && !url.endsWith('/regenerate') ? new Blob() : product()))
+  api.mockImplementation(async (url: string) => url.endsWith('/estimate') ? { estimate: { images: 8, cost_usd: 1.9, cost_max_usd: 2.3, usd_brl: null, cost_brl: null, cost_max_brl: null, remaining_today: 58, daily_limit: 60, fits_today: 8, minutes: 7 } } : (url.includes('/api/catalog_product_assets/') && !url.endsWith('/review') && !url.endsWith('/regenerate') ? new Blob() : product()))
 })
 
 describe('CatalogProductPhotos', () => {
@@ -60,6 +60,9 @@ describe('CatalogProductPhotos', () => {
     await w.get('[data-test="fotos-cena-detalhe"]').setValue(true)
     await w.get('[data-test="fotos-gerar-botao"]').trigger('click')
     await flushPromises()
+    expect(api).toHaveBeenLastCalledWith('/api/catalog_products/9/images/estimate', { method: 'POST', body: expect.objectContaining({ images: expect.any(Number) }) })
+    await w.get('[data-test="imagens-confirmar-sim"]').trigger('click')
+    await flushPromises()
 
     expect(api).toHaveBeenCalledWith('/api/catalog_products/9/images', { method: 'POST', body: { white: false, scenes: ['uso', 'detalhe'], arts: ['diferencial'], pessoas: false, images_guidance: '' } })
   })
@@ -75,6 +78,9 @@ describe('CatalogProductPhotos', () => {
     expect(api).toHaveBeenCalledWith('/api/catalog_products/9', { method: 'PATCH', body: { images_guidance: 'fundo claro, sem modelo masculino' } })
 
     await w.get('[data-test="fotos-gerar-botao"]').trigger('click')
+    await flushPromises()
+    expect(api).toHaveBeenLastCalledWith('/api/catalog_products/9/images/estimate', { method: 'POST', body: expect.objectContaining({ images: expect.any(Number) }) })
+    await w.get('[data-test="imagens-confirmar-sim"]').trigger('click')
     await flushPromises()
     expect(api).toHaveBeenCalledWith('/api/catalog_products/9/images', expect.objectContaining({ body: expect.objectContaining({ images_guidance: 'fundo claro, sem modelo masculino' }) }))
   })
@@ -109,5 +115,14 @@ describe('CatalogProductPhotos', () => {
     await flushPromises()
 
     expect(api).toHaveBeenCalledWith('/api/catalog_product_assets/4/art', { method: 'POST', body: { title: 'Seca e *modela* de uma vez', support: 'Escova de 1.100 W', items: [{ text: 'Bivolt', detail: '' }, { text: '3 temperaturas', detail: 'e 2 velocidades' }] } })
+  })
+
+  it('com variações, "Imagens diferentes por variação" troca as opções pelo plano próprio (18/12/2026)', async () => {
+    const w = mount(CatalogProductPhotos, { props: { product: product({ variations: [{ key: 'a', sku: 'A', attrs: { Tom: 'BR01' } }] } as unknown as Partial<CatalogProduct>), canEdit: true } })
+    expect(w.find('[data-test="plano-variacoes"]').exists()).toBe(false)
+    await w.get('[data-test="fotos-modo-variacao"]').trigger('click')
+    expect(w.find('[data-test="plano-variacoes"]').exists()).toBe(true)
+    expect(w.find('[data-test="fotos-gerar-botao"]').exists()).toBe(false)
+    w.unmount()
   })
 })

@@ -1,3 +1,4 @@
+import type { ImagesPlan } from './variationImages'
 /**
  * "Criar Produto com IA" (26/11/2026): produtos cadastrados no Lunna, neutros de ERP. Tipos, regras de tela e cliente da
  * API (/api/catalog_products).
@@ -18,8 +19,11 @@ export interface ImageCheck { aprovada?: boolean; motivo?: string; problemas?: s
 /** Texto de uma arte (escrito pelo Lunna com dados da ficha; o usuário pode editar). */
 export interface ArtItem { texto: string; detalhe?: string; icone?: string; chave?: string }
 export interface ArtText { titulo: string; apoio?: string; itens?: ArtItem[]; linhas?: string[]; fontes?: string[]; tipo?: string; rotulo?: string; editado?: boolean }
-export interface ImagesJob { state?: 'queued' | 'running' | 'done' | 'failed'; total?: number; done?: number; message?: string | null; warnings?: string[]; cost_usd?: number; started_at?: string }
-export interface ImagesInfo { job: ImagesJob; max_gallery?: number; daily_limit: number; remaining_today: number; color_product: boolean; kit?: boolean; arts?: { key: string; label: string }[]; scenes: { key: string; label: string; default: boolean }[] }
+export interface ImagesJob { state?: 'queued' | 'running' | 'done' | 'failed'; total?: number; done?: number; message?: string | null; warnings?: string[]; cost_usd?: number; started_at?: string; current?: string }
+export interface ImagesInfo { job: ImagesJob; max_gallery?: number; daily_limit: number; remaining_today: number; color_product: boolean; kit?: boolean; arts?: { key: string; label: string }[]; scenes: { key: string; label: string; default: boolean; variation?: boolean }[]; plan?: ImagesPlan }
+/** Total e custo aproximado, calculados pelo custo real das últimas gerações (18/12/2026) */
+export interface ImagesEstimate { images: number; cost_usd: number; cost_max_usd: number; usd_brl: number | null; cost_brl: number | null; cost_max_brl: number | null; remaining_today: number; daily_limit: number; fits_today: number; minutes: number }
+export interface PlanEstimate { plan: ImagesPlan; own: number; common: number; variations: number; total: number; done: number; without_photo: string[]; estimate: ImagesEstimate }
 export interface ComponentInfo { name: string; cost: number | null; price: number | null; gtin: string | null }
 export interface SkuHit { sku: string; name: string; gtin: string | null; unit: string | null; price: number | null; cost: number | null; kit: boolean; source?: 'erp' | 'lunna' }
 
@@ -350,6 +354,15 @@ export function catalogClient(api: Api) {
     /** Fotos com IA (29/11/2026): recorte da foto real + cenas pela IA, em segundo plano. */
     generateImages: (id: number, body: { white: boolean; scenes: string[]; arts?: string[]; cenario?: boolean; pessoas?: boolean; variation_keys?: string[]; images_guidance?: string }) =>
       api<CatalogProduct>(`/api/catalog_products/${id}/images`, { method: 'POST', body }),
+    estimateImages: (id: number, images: number, arts: number) =>
+      api<{ estimate: ImagesEstimate }>(`/api/catalog_products/${id}/images/estimate`, { method: 'POST', body: { images, arts } }),
+    /** Imagens próprias por variação: guarda o plano e devolve total e custo (sample: só as próprias desta variação). */
+    estimatePlan: (id: number, plan: ImagesPlan, sample?: string | null) =>
+      api<PlanEstimate>(`/api/catalog_products/${id}/images/estimate`, { method: 'POST', body: { plan, ...(sample ? { sample_key: sample } : {}) } }),
+    generatePlan: (id: number, body: { plan: ImagesPlan; confirmed_images: number; sample_key?: string; images_guidance?: string }) =>
+      api<CatalogProduct>(`/api/catalog_products/${id}/images`, { method: 'POST', body }),
+    suggestImageNotes: (id: number, keys: string[]) =>
+      api<{ notes: Record<string, string> }>(`/api/catalog_products/${id}/images/notes`, { method: 'POST', body: { keys } }),
     orderImages: (id: number, ids: number[]) => api<CatalogProduct>(`/api/catalog_products/${id}/images/order`, { method: 'POST', body: { ids } }),
     reviewImage: (assetId: number, status: 'aprovada' | 'reprovada' | 'pendente') =>
       api<CatalogProduct>(`/api/catalog_product_assets/${assetId}/review`, { method: 'POST', body: { status } }),
