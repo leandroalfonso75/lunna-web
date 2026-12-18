@@ -1,3 +1,4 @@
+import type { ImagesPlan } from './variationImages'
 /**
  * "Criar Produto com IA" (26/11/2026): produtos cadastrados no Lunna, neutros de ERP. Tipos, regras de tela e cliente da
  * API (/api/catalog_products).
@@ -18,8 +19,11 @@ export interface ImageCheck { aprovada?: boolean; motivo?: string; problemas?: s
 /** Texto de uma arte (escrito pelo Lunna com dados da ficha; o usuário pode editar). */
 export interface ArtItem { texto: string; detalhe?: string; icone?: string; chave?: string }
 export interface ArtText { titulo: string; apoio?: string; itens?: ArtItem[]; linhas?: string[]; fontes?: string[]; tipo?: string; rotulo?: string; editado?: boolean }
-export interface ImagesJob { state?: 'queued' | 'running' | 'done' | 'failed'; total?: number; done?: number; message?: string | null; warnings?: string[]; cost_usd?: number; started_at?: string }
-export interface ImagesInfo { job: ImagesJob; max_gallery?: number; daily_limit: number; remaining_today: number; color_product: boolean; kit?: boolean; arts?: { key: string; label: string }[]; scenes: { key: string; label: string; default: boolean }[] }
+export interface ImagesJob { state?: 'queued' | 'running' | 'done' | 'failed'; total?: number; done?: number; message?: string | null; warnings?: string[]; cost_usd?: number; started_at?: string; current?: string }
+export interface ImagesInfo { job: ImagesJob; max_gallery?: number; daily_limit: number; remaining_today: number; color_product: boolean; kit?: boolean; arts?: { key: string; label: string }[]; scenes: { key: string; label: string; default: boolean; variation?: boolean }[]; plan?: ImagesPlan }
+/** Total e custo aproximado, calculados pelo custo real das últimas gerações (18/12/2026) */
+export interface ImagesEstimate { images: number; cost_usd: number; cost_max_usd: number; usd_brl: number | null; cost_brl: number | null; cost_max_brl: number | null; remaining_today: number; daily_limit: number; fits_today: number; minutes: number }
+export interface PlanEstimate { plan: ImagesPlan; own: number; common: number; variations: number; total: number; done: number; without_photo: string[]; estimate: ImagesEstimate }
 export interface ComponentInfo { name: string; cost: number | null; price: number | null; gtin: string | null }
 export interface SkuHit { sku: string; name: string; gtin: string | null; unit: string | null; price: number | null; cost: number | null; kit: boolean; source?: 'erp' | 'lunna' }
 
@@ -43,6 +47,8 @@ export interface CatalogProduct {
   warranty: string | null; supplier: string | null; regulatory: { anvisa?: string }; notes: string | null
   /** Orientações para as imagens geradas pela IA (18/12/2026). */
   images_guidance?: string | null
+  /** Quantas variações o anúncio terá (só a quantidade): define quantas fotos de referência cabem (18/12/2026) */
+  reference_variations?: number; reference_limit?: number
   references: { links?: string[]; text?: string }; no_reference_skus: boolean; use_component_references: boolean
   /** Kit = 1 produto com variações + 1 produto simples: cada variação do pai vira um kit (variação + simples). */
   kit_with_variations: boolean; kit_simple_sku: string | null; kit_simple_quantity: string | number; kit_parent_sku: string | null; kit_parent_quantity: string | number
@@ -50,6 +56,8 @@ export interface CatalogProduct {
   use_component_photos: boolean
   kit_components: Component[]; variation_axes: string[]; variations: Variation[]; common_components: Component[]
   ai_suggestions: { fiscal?: { ncm?: string; cest?: string; icms_origin?: number; sped_item_type?: string; why?: string }; kept?: Record<string, unknown> }
+  /** Buscas reais usadas nos títulos e palavras-chave (18/12/2026). */
+  keyword_research?: { terms?: SearchTerm[]; seeds?: string[]; at?: string }
   ai_review: string[]; ai_generated_at: string | null; ai_error: string | null
   erp_exports: Record<string, unknown>; created_at: string; updated_at: string
   assets: Asset[]; components_info: Record<string, ComponentInfo>
@@ -66,9 +74,30 @@ export interface CatalogSummary { id: number; kind: CatalogKind; status: Catalog
   /** Mesmas colunas da lista do ERP (11/12/2026): custo e estoque cadastrados no Lunna e a capa. */
   cost?: number | null; stock?: number | null; cover_asset_id?: number | null }
 
+/** Busca real: posição na lista do Google e nas buscas em alta da categoria no Mercado Livre (não há volume). */
+export interface SearchTerm { term: string; google: number | null; ml: number | null; level: 'alta' | 'media' | 'baixa'; used?: boolean }
+
 export const KIND_LABELS: Record<CatalogKind, string> = { simple: 'Simples', variations: 'Com variações', kit: 'Kit' }
 export const STATUS_LABELS: Record<CatalogStatus, string> = { rascunho: 'Rascunho', em_revisao: 'Em revisão', pronto: 'Pronto' }
 export const TITLE_MAX = 60
+/** Sugestão da IA nunca menor que isso (18/12/2026): o título é o campo que mais pesa na busca. */
+export const TITLE_MIN = 55
+/** Valor de variação citado no título, ou null: o anúncio é um só e vende todas (mesma regra de Catalog::TitleVariation na API). */
+export function citedVariation(title: string | null | undefined, p: Pick<CatalogProduct, 'variations' | 'brand' | 'line'>): string | null {
+  if (p.variations.length < 2 || !title) return null
+  const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+  let text = ` ${norm(title)} `
+  for (const b of [p.brand, p.line]) if (b && norm(b)) text = text.split(` ${norm(b)} `).join(' | ')
+  for (const v of p.variations) {
+    for (const value of Object.values(v.attrs)) {
+      const full = norm(String(value))
+      const parts = String(value).split(/\s+-\s+|\s*[/|,;]\s*/).map(norm).filter((x) => x.length >= 3)
+      if ([full, ...parts].some((x) => x && text.includes(` ${x} `))) return String(value)
+    }
+  }
+  return null
+}
+
 export const AXIS_SUGGESTIONS = ['Cor', 'Voltagem', 'Tamanho', 'Tom']
 export const ICMS_ORIGINS = [
   '0 - Nacional', '1 - Estrangeira, importação direta', '2 - Estrangeira, adquirida no mercado interno',
@@ -320,12 +349,27 @@ export function catalogClient(api: Api) {
     create: (kind: CatalogKind) => api<CatalogProduct>('/api/catalog_products', { method: 'POST', body: { kind } }),
     update: (id: number, body: Partial<CatalogProduct>) => api<CatalogProduct>(`/api/catalog_products/${id}`, { method: 'PATCH', body }),
     remove: (id: number) => api<unknown>(`/api/catalog_products/${id}`, { method: 'DELETE' }),
+    refreshTitles: (id: number) => api<CatalogProduct & { title_warnings?: string[] }>(`/api/catalog_products/${id}/titles`, { method: 'POST' }),
     generate: (id: number, replace = false) => api<CatalogProduct>(`/api/catalog_products/${id}/generate`, { method: 'POST', body: { replace } }),
     addAsset: (id: number, data: string, name: string, variationKey?: string | null) =>
       api<Asset>(`/api/catalog_products/${id}/assets`, { method: 'POST', body: { data, name, variation_key: variationKey ?? null } }),
+    /** Muda a foto de referência de variação ('' = geral). */
+    moveReference: (assetId: number, variationKey: string) =>
+      api<CatalogProduct>(`/api/catalog_product_assets/${assetId}`, { method: 'PATCH', body: { variation_key: variationKey } }),
+    swapReferences: (id: number, from: string, to: string) =>
+      api<CatalogProduct>(`/api/catalog_products/${id}/references/swap`, { method: 'POST', body: { from, to } }),
     /** Fotos com IA (29/11/2026): recorte da foto real + cenas pela IA, em segundo plano. */
-    generateImages: (id: number, body: { white: boolean; scenes: string[]; arts?: string[]; cenario?: boolean; pessoas?: boolean; variation_keys?: string[]; images_guidance?: string }) =>
+    generateImages: (id: number, body: { white: boolean; scenes: string[]; arts?: string[]; cenario?: boolean; pessoas?: boolean; single?: boolean; variation_keys?: string[]; images_guidance?: string }) =>
       api<CatalogProduct>(`/api/catalog_products/${id}/images`, { method: 'POST', body }),
+    estimateImages: (id: number, images: number, arts: number) =>
+      api<{ estimate: ImagesEstimate }>(`/api/catalog_products/${id}/images/estimate`, { method: 'POST', body: { images, arts } }),
+    /** Imagens próprias por variação: guarda o plano e devolve total e custo (sample: só as próprias desta variação). */
+    estimatePlan: (id: number, plan: ImagesPlan, sample?: string | null) =>
+      api<PlanEstimate>(`/api/catalog_products/${id}/images/estimate`, { method: 'POST', body: { plan, ...(sample ? { sample_key: sample } : {}) } }),
+    generatePlan: (id: number, body: { plan: ImagesPlan; confirmed_images: number; sample_key?: string; images_guidance?: string }) =>
+      api<CatalogProduct>(`/api/catalog_products/${id}/images`, { method: 'POST', body }),
+    suggestImageNotes: (id: number, keys: string[]) =>
+      api<{ notes: Record<string, string> }>(`/api/catalog_products/${id}/images/notes`, { method: 'POST', body: { keys } }),
     orderImages: (id: number, ids: number[]) => api<CatalogProduct>(`/api/catalog_products/${id}/images/order`, { method: 'POST', body: { ids } }),
     reviewImage: (assetId: number, status: 'aprovada' | 'reprovada' | 'pendente') =>
       api<CatalogProduct>(`/api/catalog_product_assets/${assetId}/review`, { method: 'POST', body: { status } }),

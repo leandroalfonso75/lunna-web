@@ -54,7 +54,7 @@ const validation = ref<ValidationResult | null>(null)
 const confirmOpen = ref(false)
 const publishing = ref(false)
 const catQuery = ref('')
-const catResults = ref<{ id: string; name: string; domain_name?: string; path?: string | null }[]>([])
+const catResults = ref<{ id: string; name: string; domain_name?: string; path?: string | null; source?: 'produto' | 'mercado_livre' | 'vizinha' }[]>([])
 const catLoading = ref(false)
 let applying = false
 
@@ -138,6 +138,7 @@ async function save(): Promise<boolean> {
 }
 
 // ----- categoria
+const CATEGORY_SOURCE = { produto: 'Do cadastro do produto', mercado_livre: 'Sugerida pelo Mercado Livre', vizinha: 'Outra do mesmo grupo' } as const
 async function searchCategories() {
   if (!pub.value) return
   catLoading.value = true
@@ -233,7 +234,8 @@ async function suggestTitles(onlyEmpty: boolean) {
     if (!keys.length) { toast.success(onlyEmpty ? 'Todos os anúncios já têm título.' : 'Nenhum título novo.'); return }
     form.listings = form.listings.map((l) => (res.titles[l.key] ? { ...l, title: res.titles[l.key]! } : l))
     const missing = (onlyEmpty ? form.listings.filter((l) => !l.title.trim()).length : form.listings.length - keys.length)
-    toast.success(`${keys.length} ${keys.length === 1 ? 'título sugerido' : 'títulos sugeridos'}${missing > 0 ? `; ${missing} sem sugestão dentro das regras, tente de novo` : ''}. Confira antes de publicar.`)
+    if (res.warnings?.length) toast.show('success', `${keys.length} ${keys.length === 1 ? 'título sugerido' : 'títulos sugeridos'}. ${res.warnings.join(' ')}`, 12000)
+    else toast.success(`${keys.length} ${keys.length === 1 ? 'título sugerido' : 'títulos sugeridos'}${missing > 0 ? `; ${missing} sem sugestão dentro das regras, tente de novo` : ''}. Confira antes de publicar.`)
   } catch (err) {
     toast.error(apiErrorMessage(err, 'Não foi possível sugerir títulos.'))
   } finally {
@@ -666,7 +668,7 @@ watchEffect(() => {
         </div>
         <div v-if="catResults.length" class="flex flex-wrap gap-2" data-test="categoria-opcoes">
           <button v-for="c in catResults" :key="c.id" type="button" class="rounded-card border border-line px-3 py-2 text-left text-[13px] hover:border-primary" @click="chooseCategory(c.id)">
-            <span class="block font-semibold text-ink">{{ c.path || c.name }}</span><span class="text-[12px] text-ink-3">{{ c.domain_name }} · {{ c.id }}</span>
+            <span class="block font-semibold text-ink">{{ c.path || c.name }}</span><span class="text-[12px] text-ink-3">{{ CATEGORY_SOURCE[c.source ?? 'mercado_livre'] }} · {{ c.id }}</span>
           </button>
         </div>
       </section>

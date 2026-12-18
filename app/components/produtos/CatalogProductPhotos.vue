@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { shrinkImage } from '../../lib/imageUpload'
 import { ArrowLeftIcon, ArrowPathIcon, ArrowRightIcon, CheckCircleIcon, CheckIcon, ExclamationTriangleIcon, PhotoIcon, SparklesIcon, StarIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { queuedBlob } from '../../lib/thumbQueue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
-import { catalogClient, type Asset, type CatalogProduct } from '../../lib/catalogProducts'
+import { catalogClient, type Asset, type CatalogProduct, type ImagesEstimate } from '../../lib/catalogProducts'
+import ImagesConfirmDialog from './ImagesConfirmDialog.vue'
+import VariationImagesPlan from './VariationImagesPlan.vue'
+import { REFS_PER_VARIATION, referenceBlocks, type ImagesPlan } from '../../lib/variationImages'
 
 /**
  * Fotos do "Criar Produto com IA" (29/11/2026). Capa e fotos em fundo branco: recorte da foto REAL (a IA não mexe no
@@ -30,7 +34,6 @@ const running = computed(() => job.value.state === 'queued' || job.value.state =
 const scenes = ref<string[]>([])
 // recorte da foto real virou opção (14/12/2026): o padrão é a capa e o fundo branco gerados pela IA
 const white = ref(false)
-const allTargets = ref(true)
 const arts = ref<string[]>([])
 // artes com pessoa gerada pela IA (aprovado em 30/11/2026): no máximo 2 por galeria, com "Imagem ilustrativa"
 const people = ref(false)
@@ -55,9 +58,31 @@ const warnings = computed(() => job.value.warnings ?? [])
 
 // limite de fotos por anúncio (14/12/2026): capa, fundo branco e cenas primeiro; as artes ficam com o que sobrar
 const DIRECTOR_ARTS = 6
+// Regra do dono (18/12/2026): imagens iguais em todas as variações; só marcando a caixa abre a janela para configurar
+// imagens diferentes por variação (VariationImagesPlan).
+const hasVariations = computed(() => props.product.variations.some((v) => v.key))
+/** com variações (mesmo só a quantidade informada): um conjunto de imagens, usado em todas */
+const shared = computed(() => hasVariations.value || referenceBlocks(props.product).length > 0)
+const imagesPlan = ref<ImagesPlan>(props.product.images_info?.plan ?? {})
+const perVariation = ref(!!imagesPlan.value.enabled)
+const planMode = computed(() => hasVariations.value && perVariation.value)
+const planOpen = ref(false)
+function togglePlan(ev: Event) {
+  perVariation.value = (ev.target as HTMLInputElement).checked
+  planOpen.value = perVariation.value
+  if (perVariation.value) return
+  imagesPlan.value = { ...imagesPlan.value, enabled: false }
+  client.estimatePlan(props.product.id, imagesPlan.value).catch(() => {})
+}
+const planSummary = computed(() => {
+  const own = (imagesPlan.value.slots ?? []).filter((s) => s.own).length
+  const common = (imagesPlan.value.slots ?? []).length - own
+  const n = props.product.variations.filter((v) => v.key && (!imagesPlan.value.targets || imagesPlan.value.targets.includes(v.key)) && (isKit.value || refsOf(v.key).length)).length
+  return `${own} próprias × ${n} ${n === 1 ? 'variação' : 'variações'} com foto real + ${common} em comum = ${own * n + common} imagens`
+})
 const plan = computed(() => {
   const max = info.value?.max_gallery ?? 10
-  const extras = isKit.value ? 0 : Math.min(Math.max(refsOf(null).length - 1, 0), 2)
+  const extras = isKit.value ? 0 : Math.min(Math.max(commonRefs.value.length - 1, 0), 2)
   const fixed = scenes.value.length + (white.value ? 1 + extras : 0)
   const artsFit = arts.value.length ? Math.max(0, Math.min(DIRECTOR_ARTS, max - fixed)) : 0
   return { max, fixed, artsFit, total: Math.min(fixed, max) + artsFit }
@@ -72,6 +97,8 @@ const refsOf = (key: string | null) => props.product.assets.filter((a) => a.kind
 const fotosOf = (key: string | null) => props.product.assets.filter((a) => a.kind === 'foto' && (a.variation_key ?? null) === key).sort((a, b) => a.position - b.position || a.id - b.id)
 const fotos = computed(() => fotosOf(target.value))
 const refs = computed(() => refsOf(target.value))
+/** as fotos gerais ou, sem elas, as da primeira variação com foto (mesma regra do servidor) */
+const commonRefs = computed(() => refsOf(null).length ? refsOf(null) : refsOf(props.product.assets.find((a) => a.kind === 'referencia')?.variation_key ?? null))
 const counts = (key: string | null) => {
   const f = fotosOf(key)
   return { total: f.length, pending: f.filter((a) => a.review_status === 'pendente').length, approved: f.filter((a) => a.review_status === 'aprovada' || !a.review_status).length }
@@ -79,7 +106,7 @@ const counts = (key: string | null) => {
 
 async function loadThumb(id: number) {
   if (thumbs[id]) return
-  const blob = await client.assetBlob(id).catch(() => null)
+  const blob = await queuedBlob(id, client.assetBlob)
   if (blob) thumbs[id] = URL.createObjectURL(blob)
 }
 watch(() => props.product.assets, (list) => list.filter((a) => a.kind !== 'recorte').forEach((a) => void loadThumb(a.id)), { immediate: true })
@@ -101,15 +128,30 @@ async function poll() {
 watch(running, (r) => { if (r && !timer) timer = setTimeout(poll, 4000) }, { immediate: true })
 
 const isKit = computed(() => !!info.value?.kit)
-const hasAnyRef = computed(() => targets.value.some((t) => refsOf(t.key).length))
-async function generate() {
+const hasAnyRef = computed(() => props.product.assets.some((a) => a.kind === 'referencia'))
+// total e custo antes de gerar (18/12/2026); só recortes não têm custo e começam direto
+const confirming = ref(false)
+const estimate = ref<ImagesEstimate | null>(null)
+async function askGenerate() {
   if (busy.value) return
   // kit: as fotos reais vêm dos componentes; nos demais, precisa de foto real anexada
-  if (!isKit.value && (allTargets.value ? !hasAnyRef.value : !refs.value.length)) { toast.error('Anexe ao menos uma foto real (em Referências ou na variação).'); return }
+  if (!isKit.value && !hasAnyRef.value) { toast.error('Anexe ao menos uma foto real (em Referências ou na variação).'); return }
+  const perTarget = Math.min(scenes.value.length, plan.value.max) + plan.value.artsFit
+  if (!perTarget) return generate()
+  estimate.value = null
+  confirming.value = true
+  try { estimate.value = (await client.estimateImages(props.product.id, perTarget, plan.value.artsFit)).estimate } catch (e) {
+    confirming.value = false
+    toast.error(apiErrorMessage(e, 'Não foi possível calcular o custo.'))
+  }
+}
+async function generate() {
+  if (busy.value) return
+  confirming.value = false
   busy.value = true
   try {
-    // todos: o servidor pega o produto e cada variação que tiver foto real; '' = o produto (null some no JSON do Rails)
-    const body = { white: white.value, scenes: scenes.value, arts: arts.value, pessoas: people.value, images_guidance: guidance.value.trim(), ...(allTargets.value ? {} : { variation_keys: [target.value ?? ''] }) }
+    // com variações: um conjunto só ('' = o produto; null some no JSON do Rails), usado em todas
+    const body = { white: white.value, scenes: scenes.value, arts: arts.value, pessoas: people.value, images_guidance: guidance.value.trim(), ...(shared.value ? { variation_keys: [''], single: true } : {}) }
     emit('update', await client.generateImages(props.product.id, body))
   } catch (e) {
     toast.error(apiErrorMessage(e, 'Não foi possível iniciar a geração.'))
@@ -230,14 +272,14 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
     <!-- fotos reais (referência) -->
     <div class="rounded-card border border-line p-3">
       <p class="text-[13px] font-semibold text-ink">Fotos reais {{ target ? 'desta variação' : 'do produto' }}</p>
-      <p class="mb-2 text-[12px] text-ink-3">{{ target ? 'A foto real desta cor/tom é usada no recorte e nas cenas dela (até 3).' : 'As fotos anexadas em Referências.' }}</p>
+      <p class="mb-2 text-[12px] text-ink-3">{{ target ? 'A foto real desta cor/tom é usada nas imagens próprias dela (até 6).' : 'As fotos anexadas em Referências.' }}</p>
       <div class="flex flex-wrap items-center gap-2">
         <div v-for="a in refs" :key="a.id" class="relative h-16 w-16 overflow-hidden rounded border border-line" data-test="fotos-ref">
           <img v-if="thumbs[a.id]" :src="thumbs[a.id]" alt="" class="h-full w-full object-cover" />
           <button v-if="canEdit && target" type="button" class="absolute right-0.5 top-0.5 rounded-full bg-white/90 p-0.5" aria-label="Tirar foto real" @click="removeRef(a)"><XMarkIcon class="h-3.5 w-3.5" /></button>
         </div>
-        <span v-if="!refs.length" class="text-[13px] text-ink-3">{{ target ? 'Nenhuma foto real desta variação.' : 'Nenhuma foto em Referências.' }}</span>
-        <label v-if="canEdit && target && refs.length < 3" class="btn-secondary h-9 cursor-pointer" data-test="fotos-ref-anexar">
+        <span v-if="!refs.length" class="text-[13px] text-ink-3">{{ target ? 'Nenhuma foto real desta variação.' : hasAnyRef ? 'Sem fotos gerais: serão usadas as da primeira variação com foto.' : 'Nenhuma foto em Referências.' }}</span>
+        <label v-if="canEdit && target && refs.length < REFS_PER_VARIATION" class="btn-secondary h-9 cursor-pointer" data-test="fotos-ref-anexar">
           Anexar foto real
           <input type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" @change="addRef" />
         </label>
@@ -246,22 +288,34 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
 
     <!-- gerar -->
     <div v-if="canEdit && info" class="space-y-3 rounded-card border border-line p-3" data-test="fotos-gerar">
+      <label v-if="shared" class="flex items-start gap-3 rounded-card border-2 border-primary bg-primary-soft px-4 py-3" :class="hasVariations && canEdit ? 'cursor-pointer' : 'opacity-70'" data-test="fotos-por-variacao">
+        <input type="checkbox" class="mt-0.5 h-5 w-5" :checked="planMode" :disabled="!hasVariations || !canEdit" data-test="fotos-por-variacao-caixa" @change="togglePlan" />
+        <span><span class="block text-[14px] font-semibold text-ink">Criar imagens diferentes por variação</span>
+          <span class="block text-[12px] text-ink-2">{{ hasVariations ? 'Desmarcada, as mesmas imagens valem para todas as variações. Marque para escolher quais imagens mudam em cada uma, como o tom de pele da modelo.' : 'As mesmas imagens valem para todas as variações. Para criar diferentes, cadastre as variações e salve o produto.' }}</span></span>
+      </label>
+      <template v-if="!planMode">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
         <label class="flex items-center gap-1.5"><input v-model="white" type="checkbox" /> Recorte da foto real (capa e fundo branco, sem custo)</label>
         <span class="text-ink-3">Cenas:</span>
-        <label v-for="s in info.scenes" :key="s.key" class="flex items-center gap-1.5"><input v-model="scenes" type="checkbox" :value="s.key" :data-test="`fotos-cena-${s.key}`" /> {{ s.label }}</label>
+        <label v-for="s in info.scenes.filter((x) => !x.variation)" :key="s.key" class="flex items-center gap-1.5"><input v-model="scenes" type="checkbox" :value="s.key" :data-test="`fotos-cena-${s.key}`" /> {{ s.label }}</label>
       </div>
       <div v-if="info.arts?.length" class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]" data-test="fotos-artes">
         <span class="text-ink-3" title="Um diretor de arte de IA projeta cada arte com os dados da ficha; o Lunna desenha o texto e o produto real; uma revisão visual corrige até 2 vezes. Você pode editar o texto antes de aprovar.">Artes com texto (assuntos para o diretor de arte):</span>
         <label v-for="s in info.arts" :key="s.key" class="flex items-center gap-1.5"><input v-model="arts" type="checkbox" :value="s.key" :data-test="`fotos-arte-${s.key}`" /> {{ s.label }}</label>
       </div>
       <label v-if="info.arts?.length" class="flex items-center gap-1.5 text-[13px]" title="O diretor de arte escolhe até 2 artes com uma pessoa (usando o produto ou antes e depois). O produto real é conferido; cada uma leva a marca &quot;Imagem ilustrativa&quot; e conta no limite diário de cenas."><input v-model="people" type="checkbox" data-test="fotos-pessoas" /> Artes com pessoa gerada pela IA (até 2, "imagem ilustrativa")</label>
+      </template>
       <label class="block text-[13px]">
         <span class="mb-1 flex items-center justify-between gap-2 font-semibold text-ink">Orientações para as imagens <span v-if="guidanceSaved" class="text-[12px] font-normal text-success">salvo</span></span>
         <textarea v-model="guidance" rows="2" maxlength="1000" class="input h-auto py-2" :disabled="!canEdit"
           placeholder="Ex.: fundo claro, sem modelo masculino, mostrar o produto na mão, clima de verão" data-test="fotos-orientacoes" @blur="saveGuidance" />
         <span class="mt-0.5 block text-[12px] text-ink-3">Valem para todas as fotos e artes geradas pela IA (cenas, pessoas, artes e "Excluir e gerar nova"). Ficam salvas no produto.</span>
       </label>
+      <div v-if="planMode" class="flex flex-wrap items-center gap-3" data-test="fotos-plano-resumo">
+        <p class="text-[13px] text-ink-2">{{ planSummary }}</p>
+        <button type="button" class="btn-primary h-10 px-5" data-test="fotos-plano-abrir" @click="planOpen = true">Configurar e gerar</button>
+      </div>
+      <template v-else>
       <p class="text-[13px]" :class="plan.fixed > plan.max ? 'text-danger' : 'text-ink-2'" data-test="fotos-total">
         <strong>{{ plan.total }} de {{ plan.max }} fotos</strong> (limite do Mercado Livre por anúncio).
         <template v-if="plan.fixed > plan.max"> Capa, fundo branco e cenas marcados somam {{ plan.fixed }}: {{ plan.fixed - plan.max }} ficariam de fora. Desmarque alguma.</template>
@@ -270,13 +324,15 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
         <template v-if="bothCovers"> Recorte e capa gerada pela IA estão marcados juntos: a galeria terá as duas capas.</template>
       </p>
       <p v-if="isKit" class="text-[12px] text-ink-3">Kit: capa, artes e cenas partem das fotos reais dos componentes (montadas com as quantidades e tamanhos de cada um); em kit por variação, um conjunto por variação.</p>
+      </template>
       <div class="flex flex-wrap items-center gap-3">
-        <label v-if="targets.length > 1" class="flex items-center gap-1.5 text-[13px]"><input v-model="allTargets" type="checkbox" /> Para o produto e todas as variações com foto real</label>
-        <button type="button" class="btn-primary h-10 px-5" :disabled="busy || running || (!white && !scenes.length && !arts.length)" data-test="fotos-gerar-botao" @click="generate">
+        <template v-if="!planMode">
+        <button type="button" class="btn-primary h-10 px-5" :disabled="busy || running || (!white && !scenes.length && !arts.length)" data-test="fotos-gerar-botao" @click="askGenerate">
           <SparklesIcon class="h-4 w-4" aria-hidden="true" /> {{ running ? 'Gerando…' : job.state === 'failed' ? 'Tentar de novo' : 'Gerar fotos' }}
         </button>
+        </template>
         <span v-if="running" class="text-[13px] text-ink-2" data-test="fotos-andamento">
-          <ArrowPathIcon class="mr-1 inline h-4 w-4 animate-spin" aria-hidden="true" />{{ job.done ?? 0 }} de {{ job.total ?? '…' }} prontas · cada cena leva cerca de 20 s (mais a conferência)
+          <ArrowPathIcon class="mr-1 inline h-4 w-4 animate-spin" aria-hidden="true" />{{ job.done ?? 0 }} de {{ job.total ?? '…' }} prontas<template v-if="job.current"> · {{ job.current }}</template> · cada cena leva cerca de 20 s (mais a conferência)
         </span>
         <span v-else-if="job.state === 'failed'" class="text-[13px] text-danger">{{ job.message }}</span>
         <span v-else-if="job.state === 'done'" class="text-[13px] text-ink-3">Última geração: {{ usd(job.cost_usd) }}<template v-if="job.message"> · {{ job.message }}</template></span>
@@ -344,6 +400,21 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
     <div v-if="big !== null" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6" role="dialog" aria-label="Foto ampliada" @click="big = null">
       <img :src="thumbs[big]" alt="Foto ampliada" class="max-h-full max-w-full rounded-panel bg-white object-contain" />
     </div>
+
+    <!-- janela das imagens diferentes por variação (18/12/2026) -->
+    <div v-if="planOpen && planMode" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Imagens diferentes por variação" data-test="plano-janela" @keydown.esc="planOpen = false" @click.self="planOpen = false">
+      <div class="card flex max-h-full w-full max-w-5xl flex-col">
+        <div class="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
+          <p class="text-[16px] font-semibold text-ink">Imagens diferentes por variação</p>
+          <button type="button" class="rounded p-1 text-ink-2 hover:text-ink" aria-label="Fechar" data-test="plano-fechar" @click="planOpen = false"><XMarkIcon class="h-5 w-5" /></button>
+        </div>
+        <div class="overflow-y-auto p-5">
+          <VariationImagesPlan :product="product" :plan="imagesPlan" :can-edit="canEdit" :running="running" :thumbs="thumbs" :guidance="guidance" @plan="imagesPlan = $event" @update="emit('update', $event)" @started="planOpen = false" @open="target = $event; planOpen = false" />
+        </div>
+      </div>
+    </div>
+
+    <ImagesConfirmDialog v-if="confirming" title="Gerar fotos" :estimate="estimate" :lines="shared ? ['Imagens iguais em todas as variações'] : []" :busy="busy" @confirm="generate" @close="confirming = false" />
 
     <!-- "Excluir e gerar nova" (14/12/2026): orientação opcional para a IA -->
     <div v-if="replaceTarget" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Excluir e gerar nova" data-test="gerar-nova-dialogo" @click.self="replaceTarget = null">

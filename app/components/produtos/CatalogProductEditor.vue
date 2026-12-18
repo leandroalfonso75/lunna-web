@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import { shrinkImage } from '../../lib/imageUpload'
 import { ArrowPathIcon, ExclamationTriangleIcon, PhotoIcon, SparklesIcon, TrashIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { queuedBlob } from '../../lib/thumbQueue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, toRaw, watch } from 'vue'
 import SkuPicker from './SkuPicker.vue'
 import CatalogProductPhotos from './CatalogProductPhotos.vue'
+import RefPhoto from './RefPhoto.vue'
+import VariationReferences from './VariationReferences.vue'
+import { referenceBlocks, referenceLimit } from '../../lib/variationImages'
 import KitVariationsCard, { type KitBuild } from './KitVariationsCard.vue'
 import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
 import { brl, dateTimeShort } from '../../lib/format'
 import { useSessionStore } from '../../stores/session'
 import {
-  AXIS_SUGGESTIONS, ICMS_ORIGINS, KIND_LABELS, SPED_TYPES, STATUS_LABELS, TITLE_MAX, buildGrid, catalogClient, compositionCost, compositionPrice, importVariationsSheet, validGtin, variationsSheet,
+  AXIS_SUGGESTIONS, ICMS_ORIGINS, KIND_LABELS, SPED_TYPES, STATUS_LABELS, TITLE_MAX, TITLE_MIN, buildGrid, catalogClient, citedVariation, compositionCost, compositionPrice, importVariationsSheet, validGtin, variationsSheet,
   type CatalogProduct, type ComponentInfo, type SkuHit, type Variation
 } from '../../lib/catalogProducts'
 
@@ -46,7 +50,8 @@ const found = reactive<Record<string, SkuHit>>({})
 const thumbs = reactive<Record<number, string>>({})
 
 const info = computed<Record<string, ComponentInfo | SkuHit>>(() => ({ ...form.components_info, ...found }))
-const refImages = computed(() => form.assets.filter((a) => a.kind === 'referencia' && !a.variation_key))
+const allRefs = computed(() => form.assets.filter((a) => a.kind === 'referencia'))
+const refImages = computed(() => allRefs.value.filter((a) => !a.variation_key))
 const hasKitRows = computed(() => form.variations.some((v) => v.kit))
 // Kit (26/11/2026): "Usar como referências os produtos que formarão o(s) kit(s)" só aparece com componentes indicados e
 // sem "Não tenho / não quero SKUs"; marcada, Links e Texto ficam desabilitados (o conteúdo fica guardado). Sem os
@@ -110,6 +115,8 @@ async function onPhotos(p: CatalogProduct) {
   const was = dirty.value
   form.assets = p.assets
   form.images_info = p.images_info
+  form.reference_variations = p.reference_variations
+  form.reference_limit = p.reference_limit
   await nextTick()
   dirty.value = was
 }
@@ -118,10 +125,10 @@ watch(links, () => { dirty.value = true })
 // ----- imagens de referência
 async function loadThumb(id: number) {
   if (thumbs[id]) return
-  const blob = await client.assetBlob(id).catch(() => null)
+  const blob = await queuedBlob(id, client.assetBlob)
   if (blob) thumbs[id] = URL.createObjectURL(blob)
 }
-watch(refImages, (list) => list.forEach((a) => void loadThumb(a.id)), { immediate: true })
+watch(allRefs, (list) => list.forEach((a) => void loadThumb(a.id)), { immediate: true })
 onBeforeUnmount(() => Object.values(thumbs).forEach((u) => URL.revokeObjectURL(u)))
 
 // Modelo com as palavras-chave (14/12/2026): o Modelo do Mercado Livre aceita até 110 caracteres (mesma regra da Curva
@@ -147,11 +154,16 @@ function toggleModelKeywords(on: boolean) {
   modelFromKeywords.value = on
 }
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
-/** até 12 fotos de referência (14/12/2026; antes 6) */
-const MAX_REFS = 12
+/** até 12 fotos de referência (14/12/2026); com variações, 6 por variação até 80 no total (18/12/2026) */
+const maxRefs = computed(() => referenceLimit(form))
+const refRoom = computed(() => Math.max(0, maxRefs.value - allRefs.value.length))
+const refBlocks = computed(() => referenceBlocks(form))
+async function moveRef(id: number, key: string) {
+  try { await onPhotos(await client.moveReference(id, key)) } catch (err) { toast.error(apiErrorMessage(err, 'Não foi possível mudar a foto de variação.')) }
+}
 async function uploadImage(file: Blob, name: string) {
   if (!IMAGE_TYPES.includes(file.type)) { toast.error('Use imagens PNG, JPG ou WEBP.'); return }
-  if (refImages.value.length >= MAX_REFS) { toast.error(`No máximo ${MAX_REFS} fotos de referência.`); return }
+  if (!refRoom.value) { toast.error(`No máximo ${maxRefs.value} fotos de referência.`); return }
   try {
     const asset = await client.addAsset(form.id, await shrinkImage(file), name)
     form.assets = [...form.assets, asset]
@@ -160,7 +172,7 @@ async function uploadImage(file: Blob, name: string) {
   }
 }
 function onFiles(e: Event) {
-  Array.from((e.target as HTMLInputElement).files ?? []).slice(0, MAX_REFS - refImages.value.length).forEach((f) => uploadImage(f, f.name))
+  Array.from((e.target as HTMLInputElement).files ?? []).slice(0, refRoom.value).forEach((f) => uploadImage(f, f.name))
   ;(e.target as HTMLInputElement).value = ''
 }
 // Colar (Ctrl+V) um print ou imagem copiada (26/11/2026), além do upload de arquivo; texto colado segue normal.
@@ -298,7 +310,7 @@ const kitComposition = (v: Variation) => [...v.components.map((c) => `${c.quanti
 
 // ----- salvar / IA
 function payload(): Partial<CatalogProduct> {
-  const { id: _id, assets: _a, components_info: _c, ai_suggestions: _s, ai_review: _r, ai_generated_at: _g, ai_error: _e, erp_exports: _x, created_at: _ca, updated_at: _ua, kind: _k, ...rest } = toRaw(form)
+  const { id: _id, assets: _a, components_info: _c, ai_suggestions: _s, ai_review: _r, ai_generated_at: _g, ai_error: _e, erp_exports: _x, created_at: _ca, updated_at: _ua, kind: _k, keyword_research: _kr, ...rest } = toRaw(form)
   return { ...rest, references: { ...form.references, links: links.value.split('\n').map((l) => l.trim()).filter(Boolean) } }
 }
 
@@ -325,6 +337,28 @@ async function save(status?: CatalogProduct['status']) {
     saving.value = false
   }
 }
+
+/** "Refazer títulos e palavras-chave" (18/12/2026): só esses dois campos, pelas buscas do Mercado Livre e do Google. */
+const refreshingTitles = ref(false)
+async function refreshTitles() {
+  if (dirty.value && !(await save())) return
+  refreshingTitles.value = true
+  try {
+    const { title_warnings: warnings, ...p } = await client.refreshTitles(form.id)
+    reset(p)
+    emit('saved', p)
+    tab.value = 'conteudo'
+    if (warnings?.length) toast.show('success', `Títulos refeitos. ${warnings.join(' ')}`, 12000)
+    else toast.success('Títulos e palavras-chave refeitos com as buscas reais.')
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível refazer os títulos agora.'))
+  } finally {
+    refreshingTitles.value = false
+  }
+}
+const searchTerms = computed(() => form.keyword_research?.terms ?? [])
+const LEVEL_LABELS = { alta: 'Alta', media: 'Média', baixa: 'Baixa' } as const
+const titleTone = (t: string | undefined) => { const n = t?.length ?? 0; return n > TITLE_MAX ? 'text-danger' : n >= TITLE_MIN ? 'text-success' : 'text-warning' }
 
 async function generate(replace = false) {
   if (dirty.value && !(await save())) return
@@ -365,7 +399,7 @@ async function destroy() {
   emit('deleted')
 }
 
-const hasReferences = computed(() => !!(links.value.trim() || form.references.text?.trim() || refImages.value.length || form.kit_components.length ||
+const hasReferences = computed(() => !!(links.value.trim() || form.references.text?.trim() || allRefs.value.length || form.kit_components.length ||
   form.common_components.length || form.variations.some((v) => v.components.length)))
 const TABS = [
   { key: 'gerais', label: 'Dados gerais' }, { key: 'conteudo', label: 'Títulos e descrição' }, { key: 'ficha', label: 'Ficha técnica' },
@@ -459,20 +493,18 @@ const TABS = [
           <span class="mt-1 block text-[12px] text-ink-3" data-test="produto-texto-dica">Sugerimos colar aqui a ficha técnica, descrição, perguntas e respostas e avaliações do(s) anúncio(s) utilizado(s) como referência no campo anterior.</span>
         </label>
       </div>
+      <VariationReferences v-if="form.kind === 'variations'" :product="form" :can-edit="canEdit" :thumbs="thumbs" @update="onPhotos" />
       <div>
-        <p class="mb-1 text-[13px] font-semibold text-ink">Fotos do produto <span class="font-normal text-ink-3">(até {{ MAX_REFS }})</span></p>
+        <p v-if="form.kind === 'variations'" class="mb-1 text-[13px] font-semibold text-ink">Fotos gerais <span class="font-normal text-ink-3">(valem para todas as variações e contam no mesmo total)</span></p>
+        <p v-else class="mb-1 text-[13px] font-semibold text-ink">Fotos do produto <span class="font-normal text-ink-3">(até {{ maxRefs }})</span></p>
         <div class="flex flex-wrap items-center gap-2" @paste="onPaste">
-          <div v-for="a in refImages" :key="a.id" class="relative h-20 w-20 overflow-hidden rounded border border-line" data-test="produto-foto-ref">
-            <img v-if="thumbs[a.id]" :src="thumbs[a.id]" alt="" class="h-full w-full object-cover" />
-            <PhotoIcon v-else class="m-auto h-8 w-8 text-ink-3" />
-            <button v-if="canEdit" type="button" class="absolute right-0.5 top-0.5 rounded-full bg-white/90 p-0.5" aria-label="Tirar foto" @click="removeImage(a.id)"><XMarkIcon class="h-3.5 w-3.5" /></button>
-          </div>
-          <label v-if="canEdit && refImages.length < MAX_REFS" class="btn-secondary h-9" :class="componentPhotos ? 'pointer-events-none opacity-50' : 'cursor-pointer'" :aria-disabled="componentPhotos" data-test="produto-anexar-botao">
+          <RefPhoto v-for="a in refImages" :key="a.id" :asset="a" :thumb="thumbs[a.id]" :can-edit="canEdit" :blocks="refBlocks" @remove="removeImage(a.id)" @move="moveRef(a.id, $event)" />
+          <label v-if="canEdit && refRoom" class="btn-secondary h-9" :class="componentPhotos ? 'pointer-events-none opacity-50' : 'cursor-pointer'" :aria-disabled="componentPhotos" data-test="produto-anexar-botao">
             Anexar fotos
             <input type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" :disabled="componentPhotos" data-test="produto-anexar" @change="onFiles" />
           </label>
           <div
-            v-if="canEdit && refImages.length < MAX_REFS"
+            v-if="canEdit && refRoom"
             :tabindex="componentPhotos ? -1 : 0"
             role="button"
             :aria-disabled="componentPhotos"
@@ -595,7 +627,7 @@ const TABS = [
     <section class="card flex flex-wrap items-center gap-3 p-5" data-test="produto-ia-gerar">
       <div class="min-w-0 flex-1">
         <p class="text-[15px] font-semibold text-ink">{{ showGrid ? '3' : '2' }}. Rascunho com IA</p>
-        <p class="text-[12px] text-ink-3">Preenche nome, marca, modelo, categoria, títulos (até {{ TITLE_MAX }} caracteres), descrição, ficha técnica e SEO só com o que está nas referências, e sugere os campos fiscais. O que você já digitou não é trocado.</p>
+        <p class="text-[12px] text-ink-3">Preenche nome, marca, modelo, categoria, títulos ({{ TITLE_MIN }} a {{ TITLE_MAX }} caracteres), descrição, ficha técnica e SEO só com o que está nas referências, e sugere os campos fiscais. O que você já digitou não é trocado.</p>
         <p v-if="form.ai_error" class="mt-1 text-[12px] text-danger">{{ form.ai_error }}</p>
       </div>
       <template v-if="canEdit">
@@ -645,18 +677,34 @@ const TABS = [
 
           <div v-else-if="tab === 'conteudo'" class="space-y-3">
             <div>
-              <p class="mb-1 text-[13px] font-semibold">Títulos sugeridos <span class="font-normal text-ink-3">(até {{ TITLE_MAX }} caracteres, diferentes entre si: o ML inativa anúncios com o mesmo título)</span></p>
-              <div v-for="(_, i) in form.titles" :key="i" class="mb-1 flex items-center gap-2">
+              <p class="mb-1 text-[13px] font-semibold">Títulos sugeridos <span class="font-normal text-ink-3">(de {{ TITLE_MIN }} a {{ TITLE_MAX }} caracteres, diferentes entre si: o ML inativa anúncios com o mesmo título)</span></p>
+              <div v-for="(_, i) in form.titles" :key="i" class="mb-1">
+               <div class="flex items-center gap-2">
                 <input v-model="form.titles[i]" class="input h-9 flex-1" :class="(form.titles[i]?.length ?? 0) > TITLE_MAX ? 'border-danger' : ''" data-test="campo-titulo" />
-                <span class="w-12 text-right text-[12px]" :class="(form.titles[i]?.length ?? 0) > TITLE_MAX ? 'text-danger' : 'text-ink-3'">{{ form.titles[i]?.length ?? 0 }}/{{ TITLE_MAX }}</span>
+                <span class="w-12 text-right text-[12px]" :class="titleTone(form.titles[i])" data-test="contador-titulo">{{ form.titles[i]?.length ?? 0 }}/{{ TITLE_MAX }}</span>
                 <button type="button" class="btn-link p-0.5" aria-label="Tirar título" @click="form.titles = form.titles.filter((_, k) => k !== i)"><XMarkIcon class="h-4 w-4" /></button>
+               </div>
+               <p v-if="citedVariation(form.titles[i], form)" class="mt-0.5 text-[12px] text-danger" data-test="titulo-variacao">Cita a variação {{ citedVariation(form.titles[i], form) }}: o anúncio vende todas, tire do título.</p>
               </div>
-              <button type="button" class="btn-link text-[13px]" @click="addTitle">+ título</button>
+              <div class="flex flex-wrap items-center gap-3">
+                <button type="button" class="btn-link text-[13px]" @click="addTitle">+ título</button>
+                <button v-if="canEdit && form.name" type="button" class="btn-secondary h-9 text-[13px]" :disabled="refreshingTitles || generating" title="Troca só os títulos e as palavras-chave; o resto do cadastro não muda" data-test="refazer-titulos" @click="refreshTitles">
+                  {{ refreshingTitles ? 'Consultando as buscas…' : 'Refazer títulos e palavras-chave' }}</button>
+              </div>
             </div>
             <label class="block text-[13px]"><span class="mb-1 block font-semibold">Descrição <span class="font-normal text-ink-3">(texto simples, sem links, contatos ou emojis)</span></span>
               <textarea v-model="form.description" rows="12" class="input h-auto py-2 font-mono text-[12px]" data-test="campo-descricao" /></label>
             <div class="grid gap-3 md:grid-cols-2">
               <label class="text-[13px] md:col-span-2"><span class="mb-1 block font-semibold">Palavras-chave</span><input v-model="form.keywords" class="input" /></label>
+              <details v-if="searchTerms.length" class="rounded-card border border-line px-3 py-2 text-[13px] md:col-span-2" data-test="buscas-reais">
+                <summary class="cursor-pointer font-semibold text-ink">Buscas reais usadas ({{ searchTerms.filter((t) => t.used).length }} de {{ searchTerms.length }} encontradas)</summary>
+                <p class="mt-1 text-[12px] text-ink-3">Mercado Livre: posição entre as buscas em alta da categoria. Google: posição nas sugestões de busca. Nenhum dos dois informa o número de buscas; a relevância vem dessas posições.</p>
+                <table class="mt-2 w-full text-[13px]">
+                  <thead><tr class="text-left text-[12px] text-ink-3"><th class="py-1 font-medium">Busca</th><th class="font-medium">Relevância</th><th class="font-medium">Mercado Livre</th><th class="font-medium">Google</th><th class="font-medium">Palavra-chave</th></tr></thead>
+                  <tbody><tr v-for="t in searchTerms" :key="t.term" class="border-t border-line" :class="t.used ? 'text-ink' : 'text-ink-3'">
+                    <td class="py-1">{{ t.term }}</td><td>{{ LEVEL_LABELS[t.level] }}</td><td>{{ t.ml ? `${t.ml}º` : '—' }}</td><td>{{ t.google ? `${t.google}º` : '—' }}</td><td>{{ t.used ? 'usada' : '—' }}</td></tr></tbody>
+                </table>
+              </details>
               <label class="text-[13px]"><span class="mb-1 block font-semibold">Título SEO</span><input v-model="form.seo_title" class="input" /></label>
               <label class="text-[13px]"><span class="mb-1 block font-semibold">Link do vídeo</span><input v-model="form.video_url" class="input" /></label>
               <label class="text-[13px] md:col-span-2"><span class="mb-1 block font-semibold">Descrição SEO</span><textarea v-model="form.seo_description" rows="2" class="input h-auto py-2" /></label>
