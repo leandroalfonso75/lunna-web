@@ -194,10 +194,10 @@ export function publicationClient(rawApi: Api) {
     removeAccount: (id: number) => api<PublicationPayload>(`/api/catalog_publications/${id}/accounts`, { method: 'DELETE' }),
     publishAll: (id: number) => api<{ report: PublishAllReport[] }>(`/api/catalog_publications/${id}/publish_all`, { method: 'POST', body: { confirm: true } }),
     save: (id: number, data: Partial<PublicationData>) => api<PublicationPayload>(`/api/catalog_publications/${id}`, { method: 'PATCH', body: { data } }),
-    categories: (id: number, q: string) => api<{ categories: { id: string; name: string; domain_name?: string; path?: string | null }[] }>(`/api/catalog_publications/${id}/categories`, { query: { q } }),
+    categories: (id: number, q: string) => api<{ categories: { id: string; name: string; domain_name?: string; path?: string | null; source?: 'produto' | 'mercado_livre' | 'vizinha' }[] }>(`/api/catalog_publications/${id}/categories`, { query: { q } }),
     setCategory: (id: number, categoryId: string) => api<PublicationPayload>(`/api/catalog_publications/${id}/category`, { method: 'POST', body: { category_id: categoryId } }),
     suggestTitles: (id: number, onlyEmpty: boolean) =>
-      api<{ titles: Record<string, string>; rejected: { title: string; reason: string }[]; cost_usd: number }>(`/api/catalog_publications/${id}/titles`, { method: 'POST', body: { only_empty: onlyEmpty } }),
+      api<{ titles: Record<string, string>; rejected: { title: string; reason: string }[]; warnings?: string[]; cost_usd: number }>(`/api/catalog_publications/${id}/titles`, { method: 'POST', body: { only_empty: onlyEmpty } }),
     sheet: (id: number, quantity: number) => api<Blob>(`/api/catalog_publications/${id}/sheet`, { query: { quantity }, responseType: 'blob' }),
     uploadSheet: (id: number, data: string) => api<SheetPreview>(`/api/catalog_publications/${id}/sheet`, { method: 'POST', body: { data } }),
     /** "Aplicar esta ordem em todas as variações": a IA casa as fotos equivalentes (não grava; a tela revisa). */

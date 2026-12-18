@@ -8,7 +8,7 @@ import type { CatalogProduct } from '../../lib/catalogProducts'
 const api = vi.fn()
 vi.stubGlobal('useNuxtApp', () => ({ $api: api }))
 vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined }))
-vi.mock('../../composables/useToast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
+vi.mock('../../composables/useToast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn(), show: vi.fn() }) }))
 
 const CatalogProductEditor = (await import('./CatalogProductEditor.vue')).default
 
@@ -331,5 +331,27 @@ describe('CatalogProductEditor', () => {
     await box.setValue(false)
     expect((w.get('[data-test="campo-modelo"]').element as HTMLInputElement).value).toBe('BR-01')
   })
-})
 
+  it('refazer títulos e palavras-chave: troca só esses campos, conta os caracteres e mostra as buscas reais (18/12/2026)', async () => {
+    asAdmin()
+    const before = product({ name: 'Pó Compacto', titles: ['Pó Compacto Boca Rosa'], keywords: 'x', description: 'fica' })
+    const title = 'Pó Compacto Facial Translúcido Boca Rosa Cobertura Média 9g'
+    api.mockImplementation(async (url: string) => (url === '/api/catalog_products/5/titles'
+      ? { ...before, titles: [title], keywords: 'pó facial, pó compacto', title_warnings: [], keyword_research: { terms: [
+          { term: 'pó facial', google: 1, ml: 6, level: 'alta', used: true }, { term: 'pó compacto vult', google: 5, ml: null, level: 'baixa' }] } }
+      : before))
+    const w = mount(CatalogProductEditor, { props: { product: before } })
+    const tab = w.findAll('button').find((b) => b.text().startsWith('Títulos'))!
+    await tab.trigger('click')
+    expect(w.get('[data-test="contador-titulo"]').classes()).toContain('text-warning') // 21 caracteres: curto
+
+    await w.get('[data-test="refazer-titulos"]').trigger('click')
+    await flushPromises()
+    expect(api).toHaveBeenCalledWith('/api/catalog_products/5/titles', { method: 'POST' })
+    expect((w.get('[data-test="campo-titulo"]').element as HTMLInputElement).value).toBe(title)
+    expect(w.get('[data-test="contador-titulo"]').text()).toBe('59/60')
+    expect(w.get('[data-test="contador-titulo"]').classes()).toContain('text-success')
+    expect(w.get('[data-test="buscas-reais"]').text()).toContain('1 de 2 encontradas')
+    expect(w.get('[data-test="buscas-reais"]').text()).toContain('6º')
+  })
+})

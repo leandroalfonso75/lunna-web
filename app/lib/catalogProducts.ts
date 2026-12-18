@@ -50,6 +50,8 @@ export interface CatalogProduct {
   use_component_photos: boolean
   kit_components: Component[]; variation_axes: string[]; variations: Variation[]; common_components: Component[]
   ai_suggestions: { fiscal?: { ncm?: string; cest?: string; icms_origin?: number; sped_item_type?: string; why?: string }; kept?: Record<string, unknown> }
+  /** Buscas reais usadas nos títulos e palavras-chave (18/12/2026). */
+  keyword_research?: { terms?: SearchTerm[]; seeds?: string[]; at?: string }
   ai_review: string[]; ai_generated_at: string | null; ai_error: string | null
   erp_exports: Record<string, unknown>; created_at: string; updated_at: string
   assets: Asset[]; components_info: Record<string, ComponentInfo>
@@ -66,9 +68,14 @@ export interface CatalogSummary { id: number; kind: CatalogKind; status: Catalog
   /** Mesmas colunas da lista do ERP (11/12/2026): custo e estoque cadastrados no Lunna e a capa. */
   cost?: number | null; stock?: number | null; cover_asset_id?: number | null }
 
+/** Busca real: posição na lista do Google e nas buscas em alta da categoria no Mercado Livre (não há volume). */
+export interface SearchTerm { term: string; google: number | null; ml: number | null; level: 'alta' | 'media' | 'baixa'; used?: boolean }
+
 export const KIND_LABELS: Record<CatalogKind, string> = { simple: 'Simples', variations: 'Com variações', kit: 'Kit' }
 export const STATUS_LABELS: Record<CatalogStatus, string> = { rascunho: 'Rascunho', em_revisao: 'Em revisão', pronto: 'Pronto' }
 export const TITLE_MAX = 60
+/** Sugestão da IA nunca menor que isso (18/12/2026): o título é o campo que mais pesa na busca. */
+export const TITLE_MIN = 55
 export const AXIS_SUGGESTIONS = ['Cor', 'Voltagem', 'Tamanho', 'Tom']
 export const ICMS_ORIGINS = [
   '0 - Nacional', '1 - Estrangeira, importação direta', '2 - Estrangeira, adquirida no mercado interno',
@@ -320,6 +327,7 @@ export function catalogClient(api: Api) {
     create: (kind: CatalogKind) => api<CatalogProduct>('/api/catalog_products', { method: 'POST', body: { kind } }),
     update: (id: number, body: Partial<CatalogProduct>) => api<CatalogProduct>(`/api/catalog_products/${id}`, { method: 'PATCH', body }),
     remove: (id: number) => api<unknown>(`/api/catalog_products/${id}`, { method: 'DELETE' }),
+    refreshTitles: (id: number) => api<CatalogProduct & { title_warnings?: string[] }>(`/api/catalog_products/${id}/titles`, { method: 'POST' }),
     generate: (id: number, replace = false) => api<CatalogProduct>(`/api/catalog_products/${id}/generate`, { method: 'POST', body: { replace } }),
     addAsset: (id: number, data: string, name: string, variationKey?: string | null) =>
       api<Asset>(`/api/catalog_products/${id}/assets`, { method: 'POST', body: { data, name, variation_key: variationKey ?? null } }),

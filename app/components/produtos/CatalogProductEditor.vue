@@ -10,7 +10,7 @@ import { apiErrorMessage } from '../../lib/apiErrors'
 import { brl, dateTimeShort } from '../../lib/format'
 import { useSessionStore } from '../../stores/session'
 import {
-  AXIS_SUGGESTIONS, ICMS_ORIGINS, KIND_LABELS, SPED_TYPES, STATUS_LABELS, TITLE_MAX, buildGrid, catalogClient, compositionCost, compositionPrice, importVariationsSheet, validGtin, variationsSheet,
+  AXIS_SUGGESTIONS, ICMS_ORIGINS, KIND_LABELS, SPED_TYPES, STATUS_LABELS, TITLE_MAX, TITLE_MIN, buildGrid, catalogClient, compositionCost, compositionPrice, importVariationsSheet, validGtin, variationsSheet,
   type CatalogProduct, type ComponentInfo, type SkuHit, type Variation
 } from '../../lib/catalogProducts'
 
@@ -298,7 +298,7 @@ const kitComposition = (v: Variation) => [...v.components.map((c) => `${c.quanti
 
 // ----- salvar / IA
 function payload(): Partial<CatalogProduct> {
-  const { id: _id, assets: _a, components_info: _c, ai_suggestions: _s, ai_review: _r, ai_generated_at: _g, ai_error: _e, erp_exports: _x, created_at: _ca, updated_at: _ua, kind: _k, ...rest } = toRaw(form)
+  const { id: _id, assets: _a, components_info: _c, ai_suggestions: _s, ai_review: _r, ai_generated_at: _g, ai_error: _e, erp_exports: _x, created_at: _ca, updated_at: _ua, kind: _k, keyword_research: _kr, ...rest } = toRaw(form)
   return { ...rest, references: { ...form.references, links: links.value.split('\n').map((l) => l.trim()).filter(Boolean) } }
 }
 
@@ -325,6 +325,28 @@ async function save(status?: CatalogProduct['status']) {
     saving.value = false
   }
 }
+
+/** "Refazer títulos e palavras-chave" (18/12/2026): só esses dois campos, pelas buscas do Mercado Livre e do Google. */
+const refreshingTitles = ref(false)
+async function refreshTitles() {
+  if (dirty.value && !(await save())) return
+  refreshingTitles.value = true
+  try {
+    const { title_warnings: warnings, ...p } = await client.refreshTitles(form.id)
+    reset(p)
+    emit('saved', p)
+    tab.value = 'conteudo'
+    if (warnings?.length) toast.show('success', `Títulos refeitos. ${warnings.join(' ')}`, 12000)
+    else toast.success('Títulos e palavras-chave refeitos com as buscas reais.')
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível refazer os títulos agora.'))
+  } finally {
+    refreshingTitles.value = false
+  }
+}
+const searchTerms = computed(() => form.keyword_research?.terms ?? [])
+const LEVEL_LABELS = { alta: 'Alta', media: 'Média', baixa: 'Baixa' } as const
+const titleTone = (t: string | undefined) => { const n = t?.length ?? 0; return n > TITLE_MAX ? 'text-danger' : n >= TITLE_MIN ? 'text-success' : 'text-warning' }
 
 async function generate(replace = false) {
   if (dirty.value && !(await save())) return
@@ -595,7 +617,7 @@ const TABS = [
     <section class="card flex flex-wrap items-center gap-3 p-5" data-test="produto-ia-gerar">
       <div class="min-w-0 flex-1">
         <p class="text-[15px] font-semibold text-ink">{{ showGrid ? '3' : '2' }}. Rascunho com IA</p>
-        <p class="text-[12px] text-ink-3">Preenche nome, marca, modelo, categoria, títulos (até {{ TITLE_MAX }} caracteres), descrição, ficha técnica e SEO só com o que está nas referências, e sugere os campos fiscais. O que você já digitou não é trocado.</p>
+        <p class="text-[12px] text-ink-3">Preenche nome, marca, modelo, categoria, títulos ({{ TITLE_MIN }} a {{ TITLE_MAX }} caracteres), descrição, ficha técnica e SEO só com o que está nas referências, e sugere os campos fiscais. O que você já digitou não é trocado.</p>
         <p v-if="form.ai_error" class="mt-1 text-[12px] text-danger">{{ form.ai_error }}</p>
       </div>
       <template v-if="canEdit">
@@ -645,18 +667,31 @@ const TABS = [
 
           <div v-else-if="tab === 'conteudo'" class="space-y-3">
             <div>
-              <p class="mb-1 text-[13px] font-semibold">Títulos sugeridos <span class="font-normal text-ink-3">(até {{ TITLE_MAX }} caracteres, diferentes entre si: o ML inativa anúncios com o mesmo título)</span></p>
+              <p class="mb-1 text-[13px] font-semibold">Títulos sugeridos <span class="font-normal text-ink-3">(de {{ TITLE_MIN }} a {{ TITLE_MAX }} caracteres, diferentes entre si: o ML inativa anúncios com o mesmo título)</span></p>
               <div v-for="(_, i) in form.titles" :key="i" class="mb-1 flex items-center gap-2">
                 <input v-model="form.titles[i]" class="input h-9 flex-1" :class="(form.titles[i]?.length ?? 0) > TITLE_MAX ? 'border-danger' : ''" data-test="campo-titulo" />
-                <span class="w-12 text-right text-[12px]" :class="(form.titles[i]?.length ?? 0) > TITLE_MAX ? 'text-danger' : 'text-ink-3'">{{ form.titles[i]?.length ?? 0 }}/{{ TITLE_MAX }}</span>
+                <span class="w-12 text-right text-[12px]" :class="titleTone(form.titles[i])" data-test="contador-titulo">{{ form.titles[i]?.length ?? 0 }}/{{ TITLE_MAX }}</span>
                 <button type="button" class="btn-link p-0.5" aria-label="Tirar título" @click="form.titles = form.titles.filter((_, k) => k !== i)"><XMarkIcon class="h-4 w-4" /></button>
               </div>
-              <button type="button" class="btn-link text-[13px]" @click="addTitle">+ título</button>
+              <div class="flex flex-wrap items-center gap-3">
+                <button type="button" class="btn-link text-[13px]" @click="addTitle">+ título</button>
+                <button v-if="canEdit && form.name" type="button" class="btn-secondary h-9 text-[13px]" :disabled="refreshingTitles || generating" title="Troca só os títulos e as palavras-chave; o resto do cadastro não muda" data-test="refazer-titulos" @click="refreshTitles">
+                  {{ refreshingTitles ? 'Consultando as buscas…' : 'Refazer títulos e palavras-chave' }}</button>
+              </div>
             </div>
             <label class="block text-[13px]"><span class="mb-1 block font-semibold">Descrição <span class="font-normal text-ink-3">(texto simples, sem links, contatos ou emojis)</span></span>
               <textarea v-model="form.description" rows="12" class="input h-auto py-2 font-mono text-[12px]" data-test="campo-descricao" /></label>
             <div class="grid gap-3 md:grid-cols-2">
               <label class="text-[13px] md:col-span-2"><span class="mb-1 block font-semibold">Palavras-chave</span><input v-model="form.keywords" class="input" /></label>
+              <details v-if="searchTerms.length" class="rounded-card border border-line px-3 py-2 text-[13px] md:col-span-2" data-test="buscas-reais">
+                <summary class="cursor-pointer font-semibold text-ink">Buscas reais usadas ({{ searchTerms.filter((t) => t.used).length }} de {{ searchTerms.length }} encontradas)</summary>
+                <p class="mt-1 text-[12px] text-ink-3">Mercado Livre: posição entre as buscas em alta da categoria. Google: posição nas sugestões de busca. Nenhum dos dois informa o número de buscas; a relevância vem dessas posições.</p>
+                <table class="mt-2 w-full text-[13px]">
+                  <thead><tr class="text-left text-[12px] text-ink-3"><th class="py-1 font-medium">Busca</th><th class="font-medium">Relevância</th><th class="font-medium">Mercado Livre</th><th class="font-medium">Google</th><th class="font-medium">Palavra-chave</th></tr></thead>
+                  <tbody><tr v-for="t in searchTerms" :key="t.term" class="border-t border-line" :class="t.used ? 'text-ink' : 'text-ink-3'">
+                    <td class="py-1">{{ t.term }}</td><td>{{ LEVEL_LABELS[t.level] }}</td><td>{{ t.ml ? `${t.ml}º` : '—' }}</td><td>{{ t.google ? `${t.google}º` : '—' }}</td><td>{{ t.used ? 'usada' : '—' }}</td></tr></tbody>
+                </table>
+              </details>
               <label class="text-[13px]"><span class="mb-1 block font-semibold">Título SEO</span><input v-model="form.seo_title" class="input" /></label>
               <label class="text-[13px]"><span class="mb-1 block font-semibold">Link do vídeo</span><input v-model="form.video_url" class="input" /></label>
               <label class="text-[13px] md:col-span-2"><span class="mb-1 block font-semibold">Descrição SEO</span><textarea v-model="form.seo_description" rows="2" class="input h-auto py-2" /></label>
