@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { shrinkImage } from '../../lib/imageUpload'
 import { ArrowPathIcon, ExclamationTriangleIcon, PhotoIcon, SparklesIcon, TrashIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { queuedBlob } from '../../lib/thumbQueue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, toRaw, watch } from 'vue'
 import SkuPicker from './SkuPicker.vue'
 import CatalogProductPhotos from './CatalogProductPhotos.vue'
+import RefPhoto from './RefPhoto.vue'
+import VariationReferences from './VariationReferences.vue'
+import { referenceBlocks, referenceLimit } from '../../lib/variationImages'
 import KitVariationsCard, { type KitBuild } from './KitVariationsCard.vue'
 import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
@@ -46,7 +50,8 @@ const found = reactive<Record<string, SkuHit>>({})
 const thumbs = reactive<Record<number, string>>({})
 
 const info = computed<Record<string, ComponentInfo | SkuHit>>(() => ({ ...form.components_info, ...found }))
-const refImages = computed(() => form.assets.filter((a) => a.kind === 'referencia' && !a.variation_key))
+const allRefs = computed(() => form.assets.filter((a) => a.kind === 'referencia'))
+const refImages = computed(() => allRefs.value.filter((a) => !a.variation_key))
 const hasKitRows = computed(() => form.variations.some((v) => v.kit))
 // Kit (26/11/2026): "Usar como referências os produtos que formarão o(s) kit(s)" só aparece com componentes indicados e
 // sem "Não tenho / não quero SKUs"; marcada, Links e Texto ficam desabilitados (o conteúdo fica guardado). Sem os
@@ -110,6 +115,8 @@ async function onPhotos(p: CatalogProduct) {
   const was = dirty.value
   form.assets = p.assets
   form.images_info = p.images_info
+  form.reference_variations = p.reference_variations
+  form.reference_limit = p.reference_limit
   await nextTick()
   dirty.value = was
 }
@@ -118,10 +125,10 @@ watch(links, () => { dirty.value = true })
 // ----- imagens de referência
 async function loadThumb(id: number) {
   if (thumbs[id]) return
-  const blob = await client.assetBlob(id).catch(() => null)
+  const blob = await queuedBlob(id, client.assetBlob)
   if (blob) thumbs[id] = URL.createObjectURL(blob)
 }
-watch(refImages, (list) => list.forEach((a) => void loadThumb(a.id)), { immediate: true })
+watch(allRefs, (list) => list.forEach((a) => void loadThumb(a.id)), { immediate: true })
 onBeforeUnmount(() => Object.values(thumbs).forEach((u) => URL.revokeObjectURL(u)))
 
 // Modelo com as palavras-chave (14/12/2026): o Modelo do Mercado Livre aceita até 110 caracteres (mesma regra da Curva
@@ -147,11 +154,16 @@ function toggleModelKeywords(on: boolean) {
   modelFromKeywords.value = on
 }
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
-/** até 12 fotos de referência (14/12/2026; antes 6) */
-const MAX_REFS = 12
+/** até 12 fotos de referência (14/12/2026); com variações, 6 por variação até 80 no total (18/12/2026) */
+const maxRefs = computed(() => referenceLimit(form))
+const refRoom = computed(() => Math.max(0, maxRefs.value - allRefs.value.length))
+const refBlocks = computed(() => referenceBlocks(form))
+async function moveRef(id: number, key: string) {
+  try { await onPhotos(await client.moveReference(id, key)) } catch (err) { toast.error(apiErrorMessage(err, 'Não foi possível mudar a foto de variação.')) }
+}
 async function uploadImage(file: Blob, name: string) {
   if (!IMAGE_TYPES.includes(file.type)) { toast.error('Use imagens PNG, JPG ou WEBP.'); return }
-  if (refImages.value.length >= MAX_REFS) { toast.error(`No máximo ${MAX_REFS} fotos de referência.`); return }
+  if (!refRoom.value) { toast.error(`No máximo ${maxRefs.value} fotos de referência.`); return }
   try {
     const asset = await client.addAsset(form.id, await shrinkImage(file), name)
     form.assets = [...form.assets, asset]
@@ -160,7 +172,7 @@ async function uploadImage(file: Blob, name: string) {
   }
 }
 function onFiles(e: Event) {
-  Array.from((e.target as HTMLInputElement).files ?? []).slice(0, MAX_REFS - refImages.value.length).forEach((f) => uploadImage(f, f.name))
+  Array.from((e.target as HTMLInputElement).files ?? []).slice(0, refRoom.value).forEach((f) => uploadImage(f, f.name))
   ;(e.target as HTMLInputElement).value = ''
 }
 // Colar (Ctrl+V) um print ou imagem copiada (26/11/2026), além do upload de arquivo; texto colado segue normal.
@@ -387,7 +399,7 @@ async function destroy() {
   emit('deleted')
 }
 
-const hasReferences = computed(() => !!(links.value.trim() || form.references.text?.trim() || refImages.value.length || form.kit_components.length ||
+const hasReferences = computed(() => !!(links.value.trim() || form.references.text?.trim() || allRefs.value.length || form.kit_components.length ||
   form.common_components.length || form.variations.some((v) => v.components.length)))
 const TABS = [
   { key: 'gerais', label: 'Dados gerais' }, { key: 'conteudo', label: 'Títulos e descrição' }, { key: 'ficha', label: 'Ficha técnica' },
@@ -481,20 +493,18 @@ const TABS = [
           <span class="mt-1 block text-[12px] text-ink-3" data-test="produto-texto-dica">Sugerimos colar aqui a ficha técnica, descrição, perguntas e respostas e avaliações do(s) anúncio(s) utilizado(s) como referência no campo anterior.</span>
         </label>
       </div>
+      <VariationReferences v-if="form.kind === 'variations'" :product="form" :can-edit="canEdit" :thumbs="thumbs" @update="onPhotos" />
       <div>
-        <p class="mb-1 text-[13px] font-semibold text-ink">Fotos do produto <span class="font-normal text-ink-3">(até {{ MAX_REFS }})</span></p>
+        <p v-if="form.kind === 'variations'" class="mb-1 text-[13px] font-semibold text-ink">Fotos gerais <span class="font-normal text-ink-3">(valem para todas as variações e contam no mesmo total)</span></p>
+        <p v-else class="mb-1 text-[13px] font-semibold text-ink">Fotos do produto <span class="font-normal text-ink-3">(até {{ maxRefs }})</span></p>
         <div class="flex flex-wrap items-center gap-2" @paste="onPaste">
-          <div v-for="a in refImages" :key="a.id" class="relative h-20 w-20 overflow-hidden rounded border border-line" data-test="produto-foto-ref">
-            <img v-if="thumbs[a.id]" :src="thumbs[a.id]" alt="" class="h-full w-full object-cover" />
-            <PhotoIcon v-else class="m-auto h-8 w-8 text-ink-3" />
-            <button v-if="canEdit" type="button" class="absolute right-0.5 top-0.5 rounded-full bg-white/90 p-0.5" aria-label="Tirar foto" @click="removeImage(a.id)"><XMarkIcon class="h-3.5 w-3.5" /></button>
-          </div>
-          <label v-if="canEdit && refImages.length < MAX_REFS" class="btn-secondary h-9" :class="componentPhotos ? 'pointer-events-none opacity-50' : 'cursor-pointer'" :aria-disabled="componentPhotos" data-test="produto-anexar-botao">
+          <RefPhoto v-for="a in refImages" :key="a.id" :asset="a" :thumb="thumbs[a.id]" :can-edit="canEdit" :blocks="refBlocks" @remove="removeImage(a.id)" @move="moveRef(a.id, $event)" />
+          <label v-if="canEdit && refRoom" class="btn-secondary h-9" :class="componentPhotos ? 'pointer-events-none opacity-50' : 'cursor-pointer'" :aria-disabled="componentPhotos" data-test="produto-anexar-botao">
             Anexar fotos
             <input type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" :disabled="componentPhotos" data-test="produto-anexar" @change="onFiles" />
           </label>
           <div
-            v-if="canEdit && refImages.length < MAX_REFS"
+            v-if="canEdit && refRoom"
             :tabindex="componentPhotos ? -1 : 0"
             role="button"
             :aria-disabled="componentPhotos"

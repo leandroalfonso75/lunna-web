@@ -1,10 +1,30 @@
-import type { Asset } from './catalogProducts'
+import type { Asset, CatalogProduct } from './catalogProducts'
 
 /** Imagens próprias por variação (18/12/2026): as primeiras N posições são de cada variação; o resto é em comum. */
 export interface PlanSlot { scene: string; own: boolean }
-export interface ImagesPlan { slots?: PlanSlot[]; targets?: string[]; notes?: Record<string, string> }
+/** enabled: a caixa "Criar imagens diferentes por variação"; o padrão é imagens iguais em todas. */
+export interface ImagesPlan { enabled?: boolean; slots?: PlanSlot[]; targets?: string[]; notes?: Record<string, string> }
 
 export const MAX_SLOTS = 10
+
+// Fotos de referência com variações (18/12/2026): 6 por variação, até 80 no total; sem variações, 12
+export const REFS_PER_VARIATION = 6
+export const MAX_REFS_TOTAL = 80
+export const MAX_REFS = 12
+type RefProduct = Pick<CatalogProduct, 'kind' | 'variations' | 'reference_variations' | 'reference_limit'>
+export interface ReferenceBlock { key: string; n: number; label: string; named: boolean; sku: string | null; attrs: Record<string, string> }
+const slotCount = (p: RefProduct) => (p.kind === 'variations' ? Math.max(p.reference_variations ?? 0, p.variations.length) : 0)
+/** Um bloco por variação; a que ainda não foi cadastrada usa "ref:N" (o servidor liga à N-ésima quando ela existir). */
+export const referenceBlocks = (p: RefProduct): ReferenceBlock[] => Array.from({ length: slotCount(p) }, (_, i) => {
+  const v = p.variations[i]
+  const name = v ? Object.values(v.attrs).filter(Boolean).join(' / ') || v.sku || '' : ''
+  return { key: v?.key ?? `ref:${i + 1}`, n: i + 1, label: name || `Variação ${i + 1}`, named: !!name && !!v?.key, sku: v?.sku ?? null, attrs: v?.attrs ?? {} }
+})
+export function referenceLimit(p: RefProduct): number {
+  if (p.kind !== 'variations') return p.reference_limit ?? MAX_REFS
+  const n = slotCount(p)
+  return n ? Math.min(MAX_REFS_TOTAL, Math.max(MAX_REFS, n * REFS_PER_VARIATION)) : MAX_REFS
+}
 export const ART = 'arte'
 /** "modelo~2" é a 2ª imagem do tipo "modelo" */
 export const baseScene = (s: string) => s.split('~')[0]!

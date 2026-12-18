@@ -47,6 +47,8 @@ export interface CatalogProduct {
   warranty: string | null; supplier: string | null; regulatory: { anvisa?: string }; notes: string | null
   /** Orientações para as imagens geradas pela IA (18/12/2026). */
   images_guidance?: string | null
+  /** Quantas variações o anúncio terá (só a quantidade): define quantas fotos de referência cabem (18/12/2026) */
+  reference_variations?: number; reference_limit?: number
   references: { links?: string[]; text?: string }; no_reference_skus: boolean; use_component_references: boolean
   /** Kit = 1 produto com variações + 1 produto simples: cada variação do pai vira um kit (variação + simples). */
   kit_with_variations: boolean; kit_simple_sku: string | null; kit_simple_quantity: string | number; kit_parent_sku: string | null; kit_parent_quantity: string | number
@@ -351,8 +353,13 @@ export function catalogClient(api: Api) {
     generate: (id: number, replace = false) => api<CatalogProduct>(`/api/catalog_products/${id}/generate`, { method: 'POST', body: { replace } }),
     addAsset: (id: number, data: string, name: string, variationKey?: string | null) =>
       api<Asset>(`/api/catalog_products/${id}/assets`, { method: 'POST', body: { data, name, variation_key: variationKey ?? null } }),
+    /** Muda a foto de referência de variação ('' = geral). */
+    moveReference: (assetId: number, variationKey: string) =>
+      api<CatalogProduct>(`/api/catalog_product_assets/${assetId}`, { method: 'PATCH', body: { variation_key: variationKey } }),
+    swapReferences: (id: number, from: string, to: string) =>
+      api<CatalogProduct>(`/api/catalog_products/${id}/references/swap`, { method: 'POST', body: { from, to } }),
     /** Fotos com IA (29/11/2026): recorte da foto real + cenas pela IA, em segundo plano. */
-    generateImages: (id: number, body: { white: boolean; scenes: string[]; arts?: string[]; cenario?: boolean; pessoas?: boolean; variation_keys?: string[]; images_guidance?: string }) =>
+    generateImages: (id: number, body: { white: boolean; scenes: string[]; arts?: string[]; cenario?: boolean; pessoas?: boolean; single?: boolean; variation_keys?: string[]; images_guidance?: string }) =>
       api<CatalogProduct>(`/api/catalog_products/${id}/images`, { method: 'POST', body }),
     estimateImages: (id: number, images: number, arts: number) =>
       api<{ estimate: ImagesEstimate }>(`/api/catalog_products/${id}/images/estimate`, { method: 'POST', body: { images, arts } }),

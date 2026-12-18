@@ -5,7 +5,7 @@ import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
 import { catalogClient, type CatalogProduct, type PlanEstimate } from '../../lib/catalogProducts'
 import { shrinkImage } from '../../lib/imageUpload'
-import { ART, MAX_SLOTS, baseScene, matchVariation, readyPhotos, withOwnCount, type PlanSlot } from '../../lib/variationImages'
+import { ART, MAX_SLOTS, baseScene, matchVariation, readyPhotos, withOwnCount, type ImagesPlan, type PlanSlot } from '../../lib/variationImages'
 import ImagesConfirmDialog from './ImagesConfirmDialog.vue'
 
 /**
@@ -13,15 +13,15 @@ import ImagesConfirmDialog from './ImagesConfirmDialog.vue'
  * cada variação (ex.: modelo com a pele compatível com o tom) e o resto é gerado uma vez e reaproveitado em todas.
  * Cada variação tem a foto real dela e uma orientação para a IA. O total e o custo aparecem antes; só gera confirmado.
  */
-const props = defineProps<{ product: CatalogProduct; canEdit: boolean; running: boolean; thumbs: Record<number, string>; guidance: string }>()
-const emit = defineEmits<{ update: [CatalogProduct]; open: [string | null] }>()
+const props = defineProps<{ product: CatalogProduct; canEdit: boolean; running: boolean; thumbs: Record<number, string>; guidance: string; plan?: ImagesPlan }>()
+const emit = defineEmits<{ update: [CatalogProduct]; open: [string | null]; plan: [ImagesPlan]; started: [] }>()
 
 const { $api } = useNuxtApp()
 const client = catalogClient($api as never)
 const toast = useToast()
 
 const info = computed(() => props.product.images_info!)
-const saved = info.value.plan ?? {}
+const saved = props.plan ?? info.value.plan ?? {}
 const slots = ref<PlanSlot[]>(saved.slots?.length ? saved.slots.map((s) => ({ scene: baseScene(s.scene), own: s.own })) : withOwnCount([], 3, info.value.color_product))
 const vars = computed(() => props.product.variations.filter((v) => v.key).map((v) => ({ key: v.key as string, label: Object.values(v.attrs).join(' / ') || v.sku || 'Variação' })))
 const off = ref<string[]>(saved.targets ? vars.value.map((v) => v.key).filter((k) => !saved.targets!.includes(k)) : [])
@@ -46,16 +46,19 @@ const removeCommon = (s: PlanSlot) => { slots.value = slots.value.filter((x) => 
 const addCommon = () => { slots.value = [...slots.value, { scene: ART, own: false }] }
 const toggle = (key: string) => { off.value = off.value.includes(key) ? off.value.filter((k) => k !== key) : [...off.value, key] }
 
-const plan = computed(() => ({ slots: slots.value, ...(off.value.length ? { targets: chosen.value.map((v) => v.key) } : {}), notes: { ...notes.value } }))
+const plan = computed(() => ({ enabled: true, slots: slots.value, ...(off.value.length ? { targets: chosen.value.map((v) => v.key) } : {}), notes: { ...notes.value } }))
 
 // guarda as escolhas no produto pouco depois de mudar
 let timer: ReturnType<typeof setTimeout> | null = null
 const save = () => { timer = null; client.estimatePlan(props.product.id, plan.value).catch(() => {}) }
-watch(plan, () => {
+if (props.canEdit && !saved.enabled) timer = setTimeout(save, 1200) // caixa acabou de ser marcada
+watch(plan, (p) => {
+  emit('plan', p)
   if (!props.canEdit) return
   if (timer) clearTimeout(timer)
   timer = setTimeout(save, 1200)
 })
+emit('plan', plan.value) // a tela de fora mostra o resumo
 onBeforeUnmount(() => { if (timer) { clearTimeout(timer); save() } })
 
 // orientações sugeridas pela IA (só completa as vazias), em grupos de 10
@@ -127,6 +130,7 @@ async function confirm() {
   busy.value = true
   try {
     emit('update', await client.generatePlan(props.product.id, { plan: plan.value, confirmed_images: estimate.value.estimate.images, images_guidance: props.guidance.trim(), ...(sample ? { sample_key: sample } : {}) }))
+    emit('started')
   } catch (e) { toast.error(apiErrorMessage(e, 'Não foi possível iniciar a geração.')) } finally { busy.value = false; asking.value = null }
 }
 

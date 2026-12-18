@@ -117,12 +117,32 @@ describe('CatalogProductPhotos', () => {
     expect(api).toHaveBeenCalledWith('/api/catalog_product_assets/4/art', { method: 'POST', body: { title: 'Seca e *modela* de uma vez', support: 'Escova de 1.100 W', items: [{ text: 'Bivolt', detail: '' }, { text: '3 temperaturas', detail: 'e 2 velocidades' }] } })
   })
 
-  it('com variações, "Imagens diferentes por variação" troca as opções pelo plano próprio (18/12/2026)', async () => {
-    const w = mount(CatalogProductPhotos, { props: { product: product({ variations: [{ key: 'a', sku: 'A', attrs: { Tom: 'BR01' } }] } as unknown as Partial<CatalogProduct>), canEdit: true } })
+  it('com variações: padrão é um conjunto igual para todas; a configuração só abre ao marcar a caixa em destaque (18/12/2026)', async () => {
+    const tom = { ...ref, id: 7, variation_key: 'a' }
+    const w = mount(CatalogProductPhotos, { props: { product: product({ kind: 'variations', assets: [tom], variations: [{ key: 'a', sku: 'A', attrs: { Tom: 'BR01' } }] } as unknown as Partial<CatalogProduct>), canEdit: true } })
+    expect((w.get('[data-test="fotos-por-variacao-caixa"]').element as HTMLInputElement).checked).toBe(false)
     expect(w.find('[data-test="plano-variacoes"]').exists()).toBe(false)
-    await w.get('[data-test="fotos-modo-variacao"]').trigger('click')
-    expect(w.find('[data-test="plano-variacoes"]').exists()).toBe(true)
+    await w.get('[data-test="fotos-gerar-botao"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-test="imagens-confirmar"]').text()).toContain('Imagens iguais em todas as variações')
+    await w.get('[data-test="imagens-confirmar-sim"]').trigger('click')
+    await flushPromises()
+    expect(api.mock.calls.find(([u]) => String(u).endsWith('/images'))![1].body).toMatchObject({ variation_keys: [''], single: true })
+
+    await w.get('[data-test="fotos-por-variacao-caixa"]').setValue(true)
+    expect(w.find('[data-test="plano-janela"] [data-test="plano-variacoes"]').exists()).toBe(true)
+    await w.get('[data-test="plano-n-4"]').trigger('click')
+    await w.get('[data-test="plano-fechar"]').trigger('click')
+    expect(w.find('[data-test="plano-janela"]').exists()).toBe(false)
     expect(w.find('[data-test="fotos-gerar-botao"]').exists()).toBe(false)
+    expect(w.get('[data-test="fotos-plano-resumo"]').text()).toContain('4 próprias × 1 variação com foto real + 6 em comum = 10 imagens')
+    await w.get('[data-test="fotos-plano-abrir"]').trigger('click') // reabre com o que foi escolhido
+    expect(w.get('[data-test="plano-n-4"]').attributes('aria-checked')).toBe('true')
+    await w.get('[data-test="plano-fechar"]').trigger('click')
+
+    await w.get('[data-test="fotos-por-variacao-caixa"]').setValue(false)
+    expect(w.find('[data-test="fotos-gerar-botao"]').exists()).toBe(true)
+    expect(api.mock.lastCall![1].body.plan.enabled).toBe(false)
     w.unmount()
   })
 })
