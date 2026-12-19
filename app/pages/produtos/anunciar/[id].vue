@@ -332,6 +332,17 @@ const showAll = computed(() => qtyAnswered.value || !editable.value)
 const pct = (n: number | null | undefined) => (n === null || n === undefined ? '—' : `${String(n).replace('.', ',')}%`)
 
 // ----- conferência e validação no ML
+// resultado: as variações que faltaram e os avisos iguais numa linha só (19/12/2026)
+function missingOf(key: string): string[] {
+  const r = results.value[key]
+  if (r?.status !== 'erro' || !Object.values(r.items ?? {}).some((it) => it.id)) return []
+  return Object.entries(r.items ?? {}).filter(([, it]) => !it.id).map(([k]) => ctx.value?.slots.find((s) => s.key === k)?.name || k)
+}
+function warningsOf(key: string) {
+  const count = new Map<string, number>()
+  for (const it of Object.values(results.value[key]?.items ?? {})) if (it.warning) count.set(it.warning, (count.get(it.warning) ?? 0) + 1)
+  return [...count].map(([text, n]) => ({ text, count: n }))
+}
 const checks = computed(() => pub.value?.checks ?? { ok: false, pending: [], warnings: [] })
 const grouped = computed(() => {
   const g: Record<string, string[]> = {}
@@ -641,7 +652,9 @@ watchEffect(() => {
                   <ArrowTopRightOnSquareIcon class="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
               </div>
-              <p v-for="(it, k) in results[l.key]?.items ?? {}" v-show="it.warning" :key="`w-${k}`" class="text-[12px] text-warning">{{ it.warning }}</p>
+              <p v-if="missingOf(l.key).length" class="mt-1 text-[13px] text-ink" data-test="resultado-faltam"><strong>Faltam {{ missingOf(l.key).length }}:</strong> {{ missingOf(l.key).join(', ') }}</p>
+              <p v-if="results[l.key]?.note" class="text-[12px] text-ink-2" data-test="resultado-nota">{{ results[l.key]?.note }}</p>
+              <p v-for="w in warningsOf(l.key)" :key="w.text" class="text-[12px] text-warning" data-test="resultado-aviso">{{ w.text }}<template v-if="w.count > 1"> ({{ w.count }} variações)</template></p>
             </div>
           </li>
         </ul>
@@ -649,7 +662,7 @@ watchEffect(() => {
           Promoção: os anúncios publicados seguem as regras da seção Promoções
           ({{ pub.data.promotion.no_automation ? 'marcados como "Não automatizar"' : pub.data.promotion.mode === 'price' ? 'por valor' : 'por margem' }}); aparecem lá depois da próxima sincronização.
         </p>
-        <p v-if="pub.status === 'erro' || pub.status === 'parcial'" class="text-[13px] text-ink-2">Corrija o que o Mercado Livre apontou abaixo e clique em Publicar de novo: o que já foi publicado não é criado outra vez.</p>
+        <p v-if="pub.status === 'erro' || pub.status === 'parcial'" class="text-[13px] text-ink-2">Clique em Publicar de novo para criar só o que faltou; o que já foi publicado não é criado outra vez. Se o Mercado Livre apontou algum campo acima, corrija antes.</p>
       </section>
 
       <!-- quantos anúncios: passo próprio; o card Anúncios só abre depois -->
@@ -807,7 +820,7 @@ watchEffect(() => {
             <span>Frete grátis <span class="block text-[12px] text-ink-3">No Mercado Livre o frete grátis é obrigatório a partir de R$ 79; abaixo disso, quem paga é o comprador se desmarcado.</span></span>
           </label>
           <label class="flex items-start gap-2 text-[13px]" :class="ctx.flex_available === false ? 'text-ink-3' : 'text-ink'">
-            <input v-model="form.shipping.flex" type="checkbox" class="mt-0.5" :disabled="!editable || ctx.flex_available === false" data-test="envio-flex" />
+            <input type="checkbox" class="mt-0.5" :checked="form.shipping.flex && ctx.flex_available !== false" :disabled="!editable || ctx.flex_available === false" data-test="envio-flex" @change="form.shipping.flex = ($event.target as HTMLInputElement).checked" />
             <span>Mercado Envios Flex <span class="block text-[12px] text-ink-3">{{ ctx.flex_available === false ? 'Sua conta não tem o Envios Flex ativo no Mercado Livre.' : ctx.flex_available ? 'Sua conta tem o Flex ativo.' : 'Ativado no anúncio se a conta tiver o Flex.' }}</span></span>
           </label>
           <label class="flex items-start gap-2 text-[13px] text-ink">

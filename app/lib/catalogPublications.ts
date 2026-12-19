@@ -53,7 +53,7 @@ export interface PhotoGroup { key: string; name: string | null; kept: PhotoInfo[
 export interface MlAttrValue { value_id?: string; value_name?: string; source?: 'usuario' | 'ficha' | 'ia'; origin?: string }
 export interface CheckItem { section: string; message: string }
 export interface ItemResult { id?: string; permalink?: string; status?: string; title?: string; warning?: string; recovered?: boolean }
-export interface ListingResult { status?: 'publicando' | 'publicado' | 'erro'; error?: string | null; items?: Record<string, ItemResult> }
+export interface ListingResult { /** aviso do anúncio inteiro (ex.: conta sem Flex) */ note?: string; status?: 'publicando' | 'publicado' | 'erro'; error?: string | null; items?: Record<string, ItemResult> }
 export interface Publication {
   id: number; channel: string; status: 'rascunho' | 'publicando' | 'publicado' | 'parcial' | 'erro'
   data: PublicationData; results: Record<string, ListingResult | string>
