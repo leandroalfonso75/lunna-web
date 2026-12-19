@@ -11,7 +11,7 @@ export const MAX_SLOTS = 10
 export const REFS_PER_VARIATION = 6
 export const MAX_REFS_TOTAL = 80
 export const MAX_REFS = 12
-type RefProduct = Pick<CatalogProduct, 'kind' | 'variations' | 'reference_variations' | 'reference_limit'>
+type RefProduct = Pick<CatalogProduct, 'kind' | 'variations' | 'reference_variations' | 'reference_limit' | 'images_info'>
 export interface ReferenceBlock { key: string; n: number; label: string; named: boolean; sku: string | null; attrs: Record<string, string> }
 const slotCount = (p: RefProduct) => (p.kind === 'variations' ? Math.max(p.reference_variations ?? 0, p.variations.length) : 0)
 /** Um bloco por variação; a que ainda não foi cadastrada usa "ref:N" (o servidor liga à N-ésima quando ela existir). */
@@ -20,10 +20,21 @@ export const referenceBlocks = (p: RefProduct): ReferenceBlock[] => Array.from({
   const name = v ? Object.values(v.attrs).filter(Boolean).join(' / ') || v.sku || '' : ''
   return { key: v?.key ?? `ref:${i + 1}`, n: i + 1, label: name || `Variação ${i + 1}`, named: !!name && !!v?.key, sku: v?.sku ?? null, attrs: v?.attrs ?? {} }
 })
+/** A caixa "Criar imagens diferentes por variação" está marcada: só então há fotos por variação (19/12/2026). */
+export const perVariationImages = (p: RefProduct) => p.kind === 'variations' && !!p.images_info?.plan?.enabled
 export function referenceLimit(p: RefProduct): number {
-  if (p.kind !== 'variations') return p.reference_limit ?? MAX_REFS
+  if (!perVariationImages(p)) return MAX_REFS
   const n = slotCount(p)
   return n ? Math.min(MAX_REFS_TOTAL, Math.max(MAX_REFS, n * REFS_PER_VARIATION)) : MAX_REFS
+}
+/** O que falta de foto para seguir com imagens diferentes por variação (19/12/2026): uma em cada variação. null = ok. */
+export function missingPhotosText(p: RefProduct & Pick<CatalogProduct, 'assets'>): string | null {
+  if (!perVariationImages(p)) return null
+  const blocks = referenceBlocks(p)
+  if (!blocks.length) return 'Informe quantas variações o anúncio tem e anexe ao menos uma foto de cada uma.'
+  const names = blocks.filter((b) => !p.assets.some((a) => a.kind === 'referencia' && a.variation_key === b.key)).map((b) => b.label)
+  if (!names.length) return null
+  return `Para continuar, anexe ao menos uma foto de cada variação. ${names.length === 1 ? 'Falta' : 'Faltam'}: ${names.slice(0, 8).join(', ')}${names.length > 8 ? ` e mais ${names.length - 8}` : ''}.`
 }
 export const ART = 'arte'
 /** "modelo~2" é a 2ª imagem do tipo "modelo" */

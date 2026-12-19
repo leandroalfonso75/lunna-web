@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../ui/AiBrands.vue'
 import { MagnifyingGlassIcon, SparklesIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, onMounted, ref } from 'vue'
 import { useToast } from '../../composables/useToast'
@@ -134,6 +135,7 @@ async function publish() {
               <button type="button" class="btn-secondary h-9" :disabled="suggesting" data-test="modelo-sugerir" @click="suggest">
                 <SparklesIcon class="h-4 w-4" aria-hidden="true" /> {{ suggesting ? 'Sugerindo…' : 'Sugerir palavras-chave' }}
               </button>
+              <AiBrands use="text" />
             </div>
             <p class="mt-1 text-[12px]" :class="tooLong ? 'text-danger' : 'text-ink-3'" data-numeric>{{ model.trim().length }}/{{ max }} caracteres</p>
           </div>

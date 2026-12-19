@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../ui/AiBrands.vue'
 import ScopeSwitch from '../shell/ScopeSwitch.vue'
 import {
   BanknotesIcon, ChartPieIcon, CurrencyDollarIcon, MegaphoneIcon, ReceiptPercentIcon, ShoppingCartIcon, SparklesIcon, SunIcon
@@ -91,6 +92,7 @@ const topMax = computed(() => Math.max(1, ...(props.painel?.top_sellers ?? []).m
           <button v-for="p in PERIODS" :key="p.key" type="button" :class="dash.period.value === p.key ? 'seg-btn-active' : 'seg-btn'" :aria-pressed="dash.period.value === p.key" :data-test="`periodo-${p.key}`" @click="dash.setPeriod(p.key)">{{ p.label }}</button>
         </div>
         <NuxtLink to="/produtos/ia/novo" class="nbtn-primary nbtn-lg" data-test="acao-principal"><SparklesIcon class="h-5 w-5" aria-hidden="true" /> Criar Produto com IA</NuxtLink>
+        <AiBrands use="image" />
       </div>
     </div>
 

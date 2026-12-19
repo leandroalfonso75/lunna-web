@@ -120,7 +120,7 @@ describe('CatalogProductPhotos', () => {
   it('com variações: padrão é um conjunto igual para todas; a configuração só abre ao marcar a caixa em destaque (18/12/2026)', async () => {
     const tom = { ...ref, id: 7, variation_key: 'a' }
     const w = mount(CatalogProductPhotos, { props: { product: product({ kind: 'variations', assets: [tom], variations: [{ key: 'a', sku: 'A', attrs: { Tom: 'BR01' } }] } as unknown as Partial<CatalogProduct>), canEdit: true } })
-    expect((w.get('[data-test="fotos-por-variacao-caixa"]').element as HTMLInputElement).checked).toBe(false)
+    expect((w.get('[data-test="fotos-por-variacao"] input').element as HTMLInputElement).checked).toBe(false)
     expect(w.find('[data-test="plano-variacoes"]').exists()).toBe(false)
     await w.get('[data-test="fotos-gerar-botao"]').trigger('click')
     await flushPromises()
@@ -129,7 +129,7 @@ describe('CatalogProductPhotos', () => {
     await flushPromises()
     expect(api.mock.calls.find(([u]) => String(u).endsWith('/images'))![1].body).toMatchObject({ variation_keys: [''], single: true })
 
-    await w.get('[data-test="fotos-por-variacao-caixa"]').setValue(true)
+    await w.get('[data-test="fotos-por-variacao"] input').setValue(true)
     expect(w.find('[data-test="plano-janela"] [data-test="plano-variacoes"]').exists()).toBe(true)
     await w.get('[data-test="plano-n-4"]').trigger('click')
     await w.get('[data-test="plano-fechar"]').trigger('click')
@@ -140,7 +140,7 @@ describe('CatalogProductPhotos', () => {
     expect(w.get('[data-test="plano-n-4"]').attributes('aria-checked')).toBe('true')
     await w.get('[data-test="plano-fechar"]').trigger('click')
 
-    await w.get('[data-test="fotos-por-variacao-caixa"]').setValue(false)
+    await w.get('[data-test="fotos-por-variacao"] input').setValue(false)
     expect(w.find('[data-test="fotos-gerar-botao"]').exists()).toBe(true)
     expect(api.mock.lastCall![1].body.plan.enabled).toBe(false)
     w.unmount()

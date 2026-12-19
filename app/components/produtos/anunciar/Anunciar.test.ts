@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ChannelPicker from './ChannelPicker.vue'
 import ListingsCard from './ListingsCard.vue'
@@ -14,6 +15,8 @@ const slots: Slot[] = [
   { key: 'v220', name: '220V', sku: 'SEC-220', gtin: '7891000000021', stock: 3, cost: 60, photos: 1, cover_id: 1 }
 ]
 const listing = (over: Partial<Listing> = {}): Listing => ({ key: 'a', title: 'Secador Turbo', price: 199.9, type: 'classico', eans: { v127: '7891000000014', v220: '7891000000021' }, ...over })
+
+beforeEach(() => setActivePinia(createPinia()))
 
 describe('regras da tabela', () => {
   it('título: limite da categoria (no máximo 60), repetidos sem acento/pontuação, EAN inválido e repetido', () => {

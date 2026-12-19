@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../ui/AiBrands.vue'
 import { ArrowPathIcon, ChevronLeftIcon, ChevronRightIcon, CheckCircleIcon, PhotoIcon, StarIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useToast } from '../../composables/useToast'
@@ -456,6 +457,7 @@ onBeforeUnmount(() => {
           <button type="button" class="btn-primary h-9" :disabled="sending || !session.isAdmin || (!form.refs.length && !form.uploads.length) || form.count < 1 || form.count > 6" data-test="fotos-gerar" @click="generate">
             {{ sending ? 'Enviando…' : `Gerar ${form.count} imagem(ns)` }}
           </button>
+          <AiBrands use="image" />
           <span v-if="!session.isAdmin" class="text-[12px] text-ink-3">Só administradores geram e publicam fotos.</span>
           <span v-else class="text-[12px] text-ink-3">Usa a IA do Lunna. Nada vai para o Mercado Livre sem você publicar.</span>
         </div>
@@ -480,6 +482,7 @@ onBeforeUnmount(() => {
           >
             {{ adding ? 'Pedindo…' : '+ Adicionar foto' }}
           </button>
+          <AiBrands v-if="canAdd" use="image" />
           <button type="button" class="btn-link" :class="canAdd ? '' : 'ml-auto'" @click="newRequest">Novo pedido</button>
         </div>
         <p v-if="job.error" class="rounded-card bg-danger-soft p-2 text-[13px] text-danger">{{ job.error }}</p>
@@ -496,6 +499,7 @@ onBeforeUnmount(() => {
                 </button>
                 <button type="button" class="btn-secondary h-7 px-2 text-[12px] text-danger" data-test="foto-reprovar" @click="rejecting = p">Excluir</button>
                 <button type="button" class="btn-secondary h-7 px-2 text-[12px]" :disabled="replacing === p.id || job?.status === 'gerando'" title="Tira esta e gera outra com proposta diferente (usa a IA do Lunna)" data-test="foto-excluir-gerar" @click="replaceNew(p)">{{ replacing === p.id ? 'Pedindo…' : 'Excluir e gerar nova' }}</button>
+                <AiBrands use="image" small />
               </template>
               <span v-if="p.cost_usd !== null" class="text-ink-3" :title="moneyTitle(p.cost_usd, p.model)" data-test="foto-custo">{{ money(p.cost_brl, p.cost_usd) }}</span>
               <a v-if="images[p.id]" :href="images[p.id]" :download="`${itemId}-${p.position + 1}.png`" class="btn-link ml-auto">Baixar</a>
@@ -598,6 +602,7 @@ onBeforeUnmount(() => {
         <div class="flex justify-end gap-2">
           <button type="button" class="btn-secondary" @click="replaceTarget = null">Cancelar</button>
           <button type="button" class="btn-primary" data-test="gerar-nova-confirmar" @click="confirmReplace">Gerar nova</button>
+          <AiBrands use="image" />
         </div>
       </div>
     </div>

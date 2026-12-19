@@ -1,13 +1,16 @@
 <script setup lang="ts">
+import AiBrands from '../ui/AiBrands.vue'
 import { shrinkImage } from '../../lib/imageUpload'
 import { ArrowPathIcon, ExclamationTriangleIcon, PhotoIcon, SparklesIcon, TrashIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { queuedBlob } from '../../lib/thumbQueue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, toRaw, watch } from 'vue'
 import SkuPicker from './SkuPicker.vue'
 import CatalogProductPhotos from './CatalogProductPhotos.vue'
+import MissingPhotos from './MissingPhotos.vue'
+import PerVariationToggle from './PerVariationToggle.vue'
 import RefPhoto from './RefPhoto.vue'
 import VariationReferences from './VariationReferences.vue'
-import { referenceBlocks, referenceLimit } from '../../lib/variationImages'
+import { missingPhotosText, perVariationImages, referenceBlocks, referenceLimit, type ImagesPlan } from '../../lib/variationImages'
 import KitVariationsCard, { type KitBuild } from './KitVariationsCard.vue'
 import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
@@ -30,6 +33,9 @@ const emit = defineEmits<{ saved: [CatalogProduct]; deleted: [] }>()
 /** Produto já criado (a IA já gerou ou não está mais em rascunho): as referências de criação ficam ocultas por padrão. */
 const createdAlready = computed(() => !!props.product.ai_generated_at || props.product.status !== 'rascunho')
 const showRefs = ref(false)
+/** Revisão e Fotos só abrem depois do rascunho da IA (19/12/2026); quem já tem conteúdo salvo (ex.: anúncio replicado) não some. */
+const showReview = computed(() => createdAlready.value || !!form.ai_generated_at || !!props.product.description || !!props.product.titles.length ||
+  !!props.product.technical_sheet.length || props.product.assets.some((a) => a.kind === 'foto'))
 
 const { $api } = useNuxtApp()
 const client = catalogClient($api as never)
@@ -51,7 +57,9 @@ const thumbs = reactive<Record<number, string>>({})
 
 const info = computed<Record<string, ComponentInfo | SkuHit>>(() => ({ ...form.components_info, ...found }))
 const allRefs = computed(() => form.assets.filter((a) => a.kind === 'referencia'))
-const refImages = computed(() => allRefs.value.filter((a) => !a.variation_key))
+// sem imagens por variação, as fotos enviadas nos cards continuam guardadas e aparecem todas juntas
+const perVariation = computed(() => perVariationImages(form))
+const refImages = computed(() => (perVariation.value ? allRefs.value.filter((a) => !a.variation_key) : allRefs.value))
 const hasKitRows = computed(() => form.variations.some((v) => v.kit))
 // Kit (26/11/2026): "Usar como referências os produtos que formarão o(s) kit(s)" só aparece com componentes indicados e
 // sem "Não tenho / não quero SKUs"; marcada, Links e Texto ficam desabilitados (o conteúdo fica guardado). Sem os
@@ -157,7 +165,31 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 /** até 12 fotos de referência (14/12/2026); com variações, 6 por variação até 80 no total (18/12/2026) */
 const maxRefs = computed(() => referenceLimit(form))
 const refRoom = computed(() => Math.max(0, maxRefs.value - allRefs.value.length))
-const refBlocks = computed(() => referenceBlocks(form))
+const refBlocks = computed(() => (perVariation.value ? referenceBlocks(form) : []))
+/** as imagens por variação já estão salvas no servidor: não contam como alteração por salvar */
+async function onImagesPlan(plan: ImagesPlan) {
+  if (!form.images_info) return
+  const was = dirty.value
+  form.images_info.plan = plan
+  await nextTick()
+  dirty.value = was
+}
+const missingPhotos = computed(() => missingPhotosText(form))
+async function goToPhotos() {
+  showRefs.value = true
+  await nextTick()
+  const at = document.querySelector('[data-falta-foto]') ?? document.querySelector('[data-test="refs-por-variacao"]')
+  at?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+async function setPerVariation(on: boolean) {
+  const before = form.images_info?.plan ?? {}
+  const plan = { ...before, enabled: on }
+  await onImagesPlan(plan)
+  try { await client.estimatePlan(form.id, plan) } catch (err) {
+    await onImagesPlan(before)
+    toast.error(apiErrorMessage(err, 'Não foi possível salvar a opção.'))
+  }
+}
 async function moveRef(id: number, key: string) {
   try { await onPhotos(await client.moveReference(id, key)) } catch (err) { toast.error(apiErrorMessage(err, 'Não foi possível mudar a foto de variação.')) }
 }
@@ -421,13 +453,15 @@ const TABS = [
       </div>
       <template v-if="canEdit">
         <button type="button" class="btn-secondary h-9" :disabled="saving" data-test="produto-salvar" @click="save()">{{ saving ? 'Salvando…' : 'Salvar' }}</button>
-        <button type="button" class="btn-primary h-9" :disabled="saving || problems.length > 0 || !form.name" data-test="produto-pronto" @click="save('pronto')">Marcar como pronto</button>
+        <button type="button" class="btn-primary h-9" :disabled="saving || problems.length > 0 || !form.name || !!missingPhotos" :title="missingPhotos ?? undefined" data-test="produto-pronto" @click="save('pronto')">Marcar como pronto</button>
         <button type="button" class="btn-secondary h-9" :disabled="saving || product.status !== 'pronto' || dirty" :title="product.status !== 'pronto' ? 'Marque o produto como pronto para exportar ao ERP' : dirty ? 'Salve as alterações antes de exportar' : 'Criar o produto no ERP conectado à empresa (com confirmação)'" data-test="produto-exportar" @click="navigateTo(`/produtos/ficha/lunna-${product.id}?exportar=1`)">Exportar para o ERP</button>
         <!-- Anunciar / Publicar (30/11/2026): escolhe o canal e prepara os anúncios; nada vai ao canal antes de Publicar -->
-        <button type="button" class="btn-primary h-9" :disabled="saving" :title="dirty ? 'Salva o produto e abre o Anunciar' : 'Anunciar o produto num canal de venda'" data-test="produto-anunciar" @click="anunciar">Anunciar</button>
+        <button type="button" class="btn-primary h-9" :disabled="saving || !!missingPhotos" :title="missingPhotos ? missingPhotos : dirty ? 'Salva o produto e abre o Anunciar' : 'Anunciar o produto num canal de venda'" data-test="produto-anunciar" @click="anunciar">Anunciar</button>
       </template>
     </div>
     <p v-if="problems.length" class="rounded-card border border-danger bg-danger-soft px-3 py-2 text-[13px] text-danger" data-test="produto-problemas">{{ problems.join(' · ') }}</p>
+
+    <MissingPhotos v-if="createdAlready && canEdit" :text="missingPhotos" @show="goToPhotos" />
 
     <!-- kit: 1 produto com variações + 1 produto simples -->
     <KitVariationsCard
@@ -493,10 +527,12 @@ const TABS = [
           <span class="mt-1 block text-[12px] text-ink-3" data-test="produto-texto-dica">Sugerimos colar aqui a ficha técnica, descrição, perguntas e respostas e avaliações do(s) anúncio(s) utilizado(s) como referência no campo anterior.</span>
         </label>
       </div>
-      <VariationReferences v-if="form.kind === 'variations'" :product="form" :can-edit="canEdit" :thumbs="thumbs" @update="onPhotos" />
-      <div>
-        <p v-if="form.kind === 'variations'" class="mb-1 text-[13px] font-semibold text-ink">Fotos gerais <span class="font-normal text-ink-3">(valem para todas as variações e contam no mesmo total)</span></p>
+      <PerVariationToggle v-if="form.kind === 'variations' && form.images_info" :checked="perVariation" :disabled="!canEdit" data-test="refs-por-variacao" @change="setPerVariation" />
+      <VariationReferences v-if="perVariation" :product="form" :can-edit="canEdit" :thumbs="thumbs" @update="onPhotos" />
+      <div v-if="!perVariation || refBlocks.length">
+        <p v-if="perVariation" class="mb-1 text-[13px] font-semibold text-ink">Fotos gerais <span class="font-normal text-ink-3">(valem para todas as variações e contam no mesmo total)</span></p>
         <p v-else class="mb-1 text-[13px] font-semibold text-ink">Fotos do produto <span class="font-normal text-ink-3">(até {{ maxRefs }})</span></p>
+        <p v-if="!perVariation && allRefs.length > maxRefs" class="mb-1 text-[12px] text-warning" data-test="refs-acima">São {{ allRefs.length }} fotos e, sem imagens diferentes por variação, o limite é {{ maxRefs }}. Nenhuma foi apagada; para anexar outra, tire algumas.</p>
         <div class="flex flex-wrap items-center gap-2" @paste="onPaste">
           <RefPhoto v-for="a in refImages" :key="a.id" :asset="a" :thumb="thumbs[a.id]" :can-edit="canEdit" :blocks="refBlocks" @remove="removeImage(a.id)" @move="moveRef(a.id, $event)" />
           <label v-if="canEdit && refRoom" class="btn-secondary h-9" :class="componentPhotos ? 'pointer-events-none opacity-50' : 'cursor-pointer'" :aria-disabled="componentPhotos" data-test="produto-anexar-botao">
@@ -621,6 +657,7 @@ const TABS = [
         <p class="text-[12px] text-ink-3">Ex.: o Pó Solto que vai junto de cada tom de base, ou o difusor que vai com o secador de 127V e de 220V.</p>
         <SkuPicker v-model="form.common_components" :info="info" :disabled="!canEdit" test-id="comum" @found="rememberHit" />
       </div>
+      <MissingPhotos v-if="!createdAlready && canEdit && form.variations.length" :text="missingPhotos" @show="goToPhotos" />
     </section>
 
     <!-- 3. IA -->
@@ -631,15 +668,19 @@ const TABS = [
         <p v-if="form.ai_error" class="mt-1 text-[12px] text-danger">{{ form.ai_error }}</p>
       </div>
       <template v-if="canEdit">
-        <button type="button" class="btn-primary h-10 px-5" :disabled="generating || !hasReferences" data-test="produto-gerar" @click="generate(false)">
+        <button type="button" class="btn-primary h-10 px-5" :disabled="generating || !hasReferences || !!missingPhotos" :title="missingPhotos ?? undefined" data-test="produto-gerar" @click="generate(false)">
           <ArrowPathIcon v-if="generating" class="h-4 w-4 animate-spin" />
           <SparklesIcon v-else class="h-4 w-4" />
           {{ generating ? 'Gerando… (até 1 minuto)' : form.ai_generated_at ? 'Completar com a IA' : 'Gerar rascunho com IA' }}
         </button>
-        <button v-if="form.ai_generated_at" type="button" class="btn-secondary h-10" :disabled="generating" title="Gera de novo e troca nome, títulos, descrição, ficha e SEO; preço, SKU, EAN, estoque e medidas digitadas ficam" data-test="produto-regerar" @click="generate(true)">Gerar de novo substituindo os textos</button>
+        <button v-if="form.ai_generated_at" type="button" class="btn-secondary h-10" :disabled="generating || !!missingPhotos" title="Gera de novo e troca nome, títulos, descrição, ficha e SEO; preço, SKU, EAN, estoque e medidas digitadas ficam" data-test="produto-regerar" @click="generate(true)">Gerar de novo substituindo os textos</button>
+        <AiBrands use="text" />
       </template>
+      <MissingPhotos v-if="!createdAlready && canEdit" :text="missingPhotos" @show="goToPhotos" />
+      <p v-if="!showReview" class="w-full text-[12px] text-ink-3" data-test="produto-proximos">A revisão do cadastro e as fotos do anúncio abrem depois que o rascunho for gerado.</p>
     </section>
 
+    <template v-if="showReview">
     <!-- 4. revisão -->
     <section class="grid gap-5 lg:grid-cols-[1fr_320px]">
       <div class="card space-y-4 p-5" data-test="produto-revisao">
@@ -690,6 +731,7 @@ const TABS = [
                 <button type="button" class="btn-link text-[13px]" @click="addTitle">+ título</button>
                 <button v-if="canEdit && form.name" type="button" class="btn-secondary h-9 text-[13px]" :disabled="refreshingTitles || generating" title="Troca só os títulos e as palavras-chave; o resto do cadastro não muda" data-test="refazer-titulos" @click="refreshTitles">
                   {{ refreshingTitles ? 'Consultando as buscas…' : 'Refazer títulos e palavras-chave' }}</button>
+                <AiBrands use="text" />
               </div>
             </div>
             <label class="block text-[13px]"><span class="mb-1 block font-semibold">Descrição <span class="font-normal text-ink-3">(texto simples, sem links, contatos ou emojis)</span></span>
@@ -798,6 +840,7 @@ const TABS = [
     </section>
 
     <!-- 4. fotos do anúncio (29/11/2026) -->
-    <CatalogProductPhotos :product="form" :can-edit="canEdit" @update="onPhotos" />
+    <CatalogProductPhotos :product="form" :can-edit="canEdit" :step="showGrid ? 5 : 4" :missing-photos="missingPhotos" @update="onPhotos" @plan="onImagesPlan" @show-photos="goToPhotos" />
+    </template>
   </div>
 </template>

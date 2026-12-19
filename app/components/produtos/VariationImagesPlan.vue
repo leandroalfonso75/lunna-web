@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../ui/AiBrands.vue'
 import { ArrowPathIcon, PhotoIcon, PlusIcon, SparklesIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useToast } from '../../composables/useToast'
@@ -178,6 +179,7 @@ const rows = computed(() => [{ key: null as string | null, label: 'Em comum', si
             <input type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" :disabled="attaching" data-test="plano-anexar-varias" @change="attach($event, null)" /></label>
           <button type="button" class="btn-secondary h-8 px-3 text-[13px]" :disabled="suggesting" title="A IA olha a foto e o nome de cada variação; confira e ajuste" data-test="plano-sugerir" @click="suggest">
             <component :is="suggesting ? ArrowPathIcon : SparklesIcon" class="h-4 w-4" :class="{ 'animate-spin': suggesting }" aria-hidden="true" /> {{ suggesting ? 'Sugerindo…' : 'Sugerir orientações com IA' }}</button>
+          <AiBrands use="text" />
         </div>
       </div>
       <ul class="max-h-[420px] divide-y divide-line overflow-y-auto">
@@ -192,6 +194,7 @@ const rows = computed(() => [{ key: null as string | null, label: 'Em comum', si
             <input type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" @change="attach($event, v.key)" /></label>
           <input v-model="notes[v.key]" class="input h-8 min-w-[220px] flex-1 text-[13px]" maxlength="300" :disabled="!canEdit" :aria-label="`Orientação de ${v.label}`" placeholder="Ex.: modelo de pele clara, subtom rosado" />
           <button v-if="canEdit && hasPhoto(v.key)" type="button" class="btn-link p-0 text-[12px]" :disabled="running || off.includes(v.key)" :data-test="`plano-amostra-${v.key}`" @click="ask(v.key)">Gerar amostra</button>
+          <AiBrands v-if="canEdit && hasPhoto(v.key)" use="image" small />
         </li>
       </ul>
     </div>
@@ -201,6 +204,7 @@ const rows = computed(() => [{ key: null as string | null, label: 'Em comum', si
         <span v-if="noPhoto" class="text-warning">{{ noPhoto }} sem foto real {{ noPhoto === 1 ? 'fica' : 'ficam' }} de fora.</span></p>
       <button v-if="canEdit" type="button" class="btn-primary h-10 px-5" :disabled="running || !ready.length" data-test="plano-gerar" @click="ask(null)">
         <SparklesIcon class="h-4 w-4" aria-hidden="true" /> {{ running ? 'Gerando…' : hasSome ? 'Gerar o que falta' : 'Ver total e custo' }}</button>
+      <AiBrands v-if="canEdit" use="image" />
       <span v-if="!hasSome && ready.length > 1" class="text-[12px] text-ink-3">Dica: gere antes a amostra de uma variação, para aprovar o estilo gastando pouco.</span>
     </div>
 

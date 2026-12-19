@@ -102,7 +102,7 @@ describe('CatalogProductEditor', () => {
 
   it('mostra as orientações do custo (PEPS) e do texto das referências', async () => {
     asAdmin()
-    const w = mount(CatalogProductEditor, { props: { product: product() } })
+    const w = mount(CatalogProductEditor, { props: { product: product({ description: 'x' }) } })
     expect(w.get('[data-test="produto-texto-dica"]').text()).toContain('ficha técnica, descrição, perguntas e respostas e avaliações')
     expect(w.get('[data-test="custo-dica"]').text()).toContain('método PEPS (Primeiro que entra, primeira que sai)')
   })
@@ -243,17 +243,17 @@ describe('CatalogProductEditor', () => {
   it('kit comum: preço sugerido pela soma dos preços cheios dos componentes (só com o preço vazio)', async () => {
     asAdmin()
     const info = { 'LS-DIF': { name: 'Difusor', cost: 7.6, price: 43.9, gtin: null }, 'LS-SEC': { name: 'Secador', cost: 86, price: 209.9, gtin: null } }
-    const w = mount(CatalogProductEditor, { props: { product: product({ kind: 'kit', sale_format: 'kit', components_info: info }) } })
+    const w = mount(CatalogProductEditor, { props: { product: product({ description: 'x', kind: 'kit', sale_format: 'kit', components_info: info }) } })
 
-    await w.setProps({ product: product({ kind: 'kit', sale_format: 'kit', components_info: info, kit_components: [{ sku: 'LS-SEC', quantity: 1 }] }) })
+    await w.setProps({ product: product({ description: 'x', kind: 'kit', sale_format: 'kit', components_info: info, kit_components: [{ sku: 'LS-SEC', quantity: 1 }] }) })
     await flushPromises()
     expect((w.get('[data-test="campo-preco"]').element as HTMLInputElement).value).toBe('209.9') // 1º componente
-    await w.setProps({ product: product({ kind: 'kit', sale_format: 'kit', price: 209.9, components_info: info, kit_components: [{ sku: 'LS-DIF', quantity: 2 }, { sku: 'LS-SEC', quantity: 1 }] }) })
+    await w.setProps({ product: product({ description: 'x', kind: 'kit', sale_format: 'kit', price: 209.9, components_info: info, kit_components: [{ sku: 'LS-DIF', quantity: 2 }, { sku: 'LS-SEC', quantity: 1 }] }) })
     await flushPromises()
     expect(w.get('[data-test="kit-preco-sugerido"]').text().replace(/\s/g, ' ')).toContain('R$ 297,70') // 2 × 43,90 + 209,90
     expect((w.get('[data-test="campo-preco"]').element as HTMLInputElement).value).toBe('297.7')
 
-    await w.setProps({ product: product({ kind: 'kit', sale_format: 'kit', price: 250, components_info: { ...info, 'LS-X': { name: 'X', cost: 1, price: null, gtin: null } },
+    await w.setProps({ product: product({ description: 'x', kind: 'kit', sale_format: 'kit', price: 250, components_info: { ...info, 'LS-X': { name: 'X', cost: 1, price: null, gtin: null } },
       kit_components: [{ sku: 'LS-DIF', quantity: 1 }, { sku: 'LS-X', quantity: 1 }] }) })
     await flushPromises()
     expect(w.get('[data-test="kit-preco-faltando"]').text()).toContain('LS-X')
@@ -296,6 +296,85 @@ describe('CatalogProductEditor', () => {
     expect(w.find('[data-test="produto-anexar"]').exists()).toBe(false)
   })
 
+  it('com variações: a caixa vem antes das fotos; só marcada pergunta a quantidade, e só com ela abre os cards (19/12/2026)', async () => {
+    asAdmin()
+    api.mockResolvedValue({})
+    const info = { job: {}, daily_limit: 60, remaining_today: 60, color_product: false, scenes: [], arts: [] }
+    const ref = (id: number, key: string | null) => ({ id, kind: 'referencia', name: `f${id}.png`, mime: 'image/png', variation_key: key, position: id })
+    const base = { kind: 'variations', images_info: info, assets: [ref(1, 'ref:1'), ref(2, null)] } as never as Partial<CatalogProduct>
+    const w = mount(CatalogProductEditor, { props: { product: product(base) } })
+    const refs = () => w.get('[data-test="produto-referencias"]')
+    expect(refs().html().indexOf('refs-por-variacao')).toBeLessThan(refs().html().indexOf('produto-anexar'))
+    expect(refs().get('[data-test="refs-por-variacao"]').text()).toContain('como o tom de pele da modelo, em caso de maquiagens, por exemplo.')
+    expect(refs().find('[data-test="refs-quantidade"]').exists()).toBe(false)
+    expect(refs().findAll('[data-test="produto-foto-ref"]')).toHaveLength(2) // a do card não some
+    expect(refs().text()).toContain('(até 12)')
+
+    await refs().get('[data-test="refs-por-variacao"] input').setValue(true)
+    await flushPromises()
+    expect(api).toHaveBeenCalledWith(expect.stringMatching(/images\/estimate$/), { method: 'POST', body: { plan: { enabled: true } } })
+    expect(refs().find('[data-test="refs-quantidade"]').exists()).toBe(true)
+    expect(refs().find('[data-test="refs-bloco-1"]').exists()).toBe(false)
+    expect(refs().find('[data-test="produto-anexar"]').exists()).toBe(false)
+
+    await w.setProps({ product: product({ ...base, reference_variations: 3, images_info: { ...info, plan: { enabled: true } } } as never) })
+    expect(refs().findAll('[data-test^="refs-bloco-"]')).toHaveLength(3)
+    expect(refs().text()).toContain('Fotos gerais')
+    await refs().get('[data-test="refs-por-variacao"] input').setValue(false)
+    await flushPromises()
+    expect(refs().find('[data-test="refs-quantidade"]').exists()).toBe(false)
+    expect(refs().findAll('[data-test="produto-foto-ref"]')).toHaveLength(2)
+    w.unmount()
+  })
+
+  it('antes do rascunho abrem só os cards 1, 2 e 3; depois, 4. Revisão e 5. Fotos; logotipos da IA em uso (19/12/2026)', async () => {
+    asAdmin()
+    useSessionStore().company = { ai_brands: { text: ['claude'], image: ['claude', 'gemini'] } } as never
+    api.mockResolvedValue({})
+    const info = { job: {}, daily_limit: 60, remaining_today: 60, color_product: false, scenes: [], arts: [] }
+    const base = { kind: 'variations', images_info: info } as never as Partial<CatalogProduct>
+    const w = mount(CatalogProductEditor, { props: { product: product(base) } })
+    const numbers = () => w.findAll('p').map((p) => p.text()).filter((t) => /^[1-9]\. [A-Z]/.test(t))
+    expect(numbers()).toEqual(['1. Referências', '2. Variações', '3. Rascunho com IA'])
+    expect(w.get('[data-test="produto-ia-gerar"]').findAll('img').map((i) => i.attributes('alt'))).toEqual(['Claude'])
+
+    await w.setProps({ product: product({ ...base, ai_generated_at: '2026-12-19T12:00:00Z', status: 'em_revisao' }) })
+    expect(numbers()).toEqual(['2. Variações', '3. Rascunho com IA', '4. Revisão do cadastro', '5. Fotos do anúncio'])
+    expect(w.get('[data-test="fotos-gerar"]').findAll('[data-test="ia-logos"] img').map((i) => i.attributes('alt'))).toEqual(['Claude', 'Gemini'])
+    await w.setProps({ product: product({ description: 'anúncio replicado', images_info: info } as never) }) // conteúdo já salvo não some
+    expect(numbers().slice(-2)).toEqual(['3. Revisão do cadastro', '4. Fotos do anúncio'])
+    w.unmount()
+  })
+
+  it('imagens diferentes por variação: sem uma foto em cada uma não avança, inclusive na acrescentada na grade (19/12/2026)', async () => {
+    asAdmin()
+    api.mockResolvedValue(new Blob(['x']))
+    const v = (key: string | undefined, tom: string) => ({ key, attrs: { Tom: tom }, sku: null, gtin: null, price: null, stock: null, kit: false, components: [] })
+    const ref = (id: number, key: string | null) => ({ id, kind: 'referencia', name: 'f', mime: 'image/png', variation_key: key, position: id })
+    const make = (vars: unknown[], assets: unknown[], enabled = true) => product({ kind: 'variations', name: 'Pó', references: { links: ['https://x.com'], text: '' }, variation_axes: ['Tom'], variations: vars, assets,
+      images_info: { job: {}, daily_limit: 60, remaining_today: 60, color_product: true, scenes: [], arts: [], plan: { enabled } } } as never)
+    const off = (w: { get: (s: string) => { element: Element } }, t: string) => (w.get(`[data-test="${t}"]`).element as HTMLButtonElement).disabled
+    const two = [v('a', 'BR01'), v('b', 'BR02')]
+
+    const w = mount(CatalogProductEditor, { props: { product: make(two, [ref(1, 'a'), ref(2, null)]) } })
+    expect(w.get('[data-test="fotos-faltando"]').text()).toContain('Falta: BR02.')
+    expect(w.get('[data-test="refs-bloco-2"]').text()).toContain('falta foto')
+    expect(['produto-gerar', 'produto-pronto', 'produto-anunciar', 'produto-salvar'].map((t) => off(w, t))).toEqual([true, true, true, false])
+
+    await w.setProps({ product: make(two, [ref(1, 'a'), ref(2, 'b')]) })
+    expect(w.find('[data-test="fotos-faltando"]').exists()).toBe(false)
+    expect(off(w, 'produto-gerar')).toBe(false)
+
+    await w.get('[data-test="eixo-Tom"]').setValue('BR01, BR02, BR03')
+    await w.get('[data-test="montar-grade"]').trigger('click')
+    expect(w.get('[data-test="fotos-faltando"]').text()).toContain('Falta: BR03.')
+    expect(off(w, 'produto-gerar')).toBe(true)
+
+    await w.setProps({ product: make(two, [], false) }) // caixa desmarcada: não exige
+    expect(off(w, 'produto-gerar')).toBe(false)
+    w.unmount()
+  })
+
   it('produto já criado: referências de criação ocultas atrás do botão; em rascunho novo ficam abertas', async () => {
     const novo = mount(CatalogProductEditor, { props: { product: product() } })
     expect(novo.find('[data-test="produto-referencias"]').exists()).toBe(true)
@@ -321,7 +400,7 @@ describe('CatalogProductEditor', () => {
   it('Modelo com as palavras-chave: junta inteiras até 110 caracteres; desmarcar volta ao Modelo de antes (14/12/2026)', async () => {
     asAdmin()
     const kw = 'mascara de cilios, boca rosa, rimel, efeito volume, vegano, a prova dagua, maquiagem olhos, aplicador silicone, longa duracao'
-    const w = mount(CatalogProductEditor, { props: { product: product({ model: 'BR-01', keywords: kw }) } })
+    const w = mount(CatalogProductEditor, { props: { product: product({ description: 'x', model: 'BR-01', keywords: kw }) } })
     const box = w.get('[data-test="modelo-palavras-chave"]')
     await box.setValue(true)
     const model = (w.get('[data-test="campo-modelo"]').element as HTMLInputElement).value

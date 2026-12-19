@@ -93,8 +93,8 @@ const swap = (from: string, to: string) => { if (from !== to) void run(() => cli
         <span class="mb-1 block font-semibold text-ink">Quantas variações o anúncio tem?</span>
         <input type="number" min="0" :max="MAX_VARIATIONS" class="input h-9 w-28" :value="product.reference_variations || product.variations.length || ''" :disabled="!canEdit || busy" placeholder="Ex.: 3" data-test="refs-quantidade" @change="setCount" />
       </label>
-      <p class="min-w-[240px] flex-1 text-[12px] text-ink-3">Só a quantidade; os dados de cada variação podem ser preenchidos depois. São {{ REFS_PER_VARIATION }} fotos por variação, até {{ MAX_REFS_TOTAL }} no total.</p>
-      <p class="text-[13px] font-semibold" :class="full ? 'text-warning' : 'text-ink'" data-test="refs-contador">{{ photos.length }} de {{ limit }} fotos</p>
+      <p class="min-w-[240px] flex-1 text-[12px] text-ink-3">Só a quantidade; os dados de cada variação podem ser preenchidos depois. Cada variação precisa de ao menos 1 foto e aceita até {{ REFS_PER_VARIATION }}, com o máximo de {{ MAX_REFS_TOTAL }} no total.</p>
+      <p v-if="blocks.length" class="text-[13px] font-semibold" :class="full ? 'text-warning' : 'text-ink'" data-test="refs-contador">{{ photos.length }} de {{ limit }} fotos</p>
     </div>
 
     <template v-if="blocks.length">
@@ -104,9 +104,9 @@ const swap = (from: string, to: string) => { if (from !== to) void run(() => cli
         <span class="text-[12px] text-ink-3">Dá para anexar várias fotos de uma vez, e a IA acha a variação pelo SKU ou pelo nome do arquivo.</span>
       </div>
       <div class="grid max-h-[560px] gap-2 overflow-y-auto md:grid-cols-2 xl:grid-cols-3">
-        <div v-for="b in blocks" :key="b.key" :tabindex="canEdit ? 0 : -1" class="rounded-card border border-line p-2 outline-none focus:border-primary" :title="canEdit ? 'Clique aqui e cole (Ctrl+V) uma imagem' : undefined" :data-test="`refs-bloco-${b.n}`" @paste="onPaste($event, b.key)">
+        <div v-for="b in blocks" :key="b.key" :tabindex="canEdit ? 0 : -1" class="rounded-card border p-2 outline-none focus:border-primary" :class="of(b.key).length ? 'border-line' : 'border-warning bg-warning-soft'" :data-falta-foto="of(b.key).length ? undefined : ''" :title="canEdit ? 'Clique aqui e cole (Ctrl+V) uma imagem' : undefined" :data-test="`refs-bloco-${b.n}`" @paste="onPaste($event, b.key)">
           <div class="mb-1.5 flex items-center justify-between gap-2">
-            <p class="truncate text-[13px] font-semibold text-ink" :title="b.label">{{ b.label }} <span class="font-normal text-ink-3">{{ of(b.key).length }}/{{ REFS_PER_VARIATION }}</span></p>
+            <p class="truncate text-[13px] font-semibold text-ink" :title="b.label">{{ b.label }} <span class="font-normal text-ink-3">{{ of(b.key).length }}/{{ REFS_PER_VARIATION }}</span><span v-if="!of(b.key).length" class="ml-1 text-[12px] font-semibold text-warning">falta foto</span></p>
             <select v-if="canEdit && b.named && of(b.key).length" class="h-6 w-28 rounded border border-line bg-surface px-0.5 text-[11px] text-ink-2" :value="b.key" :disabled="busy" :aria-label="`Estas fotos são de outra variação? Trocar ${b.label}`" title="Se estas fotos são de outra variação, escolha qual: as duas trocam de lugar" @change="swap(b.key, ($event.target as HTMLSelectElement).value)">
               <option v-for="x in blocks" :key="x.key" :value="x.key">{{ x.key === b.key ? 'Trocar com…' : x.label }}</option>
             </select>

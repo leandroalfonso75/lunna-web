@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../ui/AiBrands.vue'
 import { ClipboardDocumentListIcon, DocumentTextIcon, PencilSquareIcon, PhotoIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, onMounted, ref } from 'vue'
 import { apiErrorMessage } from '../../lib/apiErrors'
@@ -92,17 +93,17 @@ function changed() {
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <button type="button" class="card flex flex-col items-start gap-1 p-4 text-left hover:border-primary" data-test="editar-ficha" @click="editing = 'ficha'">
             <ClipboardDocumentListIcon class="h-6 w-6 text-primary" aria-hidden="true" />
-            <span class="font-semibold text-ink">Ficha técnica</span>
+            <span class="flex items-center gap-2 font-semibold text-ink">Ficha técnica <AiBrands use="text" small /></span>
             <span class="text-[12px] text-ink-3">Altere as características e complete as que faltam. Com "Sugerir características".</span>
           </button>
           <button type="button" class="card flex flex-col items-start gap-1 p-4 text-left hover:border-primary" data-test="editar-descricao" @click="editing = 'descricao'">
             <DocumentTextIcon class="h-6 w-6 text-primary" aria-hidden="true" />
-            <span class="font-semibold text-ink">Descrição</span>
+            <span class="flex items-center gap-2 font-semibold text-ink">Descrição <AiBrands use="text" small /></span>
             <span class="text-[12px] text-ink-3">Reescreva a descrição. Com "Sugerir descrição" a partir das dúvidas dos compradores.</span>
           </button>
           <button type="button" class="card flex flex-col items-start gap-1 p-4 text-left hover:border-primary" data-test="editar-fotos" @click="editing = 'fotos'">
             <PhotoIcon class="h-6 w-6 text-primary" aria-hidden="true" />
-            <span class="font-semibold text-ink">Imagens</span>
+            <span class="flex items-center gap-2 font-semibold text-ink">Imagens <AiBrands use="image" small /></span>
             <span class="text-[12px] text-ink-3">Gere fotos novas com IA a partir das do anúncio, aprove e escolha a ordem e a capa.</span>
           </button>
         </div>

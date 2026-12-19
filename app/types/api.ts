@@ -119,6 +119,8 @@ export interface Company {
   ai_image_model?: string | null
   /** `true` quando a empresa tem chave **e** modelo configurados. */
   ai_configured: boolean
+  /** Marcas da IA em uso, pelos modelos do Painel do Lunna ("claude", "gemini"): logotipo ao lado dos botões. */
+  ai_brands?: { text: string[]; image: string[] }
   /** `"…" + últimos 4 caracteres da chave`, ou `null` sem chave. A chave em si nunca vem da API. */
   /** @deprecated IA única do Lunna (10/12/2026): a API não manda mais. */
   ai_key_hint?: string | null

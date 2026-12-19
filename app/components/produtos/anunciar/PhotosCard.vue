@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../../ui/AiBrands.vue'
 import { ArrowLeftIcon, ArrowRightIcon, ArrowUturnLeftIcon, ExclamationTriangleIcon, PhotoIcon, StarIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { catalogClient } from '../../../lib/catalogProducts'
@@ -125,6 +126,7 @@ function label(p: PhotoInfo) {
           <button type="button" class="btn-primary h-9" :disabled="applying" data-test="fotos-aplicar-botao" @click="askApply">
             {{ applying ? 'A IA está casando as fotos das variações…' : 'Aplicar esta ordem em todas as variações' }}
           </button>
+          <AiBrands use="text" />
           <span class="text-[12px] text-ink-2">A IA acha, em cada variação, a foto equivalente (mesma cena ou arte, só muda a cor ou o tom) e põe na mesma posição; as tiradas aqui saem lá também.</span>
         </div>
         <div v-if="confirming" class="flex flex-wrap items-center gap-2 text-[13px]" data-test="fotos-aplicar-confirmar">

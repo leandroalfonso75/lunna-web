@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../ui/AiBrands.vue'
 import { DocumentTextIcon, SparklesIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, onMounted, ref } from 'vue'
 import { useToast } from '../../composables/useToast'
@@ -106,6 +107,7 @@ async function publish() {
             <button type="button" class="btn-secondary h-9" :disabled="suggesting" data-test="descricao-sugerir" @click="suggest">
               <SparklesIcon class="h-4 w-4" aria-hidden="true" /> {{ suggesting ? 'Escrevendo…' : 'Sugerir descrição' }}
             </button>
+            <AiBrands use="text" />
           </div>
 
           <ul v-if="highlights.length" class="list-disc space-y-0.5 pl-5 text-[12px] text-ink-2" data-test="descricao-melhorias">

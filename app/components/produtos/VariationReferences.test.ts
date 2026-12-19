@@ -13,7 +13,7 @@ vi.mock('../../lib/imageUpload', () => ({ shrinkImage: async () => 'data:image/p
 const VariationReferences = (await import('./VariationReferences.vue')).default
 
 const ref = (id: number, key: string | null): Asset => ({ id, kind: 'referencia', name: 'r', mime: 'image/png', variation_key: key, position: id })
-const product = (over: Partial<CatalogProduct> = {}) => ({ id: 9, kind: 'variations', variations: [], reference_variations: 0, assets: [], ...over }) as unknown as CatalogProduct
+const product = (over: Partial<CatalogProduct> = {}) => ({ id: 9, kind: 'variations', variations: [], reference_variations: 0, assets: [], images_info: { plan: { enabled: true } }, ...over }) as unknown as CatalogProduct
 const show = (p: CatalogProduct) => mount(VariationReferences, { props: { product: p, canEdit: true, thumbs: {} } })
 async function pick(w: ReturnType<typeof show>, names: string[]) {
   const input = w.get('[data-test="refs-anexar-varias"]')
@@ -29,6 +29,7 @@ describe('VariationReferences', () => {
     const at = (n: number) => referenceLimit(product({ reference_variations: n }))
     expect([0, 1, 3, 10, 13, 14, 20, 50].map(at)).toEqual([12, 12, 18, 60, 78, 80, 80, 80])
     expect(referenceLimit(product({ kind: 'simple', reference_variations: 10 }))).toBe(12)
+    expect(referenceLimit(product({ reference_variations: 10, images_info: { plan: { enabled: false } } as never }))).toBe(12)
   })
 
   it('informar só a quantidade salva e abre um bloco por variação', async () => {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../../ui/AiBrands.vue'
 import { ArrowDownTrayIcon, ArrowUpTrayIcon, ExclamationTriangleIcon, SparklesIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { computed, reactive, ref } from 'vue'
 import { LISTING_TYPE_LABELS, resizeListings, rowIssues, type Listing, type SheetPreview, type Slot } from '../../../lib/catalogPublications'
@@ -129,6 +130,7 @@ const previewErrors = computed(() => props.preview?.rows.filter((r) => r.errors.
                 <button type="button" class="btn-primary h-8 gap-1 px-3 text-[13px]" :disabled="!canEdit || suggesting" data-test="sugerir-titulos" @click="emit('suggest', suggestMode === 'vazios')">
                   <SparklesIcon class="h-4 w-4" aria-hidden="true" /> {{ suggesting ? 'Sugerindo…' : 'Sugerir títulos' }}
                 </button>
+                <AiBrands use="text" />
                 <select v-model="suggestMode" class="input h-8 w-auto py-0 text-[12px]" :disabled="!canEdit || suggesting" aria-label="Quais títulos sugerir" data-test="sugerir-modo">
                   <option value="vazios">Só os vazios e os acima do limite</option>
                   <option value="todos">Todos de novo</option>
