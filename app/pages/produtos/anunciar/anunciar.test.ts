@@ -106,3 +106,22 @@ describe('Anunciar: pergunta da quantidade', () => {
     expect(w2.find('[data-test="anunciar-quantidade-passo"]').exists()).toBe(true)
   })
 })
+
+describe('Anunciar: resultado com variações que faltaram (19/12/2026)', () => {
+  it('lista as que faltaram, junta avisos iguais numa linha e não deixa o Flex marcado em conta que não tem', async () => {
+    const p = payload([listing('a', 'Gloss')], true) as ReturnType<typeof payload> & { publication: { status: string; results: unknown } }
+    const flex = 'Flex não ativado: O Mercado Livre recusou: item forbidden'
+    p.publication.status = 'erro'
+    p.publication.results = { a: { status: 'erro', error: 'falha momentânea', items: { v1: { id: 'MLB1', permalink: 'x', warning: flex }, v3: { id: 'MLB3', permalink: 'x', warning: flex }, v2: { error: 'x' } } } }
+    p.publication.data.shipping.flex = true
+    ;(p.context as { flex_available: boolean | null }).flex_available = false
+    api.mockResolvedValue(p)
+    markQuantityAnswered(5)
+    route.query = { canal: 'mercado_livre' }
+    const w = mountPage()
+    await flushPromises()
+    expect(w.get('[data-test="resultado-faltam"]').text()).toBe('Faltam 1: Berry')
+    expect(w.findAll('[data-test="resultado-aviso"]').map((x) => x.text())).toEqual([`${flex} (2 variações)`])
+    expect((w.get('[data-test="envio-flex"]').element as HTMLInputElement).checked).toBe(false)
+  })
+})
