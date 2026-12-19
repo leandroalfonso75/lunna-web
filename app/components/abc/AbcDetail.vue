@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../ui/AiBrands.vue'
 import { onMounted, ref, watch } from 'vue'
 import AbcPhotoGenerator from './AbcPhotoGenerator.vue'
 import AbcPriceScenarios from './AbcPriceScenarios.vue'
@@ -230,6 +231,7 @@ function marginClass(state: ThreeState | null, profitState: ThreeState | null = 
                 type="button" class="btn-primary h-8 text-[12px]" data-test="sugestao-alterar-descricao"
                 @click="editing = 'descricao'"
               >Alterar descrição AGORA</button>
+              <AiBrands use="text" />
               <button
                 type="button" class="btn-secondary h-8 text-[12px]" :disabled="acking === s.key" data-test="sugestao-ignorar"
                 title="Nada muda no anúncio e a sugestão não aparece por 30 dias"
@@ -244,6 +246,7 @@ function marginClass(state: ThreeState | null, profitState: ThreeState | null = 
                 @click="requestAck(s, 'aguardar')"
               >Ciente, aguardar</button>
             </div>
+            <AiBrands v-if="s.action && ['gerar_fotos', 'alterar_titulo', 'alterar_ficha'].includes(s.action.kind)" :use="s.action.kind === 'gerar_fotos' ? 'image' : 'text'" class="ml-2 mt-2" />
           </div>
         </li>
       </ul>

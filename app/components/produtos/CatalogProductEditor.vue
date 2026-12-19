@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import AiBrands from '../ui/AiBrands.vue'
 import { shrinkImage } from '../../lib/imageUpload'
 import { ArrowPathIcon, ExclamationTriangleIcon, PhotoIcon, SparklesIcon, TrashIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { queuedBlob } from '../../lib/thumbQueue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, toRaw, watch } from 'vue'
 import SkuPicker from './SkuPicker.vue'
-import AiBrands from './AiBrands.vue'
 import CatalogProductPhotos from './CatalogProductPhotos.vue'
 import MissingPhotos from './MissingPhotos.vue'
 import PerVariationToggle from './PerVariationToggle.vue'
@@ -674,7 +674,7 @@ const TABS = [
           {{ generating ? 'Gerando… (até 1 minuto)' : form.ai_generated_at ? 'Completar com a IA' : 'Gerar rascunho com IA' }}
         </button>
         <button v-if="form.ai_generated_at" type="button" class="btn-secondary h-10" :disabled="generating || !!missingPhotos" title="Gera de novo e troca nome, títulos, descrição, ficha e SEO; preço, SKU, EAN, estoque e medidas digitadas ficam" data-test="produto-regerar" @click="generate(true)">Gerar de novo substituindo os textos</button>
-        <AiBrands :brands="form.ai_brands?.draft" />
+        <AiBrands use="text" />
       </template>
       <MissingPhotos v-if="!createdAlready && canEdit" :text="missingPhotos" @show="goToPhotos" />
       <p v-if="!showReview" class="w-full text-[12px] text-ink-3" data-test="produto-proximos">A revisão do cadastro e as fotos do anúncio abrem depois que o rascunho for gerado.</p>
@@ -731,6 +731,7 @@ const TABS = [
                 <button type="button" class="btn-link text-[13px]" @click="addTitle">+ título</button>
                 <button v-if="canEdit && form.name" type="button" class="btn-secondary h-9 text-[13px]" :disabled="refreshingTitles || generating" title="Troca só os títulos e as palavras-chave; o resto do cadastro não muda" data-test="refazer-titulos" @click="refreshTitles">
                   {{ refreshingTitles ? 'Consultando as buscas…' : 'Refazer títulos e palavras-chave' }}</button>
+                <AiBrands use="text" />
               </div>
             </div>
             <label class="block text-[13px]"><span class="mb-1 block font-semibold">Descrição <span class="font-normal text-ink-3">(texto simples, sem links, contatos ou emojis)</span></span>

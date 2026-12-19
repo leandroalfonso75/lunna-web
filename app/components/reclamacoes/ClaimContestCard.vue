@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../ui/AiBrands.vue'
 import LogisticBadge from '../ui/LogisticBadge.vue'
 import { ClipboardDocumentIcon, ClockIcon, SparklesIcon } from '@heroicons/vue/24/outline'
 import { computed, ref, watch } from 'vue'
@@ -123,6 +124,7 @@ function save(next?: ContestStatus) {
           <button v-if="!contested" type="button" class="btn-secondary h-8" :disabled="regenerating" data-test="contestar-ia-refazer" @click="emit('regenerate', claim.claim_id)">
             <SparklesIcon class="h-4 w-4" aria-hidden="true" /> {{ regenerating ? 'Lendo o caso…' : claim.ai ? 'Refazer com IA' : 'Escrever com IA' }}
           </button>
+          <AiBrands v-if="!contested" use="text" />
           <a v-if="claim.link" :href="claim.link" target="_blank" rel="noopener" class="btn-link text-[12px]">Abrir a venda no Mercado Livre</a>
         </div>
       </div>

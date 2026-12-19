@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../../components/ui/AiBrands.vue'
 import { useErpName } from '../../composables/useErpName'
 import { ArrowPathIcon, MagnifyingGlassIcon, SparklesIcon } from '@heroicons/vue/24/outline'
 import { computed, onMounted, ref, watch, watchEffect } from 'vue'
@@ -153,6 +154,7 @@ watchEffect(() => {
         <SparklesIcon class="h-5 w-5" aria-hidden="true" />
         Criar Produto com IA
       </NuxtLink>
+      <AiBrands v-if="session.isAdmin" use="image" />
       <button
         v-if="olist.connected.value"
         type="button"

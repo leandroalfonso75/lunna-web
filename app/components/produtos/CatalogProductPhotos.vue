@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../ui/AiBrands.vue'
 import { shrinkImage } from '../../lib/imageUpload'
 import { ArrowLeftIcon, ArrowPathIcon, ArrowRightIcon, CheckCircleIcon, CheckIcon, ExclamationTriangleIcon, PhotoIcon, SparklesIcon, StarIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { queuedBlob } from '../../lib/thumbQueue'
@@ -6,7 +7,6 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
 import { catalogClient, type Asset, type CatalogProduct, type ImagesEstimate } from '../../lib/catalogProducts'
-import AiBrands from './AiBrands.vue'
 import ImagesConfirmDialog from './ImagesConfirmDialog.vue'
 import MissingPhotos from './MissingPhotos.vue'
 import PerVariationToggle from './PerVariationToggle.vue'
@@ -320,7 +320,7 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
       <div v-if="planMode" class="flex flex-wrap items-center gap-3" data-test="fotos-plano-resumo">
         <p class="text-[13px] text-ink-2">{{ planSummary }}</p>
         <button type="button" class="btn-primary h-10 px-5" :disabled="!hasVariations || !!missingPhotos" data-test="fotos-plano-abrir" @click="planOpen = true">Configurar e gerar</button>
-        <AiBrands :brands="product.ai_brands?.photos" />
+        <AiBrands use="image" />
         <MissingPhotos :text="missingPhotos ?? null" @show="emit('showPhotos')" />
       </div>
       <template v-else>
@@ -338,7 +338,7 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
         <button type="button" class="btn-primary h-10 px-5" :disabled="busy || running || (!white && !scenes.length && !arts.length)" data-test="fotos-gerar-botao" @click="askGenerate">
           <SparklesIcon class="h-4 w-4" aria-hidden="true" /> {{ running ? 'Gerando…' : job.state === 'failed' ? 'Tentar de novo' : 'Gerar fotos' }}
         </button>
-        <AiBrands :brands="product.ai_brands?.photos" />
+        <AiBrands use="image" />
         </template>
         <span v-if="running" class="text-[13px] text-ink-2" data-test="fotos-andamento">
           <ArrowPathIcon class="mr-1 inline h-4 w-4 animate-spin" aria-hidden="true" />{{ job.done ?? 0 }} de {{ job.total ?? '…' }} prontas<template v-if="job.current"> · {{ job.current }}</template> · cada cena leva cerca de 20 s (mais a conferência)
@@ -394,6 +394,7 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
           <button v-if="statusOf(a) !== 'reprovada' && a.origin" type="button" class="btn-secondary h-7 px-2 text-[12px]" :disabled="busy" data-test="fotos-reprovar" @click="review(a, 'reprovada')">Excluir</button>
           <button v-if="a.scene && a.origin !== 'recorte'" type="button" class="btn-secondary h-7 px-2 text-[12px]" :disabled="busy || running" title="Tira esta da galeria e gera outra, com proposta diferente (usa a IA do Lunna)" data-test="fotos-excluir-gerar" @click="replaceNew(a)">Excluir e gerar nova</button>
           <button v-if="a.scene" type="button" class="btn-secondary h-7 px-2 text-[12px]" :disabled="busy || running" title="Gera esta foto de novo (mesma cena)" data-test="fotos-regerar" @click="regenerate(a)"><ArrowPathIcon class="h-3.5 w-3.5" /></button>
+          <AiBrands v-if="a.scene && a.origin !== 'recorte'" use="image" small />
           <label class="btn-secondary h-7 cursor-pointer px-2 text-[12px]" title="Trocar por uma foto sua">Trocar<input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="swap(a, $event)" /></label>
           <span class="ml-auto flex">
             <button type="button" class="rounded p-1 text-ink-2 hover:text-primary" :disabled="busy || i === 0" :aria-label="`Usar foto ${i + 1} como capa`" title="Usar como capa" @click="makeCover(a)"><StarIcon class="h-4 w-4" /></button>
@@ -435,6 +436,7 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
         <div class="flex justify-end gap-2">
           <button type="button" class="btn-secondary" @click="replaceTarget = null">Cancelar</button>
           <button type="button" class="btn-primary" data-test="gerar-nova-confirmar" @click="confirmReplace">Gerar nova</button>
+          <AiBrands use="image" />
         </div>
       </div>
     </div>

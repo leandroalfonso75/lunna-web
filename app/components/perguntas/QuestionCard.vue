@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../ui/AiBrands.vue'
 import { SparklesIcon } from '@heroicons/vue/24/outline'
 import { computed, ref } from 'vue'
 import QuestionTemplatesMenu from './QuestionTemplatesMenu.vue'
@@ -145,6 +146,7 @@ async function send() {
         <button type="button" class="btn-secondary h-9" :disabled="suggesting" data-test="pergunta-sugerir" @click="suggest">
           <SparklesIcon class="h-4 w-4" aria-hidden="true" /> {{ suggesting ? 'Sugerindo…' : 'Sugerir resposta' }}
         </button>
+        <AiBrands use="text" />
         <QuestionTemplatesMenu :templates="templates" can-apply :draft="text" @apply="(t) => (text = t.body)" @changed="emit('templatesChanged')" />
 
         <template v-if="!confirming">

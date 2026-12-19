@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../../../components/ui/AiBrands.vue'
 import { ArrowLeftIcon, ArrowTopRightOnSquareIcon, CheckCircleIcon, ExclamationTriangleIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon, XCircleIcon } from '@heroicons/vue/24/outline'
 import { computed, onBeforeUnmount, reactive, ref, watch, watchEffect } from 'vue'
 import ChannelPicker from '../../../components/produtos/anunciar/ChannelPicker.vue'
@@ -741,6 +742,7 @@ watchEffect(() => {
             </p>
             <p v-else class="text-[13px] text-ink-3">A ficha ainda não foi preenchida pela IA para esta categoria.</p>
             <button v-if="editable" type="button" class="btn-secondary ml-auto h-9" :disabled="filling" data-test="ficha-preencher-ia" @click="fillSpecs(true)">{{ filling ? 'Preenchendo…' : 'Preencher ficha com IA' }}</button>
+            <AiBrands v-if="editable" use="text" />
           </div>
           <p class="text-[12px] text-ink-3">A IA usa só o que está no produto (ficha, descrição, nome, variações, medidas): o que não estiver lá fica vazio. O que você digitar aqui não é trocado pela IA.</p>
           <div class="grid gap-x-3 gap-y-2 md:grid-cols-2 xl:grid-cols-3">

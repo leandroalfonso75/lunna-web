@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../ui/AiBrands.vue'
 import { ClipboardDocumentListIcon, SparklesIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useToast } from '../../composables/useToast'
@@ -168,6 +169,7 @@ async function publish() {
             <button type="button" class="btn-secondary h-9" :disabled="suggesting" data-test="ficha-sugerir" @click="suggest">
               <SparklesIcon class="h-4 w-4" aria-hidden="true" /> {{ suggesting ? 'Sugerindo…' : 'Sugerir características' }}
             </button>
+            <AiBrands use="text" />
             <span v-if="full" class="text-ink-3" data-test="ficha-contagem">{{ info.fields.length - missingFields.length }} preenchido(s) · {{ missingFields.length }} faltando · {{ filledCount }} alteração(ões)</span>
             <span v-else class="text-ink-3">{{ info.fields.length }} campo(s) faltando · {{ filledCount }} preenchido(s)</span>
           </div>

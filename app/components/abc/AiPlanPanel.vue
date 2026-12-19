@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../ui/AiBrands.vue'
 import { SparklesIcon } from '@heroicons/vue/24/outline'
 import { computed, onMounted } from 'vue'
 import { useAiPlan } from '../../composables/useAiPlan'
@@ -43,6 +44,7 @@ function buttonLabel(): string {
         <SparklesIcon class="h-4 w-4" aria-hidden="true" />
         {{ buttonLabel() }}
       </button>
+      <AiBrands use="text" />
       <span v-if="state.status === 'loading'" role="status" class="inline-flex items-center gap-1.5 text-[13px] text-ink-3">
         <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" aria-hidden="true" />
         Gerando…

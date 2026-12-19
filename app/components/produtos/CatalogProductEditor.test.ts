@@ -329,9 +329,10 @@ describe('CatalogProductEditor', () => {
 
   it('antes do rascunho abrem só os cards 1, 2 e 3; depois, 4. Revisão e 5. Fotos; logotipos da IA em uso (19/12/2026)', async () => {
     asAdmin()
+    useSessionStore().company = { ai_brands: { text: ['claude'], image: ['claude', 'gemini'] } } as never
     api.mockResolvedValue({})
     const info = { job: {}, daily_limit: 60, remaining_today: 60, color_product: false, scenes: [], arts: [] }
-    const base = { kind: 'variations', images_info: info, ai_brands: { draft: ['claude'], photos: ['claude', 'gemini'] } } as never as Partial<CatalogProduct>
+    const base = { kind: 'variations', images_info: info } as never as Partial<CatalogProduct>
     const w = mount(CatalogProductEditor, { props: { product: product(base) } })
     const numbers = () => w.findAll('p').map((p) => p.text()).filter((t) => /^[1-9]\. [A-Z]/.test(t))
     expect(numbers()).toEqual(['1. Referências', '2. Variações', '3. Rascunho com IA'])
@@ -339,7 +340,7 @@ describe('CatalogProductEditor', () => {
 
     await w.setProps({ product: product({ ...base, ai_generated_at: '2026-12-19T12:00:00Z', status: 'em_revisao' }) })
     expect(numbers()).toEqual(['2. Variações', '3. Rascunho com IA', '4. Revisão do cadastro', '5. Fotos do anúncio'])
-    expect(w.get('[data-test="produto-fotos-ia"]').findAll('img').map((i) => i.attributes('alt'))).toEqual(['Claude', 'Gemini'])
+    expect(w.get('[data-test="fotos-gerar"]').findAll('[data-test="ia-logos"] img').map((i) => i.attributes('alt'))).toEqual(['Claude', 'Gemini'])
     await w.setProps({ product: product({ description: 'anúncio replicado', images_info: info } as never) }) // conteúdo já salvo não some
     expect(numbers().slice(-2)).toEqual(['3. Revisão do cadastro', '4. Fotos do anúncio'])
     w.unmount()

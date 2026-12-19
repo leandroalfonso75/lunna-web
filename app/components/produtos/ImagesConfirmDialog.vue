@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiBrands from '../ui/AiBrands.vue'
 import { computed } from 'vue'
 import type { ImagesEstimate } from '../../lib/catalogProducts'
 
@@ -46,6 +47,7 @@ const time = computed(() => {
         <button type="button" class="btn-primary" :disabled="!estimate || !estimate.images || busy" data-test="imagens-confirmar-sim" @click="emit('confirm')">
           {{ estimate?.images ? `Gerar ${estimate.images} ${estimate.images === 1 ? 'imagem' : 'imagens'}` : 'Nada a gerar' }}
         </button>
+        <AiBrands use="image" />
       </div>
     </div>
   </div>

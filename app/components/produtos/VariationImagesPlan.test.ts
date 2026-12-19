@@ -1,3 +1,4 @@
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { Asset, CatalogProduct } from '../../lib/catalogProducts'
@@ -22,6 +23,8 @@ const estimate = (images: number, fits = images) => ({ images, cost_usd: 5.1, co
 const show = (p = product()) => mount(VariationImagesPlan, { props: { product: p, canEdit: true, running: false, thumbs: {}, guidance: 'fundo claro' } })
 
 beforeEach(() => { api.mockReset() })
+
+beforeEach(() => setActivePinia(createPinia()))
 
 describe('VariationImagesPlan', () => {
   it('3 próprias × 5 variações + 7 em comum = 22; mostra total e custo e só gera depois do sim', async () => {

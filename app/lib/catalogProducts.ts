@@ -49,8 +49,6 @@ export interface CatalogProduct {
   images_guidance?: string | null
   /** Quantas variações o anúncio terá (só a quantidade): define quantas fotos de referência cabem (18/12/2026) */
   reference_variations?: number; reference_limit?: number
-  /** IA por trás de cada botão, pelos modelos configurados no Painel do Lunna ("claude", "gemini") */
-  ai_brands?: { draft: string[]; photos: string[] }
   references: { links?: string[]; text?: string }; no_reference_skus: boolean; use_component_references: boolean
   /** Kit = 1 produto com variações + 1 produto simples: cada variação do pai vira um kit (variação + simples). */
   kit_with_variations: boolean; kit_simple_sku: string | null; kit_simple_quantity: string | number; kit_parent_sku: string | null; kit_parent_quantity: string | number
