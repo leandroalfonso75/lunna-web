@@ -94,7 +94,7 @@ const swap = (from: string, to: string) => { if (from !== to) void run(() => cli
         <input type="number" min="0" :max="MAX_VARIATIONS" class="input h-9 w-28" :value="product.reference_variations || product.variations.length || ''" :disabled="!canEdit || busy" placeholder="Ex.: 3" data-test="refs-quantidade" @change="setCount" />
       </label>
       <p class="min-w-[240px] flex-1 text-[12px] text-ink-3">Só a quantidade; os dados de cada variação podem ser preenchidos depois. São {{ REFS_PER_VARIATION }} fotos por variação, até {{ MAX_REFS_TOTAL }} no total.</p>
-      <p class="text-[13px] font-semibold" :class="full ? 'text-warning' : 'text-ink'" data-test="refs-contador">{{ photos.length }} de {{ limit }} fotos</p>
+      <p v-if="blocks.length" class="text-[13px] font-semibold" :class="full ? 'text-warning' : 'text-ink'" data-test="refs-contador">{{ photos.length }} de {{ limit }} fotos</p>
     </div>
 
     <template v-if="blocks.length">

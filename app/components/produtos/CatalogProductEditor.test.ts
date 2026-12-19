@@ -296,6 +296,37 @@ describe('CatalogProductEditor', () => {
     expect(w.find('[data-test="produto-anexar"]').exists()).toBe(false)
   })
 
+  it('com variações: a caixa vem antes das fotos; só marcada pergunta a quantidade, e só com ela abre os cards (19/12/2026)', async () => {
+    asAdmin()
+    api.mockResolvedValue({})
+    const info = { job: {}, daily_limit: 60, remaining_today: 60, color_product: false, scenes: [], arts: [] }
+    const ref = (id: number, key: string | null) => ({ id, kind: 'referencia', name: `f${id}.png`, mime: 'image/png', variation_key: key, position: id })
+    const base = { kind: 'variations', images_info: info, assets: [ref(1, 'ref:1'), ref(2, null)] } as never as Partial<CatalogProduct>
+    const w = mount(CatalogProductEditor, { props: { product: product(base) } })
+    const refs = () => w.get('[data-test="produto-referencias"]')
+    expect(refs().html().indexOf('refs-por-variacao')).toBeLessThan(refs().html().indexOf('produto-anexar'))
+    expect(refs().get('[data-test="refs-por-variacao"]').text()).toContain('como o tom de pele da modelo, em caso de maquiagens, por exemplo.')
+    expect(refs().find('[data-test="refs-quantidade"]').exists()).toBe(false)
+    expect(refs().findAll('[data-test="produto-foto-ref"]')).toHaveLength(2) // a do card não some
+    expect(refs().text()).toContain('(até 12)')
+
+    await refs().get('[data-test="refs-por-variacao"] input').setValue(true)
+    await flushPromises()
+    expect(api).toHaveBeenCalledWith(expect.stringMatching(/images\/estimate$/), { method: 'POST', body: { plan: { enabled: true } } })
+    expect(refs().find('[data-test="refs-quantidade"]').exists()).toBe(true)
+    expect(refs().find('[data-test="refs-bloco-1"]').exists()).toBe(false)
+    expect(refs().find('[data-test="produto-anexar"]').exists()).toBe(false)
+
+    await w.setProps({ product: product({ ...base, reference_variations: 3, images_info: { ...info, plan: { enabled: true } } } as never) })
+    expect(refs().findAll('[data-test^="refs-bloco-"]')).toHaveLength(3)
+    expect(refs().text()).toContain('Fotos gerais')
+    await refs().get('[data-test="refs-por-variacao"] input').setValue(false)
+    await flushPromises()
+    expect(refs().find('[data-test="refs-quantidade"]').exists()).toBe(false)
+    expect(refs().findAll('[data-test="produto-foto-ref"]')).toHaveLength(2)
+    w.unmount()
+  })
+
   it('produto já criado: referências de criação ocultas atrás do botão; em rascunho novo ficam abertas', async () => {
     const novo = mount(CatalogProductEditor, { props: { product: product() } })
     expect(novo.find('[data-test="produto-referencias"]').exists()).toBe(true)

@@ -5,9 +5,10 @@ import { queuedBlob } from '../../lib/thumbQueue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, toRaw, watch } from 'vue'
 import SkuPicker from './SkuPicker.vue'
 import CatalogProductPhotos from './CatalogProductPhotos.vue'
+import PerVariationToggle from './PerVariationToggle.vue'
 import RefPhoto from './RefPhoto.vue'
 import VariationReferences from './VariationReferences.vue'
-import { referenceBlocks, referenceLimit } from '../../lib/variationImages'
+import { perVariationImages, referenceBlocks, referenceLimit, type ImagesPlan } from '../../lib/variationImages'
 import KitVariationsCard, { type KitBuild } from './KitVariationsCard.vue'
 import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
@@ -51,7 +52,9 @@ const thumbs = reactive<Record<number, string>>({})
 
 const info = computed<Record<string, ComponentInfo | SkuHit>>(() => ({ ...form.components_info, ...found }))
 const allRefs = computed(() => form.assets.filter((a) => a.kind === 'referencia'))
-const refImages = computed(() => allRefs.value.filter((a) => !a.variation_key))
+// sem imagens por variação, as fotos enviadas nos cards continuam guardadas e aparecem todas juntas
+const perVariation = computed(() => perVariationImages(form))
+const refImages = computed(() => (perVariation.value ? allRefs.value.filter((a) => !a.variation_key) : allRefs.value))
 const hasKitRows = computed(() => form.variations.some((v) => v.kit))
 // Kit (26/11/2026): "Usar como referências os produtos que formarão o(s) kit(s)" só aparece com componentes indicados e
 // sem "Não tenho / não quero SKUs"; marcada, Links e Texto ficam desabilitados (o conteúdo fica guardado). Sem os
@@ -157,7 +160,24 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 /** até 12 fotos de referência (14/12/2026); com variações, 6 por variação até 80 no total (18/12/2026) */
 const maxRefs = computed(() => referenceLimit(form))
 const refRoom = computed(() => Math.max(0, maxRefs.value - allRefs.value.length))
-const refBlocks = computed(() => referenceBlocks(form))
+const refBlocks = computed(() => (perVariation.value ? referenceBlocks(form) : []))
+/** as imagens por variação já estão salvas no servidor: não contam como alteração por salvar */
+async function onImagesPlan(plan: ImagesPlan) {
+  if (!form.images_info) return
+  const was = dirty.value
+  form.images_info.plan = plan
+  await nextTick()
+  dirty.value = was
+}
+async function setPerVariation(on: boolean) {
+  const before = form.images_info?.plan ?? {}
+  const plan = { ...before, enabled: on }
+  await onImagesPlan(plan)
+  try { await client.estimatePlan(form.id, plan) } catch (err) {
+    await onImagesPlan(before)
+    toast.error(apiErrorMessage(err, 'Não foi possível salvar a opção.'))
+  }
+}
 async function moveRef(id: number, key: string) {
   try { await onPhotos(await client.moveReference(id, key)) } catch (err) { toast.error(apiErrorMessage(err, 'Não foi possível mudar a foto de variação.')) }
 }
@@ -493,10 +513,12 @@ const TABS = [
           <span class="mt-1 block text-[12px] text-ink-3" data-test="produto-texto-dica">Sugerimos colar aqui a ficha técnica, descrição, perguntas e respostas e avaliações do(s) anúncio(s) utilizado(s) como referência no campo anterior.</span>
         </label>
       </div>
-      <VariationReferences v-if="form.kind === 'variations'" :product="form" :can-edit="canEdit" :thumbs="thumbs" @update="onPhotos" />
-      <div>
-        <p v-if="form.kind === 'variations'" class="mb-1 text-[13px] font-semibold text-ink">Fotos gerais <span class="font-normal text-ink-3">(valem para todas as variações e contam no mesmo total)</span></p>
+      <PerVariationToggle v-if="form.kind === 'variations' && form.images_info" :checked="perVariation" :disabled="!canEdit" data-test="refs-por-variacao" @change="setPerVariation" />
+      <VariationReferences v-if="perVariation" :product="form" :can-edit="canEdit" :thumbs="thumbs" @update="onPhotos" />
+      <div v-if="!perVariation || refBlocks.length">
+        <p v-if="perVariation" class="mb-1 text-[13px] font-semibold text-ink">Fotos gerais <span class="font-normal text-ink-3">(valem para todas as variações e contam no mesmo total)</span></p>
         <p v-else class="mb-1 text-[13px] font-semibold text-ink">Fotos do produto <span class="font-normal text-ink-3">(até {{ maxRefs }})</span></p>
+        <p v-if="!perVariation && allRefs.length > maxRefs" class="mb-1 text-[12px] text-warning" data-test="refs-acima">São {{ allRefs.length }} fotos e, sem imagens diferentes por variação, o limite é {{ maxRefs }}. Nenhuma foi apagada; para anexar outra, tire algumas.</p>
         <div class="flex flex-wrap items-center gap-2" @paste="onPaste">
           <RefPhoto v-for="a in refImages" :key="a.id" :asset="a" :thumb="thumbs[a.id]" :can-edit="canEdit" :blocks="refBlocks" @remove="removeImage(a.id)" @move="moveRef(a.id, $event)" />
           <label v-if="canEdit && refRoom" class="btn-secondary h-9" :class="componentPhotos ? 'pointer-events-none opacity-50' : 'cursor-pointer'" :aria-disabled="componentPhotos" data-test="produto-anexar-botao">
@@ -798,6 +820,6 @@ const TABS = [
     </section>
 
     <!-- 4. fotos do anúncio (29/11/2026) -->
-    <CatalogProductPhotos :product="form" :can-edit="canEdit" @update="onPhotos" />
+    <CatalogProductPhotos :product="form" :can-edit="canEdit" @update="onPhotos" @plan="onImagesPlan" />
   </div>
 </template>

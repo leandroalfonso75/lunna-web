@@ -7,6 +7,7 @@ import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
 import { catalogClient, type Asset, type CatalogProduct, type ImagesEstimate } from '../../lib/catalogProducts'
 import ImagesConfirmDialog from './ImagesConfirmDialog.vue'
+import PerVariationToggle from './PerVariationToggle.vue'
 import VariationImagesPlan from './VariationImagesPlan.vue'
 import { REFS_PER_VARIATION, referenceBlocks, type ImagesPlan } from '../../lib/variationImages'
 
@@ -18,7 +19,7 @@ import { REFS_PER_VARIATION, referenceBlocks, type ImagesPlan } from '../../lib/
  * Nada vai ao marketplace nem ao ERP.
  */
 const props = defineProps<{ product: CatalogProduct; canEdit: boolean }>()
-const emit = defineEmits<{ update: [CatalogProduct] }>()
+const emit = defineEmits<{ update: [CatalogProduct]; plan: [ImagesPlan] }>()
 
 const { $api } = useNuxtApp()
 const client = catalogClient($api as never)
@@ -65,16 +66,23 @@ const hasVariations = computed(() => props.product.variations.some((v) => v.key)
 const shared = computed(() => hasVariations.value || referenceBlocks(props.product).length > 0)
 const imagesPlan = ref<ImagesPlan>(props.product.images_info?.plan ?? {})
 const perVariation = ref(!!imagesPlan.value.enabled)
-const planMode = computed(() => hasVariations.value && perVariation.value)
+const planMode = computed(() => shared.value && perVariation.value)
 const planOpen = ref(false)
-function togglePlan(ev: Event) {
-  perVariation.value = (ev.target as HTMLInputElement).checked
-  planOpen.value = perVariation.value
-  if (perVariation.value) return
-  imagesPlan.value = { ...imagesPlan.value, enabled: false }
-  client.estimatePlan(props.product.id, imagesPlan.value).catch(() => {})
+// a mesma caixa também fica em Referências, antes das fotos (19/12/2026)
+watch(() => !!props.product.images_info?.plan?.enabled, (on) => {
+  perVariation.value = on
+  imagesPlan.value = { ...imagesPlan.value, enabled: on }
+})
+function setPlan(p: ImagesPlan) { imagesPlan.value = p; emit('plan', p) }
+function togglePlan(on: boolean) {
+  perVariation.value = on
+  planOpen.value = on
+  setPlan({ ...imagesPlan.value, enabled: on })
+  client.estimatePlan(props.product.id, imagesPlan.value).catch((e) => toast.error(apiErrorMessage(e, 'Não foi possível salvar a opção.')))
 }
 const planSummary = computed(() => {
+  if (!hasVariations.value) return 'Para configurar e gerar, cadastre as variações e salve o produto.'
+  if (!imagesPlan.value.slots?.length) return 'Escolha quais imagens mudam em cada variação.'
   const own = (imagesPlan.value.slots ?? []).filter((s) => s.own).length
   const common = (imagesPlan.value.slots ?? []).length - own
   const n = props.product.variations.filter((v) => v.key && (!imagesPlan.value.targets || imagesPlan.value.targets.includes(v.key)) && (isKit.value || refsOf(v.key).length)).length
@@ -279,7 +287,7 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
           <button v-if="canEdit && target" type="button" class="absolute right-0.5 top-0.5 rounded-full bg-white/90 p-0.5" aria-label="Tirar foto real" @click="removeRef(a)"><XMarkIcon class="h-3.5 w-3.5" /></button>
         </div>
         <span v-if="!refs.length" class="text-[13px] text-ink-3">{{ target ? 'Nenhuma foto real desta variação.' : hasAnyRef ? 'Sem fotos gerais: serão usadas as da primeira variação com foto.' : 'Nenhuma foto em Referências.' }}</span>
-        <label v-if="canEdit && target && refs.length < REFS_PER_VARIATION" class="btn-secondary h-9 cursor-pointer" data-test="fotos-ref-anexar">
+        <label v-if="canEdit && target && planMode && refs.length < REFS_PER_VARIATION" class="btn-secondary h-9 cursor-pointer" data-test="fotos-ref-anexar">
           Anexar foto real
           <input type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" @change="addRef" />
         </label>
@@ -288,11 +296,7 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
 
     <!-- gerar -->
     <div v-if="canEdit && info" class="space-y-3 rounded-card border border-line p-3" data-test="fotos-gerar">
-      <label v-if="shared" class="flex items-start gap-3 rounded-card border-2 border-primary bg-primary-soft px-4 py-3" :class="hasVariations && canEdit ? 'cursor-pointer' : 'opacity-70'" data-test="fotos-por-variacao">
-        <input type="checkbox" class="mt-0.5 h-5 w-5" :checked="planMode" :disabled="!hasVariations || !canEdit" data-test="fotos-por-variacao-caixa" @change="togglePlan" />
-        <span><span class="block text-[14px] font-semibold text-ink">Criar imagens diferentes por variação</span>
-          <span class="block text-[12px] text-ink-2">{{ hasVariations ? 'Desmarcada, as mesmas imagens valem para todas as variações. Marque para escolher quais imagens mudam em cada uma, como o tom de pele da modelo.' : 'As mesmas imagens valem para todas as variações. Para criar diferentes, cadastre as variações e salve o produto.' }}</span></span>
-      </label>
+      <PerVariationToggle v-if="shared" :checked="planMode" :disabled="!canEdit" data-test="fotos-por-variacao" @change="togglePlan" />
       <template v-if="!planMode">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
         <label class="flex items-center gap-1.5"><input v-model="white" type="checkbox" /> Recorte da foto real (capa e fundo branco, sem custo)</label>
@@ -313,7 +317,7 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
       </label>
       <div v-if="planMode" class="flex flex-wrap items-center gap-3" data-test="fotos-plano-resumo">
         <p class="text-[13px] text-ink-2">{{ planSummary }}</p>
-        <button type="button" class="btn-primary h-10 px-5" data-test="fotos-plano-abrir" @click="planOpen = true">Configurar e gerar</button>
+        <button type="button" class="btn-primary h-10 px-5" :disabled="!hasVariations" data-test="fotos-plano-abrir" @click="planOpen = true">Configurar e gerar</button>
       </div>
       <template v-else>
       <p class="text-[13px]" :class="plan.fixed > plan.max ? 'text-danger' : 'text-ink-2'" data-test="fotos-total">
@@ -402,14 +406,14 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
     </div>
 
     <!-- janela das imagens diferentes por variação (18/12/2026) -->
-    <div v-if="planOpen && planMode" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Imagens diferentes por variação" data-test="plano-janela" @keydown.esc="planOpen = false" @click.self="planOpen = false">
+    <div v-if="planOpen && planMode && hasVariations" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Imagens diferentes por variação" data-test="plano-janela" @keydown.esc="planOpen = false" @click.self="planOpen = false">
       <div class="card flex max-h-full w-full max-w-5xl flex-col">
         <div class="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
           <p class="text-[16px] font-semibold text-ink">Imagens diferentes por variação</p>
           <button type="button" class="rounded p-1 text-ink-2 hover:text-ink" aria-label="Fechar" data-test="plano-fechar" @click="planOpen = false"><XMarkIcon class="h-5 w-5" /></button>
         </div>
         <div class="overflow-y-auto p-5">
-          <VariationImagesPlan :product="product" :plan="imagesPlan" :can-edit="canEdit" :running="running" :thumbs="thumbs" :guidance="guidance" @plan="imagesPlan = $event" @update="emit('update', $event)" @started="planOpen = false" @open="target = $event; planOpen = false" />
+          <VariationImagesPlan :product="product" :plan="imagesPlan" :can-edit="canEdit" :running="running" :thumbs="thumbs" :guidance="guidance" @plan="setPlan" @update="emit('update', $event)" @started="planOpen = false" @open="target = $event; planOpen = false" />
         </div>
       </div>
     </div>
