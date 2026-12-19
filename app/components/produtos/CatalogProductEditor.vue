@@ -4,11 +4,13 @@ import { ArrowPathIcon, ExclamationTriangleIcon, PhotoIcon, SparklesIcon, TrashI
 import { queuedBlob } from '../../lib/thumbQueue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, toRaw, watch } from 'vue'
 import SkuPicker from './SkuPicker.vue'
+import AiBrands from './AiBrands.vue'
 import CatalogProductPhotos from './CatalogProductPhotos.vue'
+import MissingPhotos from './MissingPhotos.vue'
 import PerVariationToggle from './PerVariationToggle.vue'
 import RefPhoto from './RefPhoto.vue'
 import VariationReferences from './VariationReferences.vue'
-import { perVariationImages, referenceBlocks, referenceLimit, type ImagesPlan } from '../../lib/variationImages'
+import { missingPhotosText, perVariationImages, referenceBlocks, referenceLimit, type ImagesPlan } from '../../lib/variationImages'
 import KitVariationsCard, { type KitBuild } from './KitVariationsCard.vue'
 import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
@@ -31,6 +33,9 @@ const emit = defineEmits<{ saved: [CatalogProduct]; deleted: [] }>()
 /** Produto já criado (a IA já gerou ou não está mais em rascunho): as referências de criação ficam ocultas por padrão. */
 const createdAlready = computed(() => !!props.product.ai_generated_at || props.product.status !== 'rascunho')
 const showRefs = ref(false)
+/** Revisão e Fotos só abrem depois do rascunho da IA (19/12/2026); quem já tem conteúdo salvo (ex.: anúncio replicado) não some. */
+const showReview = computed(() => createdAlready.value || !!form.ai_generated_at || !!props.product.description || !!props.product.titles.length ||
+  !!props.product.technical_sheet.length || props.product.assets.some((a) => a.kind === 'foto'))
 
 const { $api } = useNuxtApp()
 const client = catalogClient($api as never)
@@ -168,6 +173,13 @@ async function onImagesPlan(plan: ImagesPlan) {
   form.images_info.plan = plan
   await nextTick()
   dirty.value = was
+}
+const missingPhotos = computed(() => missingPhotosText(form))
+async function goToPhotos() {
+  showRefs.value = true
+  await nextTick()
+  const at = document.querySelector('[data-falta-foto]') ?? document.querySelector('[data-test="refs-por-variacao"]')
+  at?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
 async function setPerVariation(on: boolean) {
   const before = form.images_info?.plan ?? {}
@@ -441,13 +453,15 @@ const TABS = [
       </div>
       <template v-if="canEdit">
         <button type="button" class="btn-secondary h-9" :disabled="saving" data-test="produto-salvar" @click="save()">{{ saving ? 'Salvando…' : 'Salvar' }}</button>
-        <button type="button" class="btn-primary h-9" :disabled="saving || problems.length > 0 || !form.name" data-test="produto-pronto" @click="save('pronto')">Marcar como pronto</button>
+        <button type="button" class="btn-primary h-9" :disabled="saving || problems.length > 0 || !form.name || !!missingPhotos" :title="missingPhotos ?? undefined" data-test="produto-pronto" @click="save('pronto')">Marcar como pronto</button>
         <button type="button" class="btn-secondary h-9" :disabled="saving || product.status !== 'pronto' || dirty" :title="product.status !== 'pronto' ? 'Marque o produto como pronto para exportar ao ERP' : dirty ? 'Salve as alterações antes de exportar' : 'Criar o produto no ERP conectado à empresa (com confirmação)'" data-test="produto-exportar" @click="navigateTo(`/produtos/ficha/lunna-${product.id}?exportar=1`)">Exportar para o ERP</button>
         <!-- Anunciar / Publicar (30/11/2026): escolhe o canal e prepara os anúncios; nada vai ao canal antes de Publicar -->
-        <button type="button" class="btn-primary h-9" :disabled="saving" :title="dirty ? 'Salva o produto e abre o Anunciar' : 'Anunciar o produto num canal de venda'" data-test="produto-anunciar" @click="anunciar">Anunciar</button>
+        <button type="button" class="btn-primary h-9" :disabled="saving || !!missingPhotos" :title="missingPhotos ? missingPhotos : dirty ? 'Salva o produto e abre o Anunciar' : 'Anunciar o produto num canal de venda'" data-test="produto-anunciar" @click="anunciar">Anunciar</button>
       </template>
     </div>
     <p v-if="problems.length" class="rounded-card border border-danger bg-danger-soft px-3 py-2 text-[13px] text-danger" data-test="produto-problemas">{{ problems.join(' · ') }}</p>
+
+    <MissingPhotos v-if="createdAlready && canEdit" :text="missingPhotos" @show="goToPhotos" />
 
     <!-- kit: 1 produto com variações + 1 produto simples -->
     <KitVariationsCard
@@ -643,6 +657,7 @@ const TABS = [
         <p class="text-[12px] text-ink-3">Ex.: o Pó Solto que vai junto de cada tom de base, ou o difusor que vai com o secador de 127V e de 220V.</p>
         <SkuPicker v-model="form.common_components" :info="info" :disabled="!canEdit" test-id="comum" @found="rememberHit" />
       </div>
+      <MissingPhotos v-if="!createdAlready && canEdit && form.variations.length" :text="missingPhotos" @show="goToPhotos" />
     </section>
 
     <!-- 3. IA -->
@@ -653,15 +668,19 @@ const TABS = [
         <p v-if="form.ai_error" class="mt-1 text-[12px] text-danger">{{ form.ai_error }}</p>
       </div>
       <template v-if="canEdit">
-        <button type="button" class="btn-primary h-10 px-5" :disabled="generating || !hasReferences" data-test="produto-gerar" @click="generate(false)">
+        <button type="button" class="btn-primary h-10 px-5" :disabled="generating || !hasReferences || !!missingPhotos" :title="missingPhotos ?? undefined" data-test="produto-gerar" @click="generate(false)">
           <ArrowPathIcon v-if="generating" class="h-4 w-4 animate-spin" />
           <SparklesIcon v-else class="h-4 w-4" />
           {{ generating ? 'Gerando… (até 1 minuto)' : form.ai_generated_at ? 'Completar com a IA' : 'Gerar rascunho com IA' }}
         </button>
-        <button v-if="form.ai_generated_at" type="button" class="btn-secondary h-10" :disabled="generating" title="Gera de novo e troca nome, títulos, descrição, ficha e SEO; preço, SKU, EAN, estoque e medidas digitadas ficam" data-test="produto-regerar" @click="generate(true)">Gerar de novo substituindo os textos</button>
+        <button v-if="form.ai_generated_at" type="button" class="btn-secondary h-10" :disabled="generating || !!missingPhotos" title="Gera de novo e troca nome, títulos, descrição, ficha e SEO; preço, SKU, EAN, estoque e medidas digitadas ficam" data-test="produto-regerar" @click="generate(true)">Gerar de novo substituindo os textos</button>
+        <AiBrands :brands="form.ai_brands?.draft" />
       </template>
+      <MissingPhotos v-if="!createdAlready && canEdit" :text="missingPhotos" @show="goToPhotos" />
+      <p v-if="!showReview" class="w-full text-[12px] text-ink-3" data-test="produto-proximos">A revisão do cadastro e as fotos do anúncio abrem depois que o rascunho for gerado.</p>
     </section>
 
+    <template v-if="showReview">
     <!-- 4. revisão -->
     <section class="grid gap-5 lg:grid-cols-[1fr_320px]">
       <div class="card space-y-4 p-5" data-test="produto-revisao">
@@ -820,6 +839,7 @@ const TABS = [
     </section>
 
     <!-- 4. fotos do anúncio (29/11/2026) -->
-    <CatalogProductPhotos :product="form" :can-edit="canEdit" @update="onPhotos" @plan="onImagesPlan" />
+    <CatalogProductPhotos :product="form" :can-edit="canEdit" :step="showGrid ? 5 : 4" :missing-photos="missingPhotos" @update="onPhotos" @plan="onImagesPlan" @show-photos="goToPhotos" />
+    </template>
   </div>
 </template>

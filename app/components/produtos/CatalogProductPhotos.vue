@@ -6,10 +6,12 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
 import { catalogClient, type Asset, type CatalogProduct, type ImagesEstimate } from '../../lib/catalogProducts'
+import AiBrands from './AiBrands.vue'
 import ImagesConfirmDialog from './ImagesConfirmDialog.vue'
+import MissingPhotos from './MissingPhotos.vue'
 import PerVariationToggle from './PerVariationToggle.vue'
 import VariationImagesPlan from './VariationImagesPlan.vue'
-import { REFS_PER_VARIATION, referenceBlocks, type ImagesPlan } from '../../lib/variationImages'
+import { REFS_PER_VARIATION, missingPhotosText, referenceBlocks, type ImagesPlan } from '../../lib/variationImages'
 
 /**
  * Fotos do "Criar Produto com IA" (29/11/2026). Capa e fotos em fundo branco: recorte da foto REAL (a IA não mexe no
@@ -18,8 +20,8 @@ import { REFS_PER_VARIATION, referenceBlocks, type ImagesPlan } from '../../lib/
  * depois fica com o aviso. Nada entra na galeria sem aprovação aqui, foto a foto. Cada variação usa a foto real dela.
  * Nada vai ao marketplace nem ao ERP.
  */
-const props = defineProps<{ product: CatalogProduct; canEdit: boolean }>()
-const emit = defineEmits<{ update: [CatalogProduct]; plan: [ImagesPlan] }>()
+const props = defineProps<{ product: CatalogProduct; canEdit: boolean; step?: number; missingPhotos?: string | null }>()
+const emit = defineEmits<{ update: [CatalogProduct]; plan: [ImagesPlan]; showPhotos: [] }>()
 
 const { $api } = useNuxtApp()
 const client = catalogClient($api as never)
@@ -76,7 +78,7 @@ watch(() => !!props.product.images_info?.plan?.enabled, (on) => {
 function setPlan(p: ImagesPlan) { imagesPlan.value = p; emit('plan', p) }
 function togglePlan(on: boolean) {
   perVariation.value = on
-  planOpen.value = on
+  planOpen.value = on && !missingPhotosText({ ...props.product, images_info: { ...props.product.images_info!, plan: { enabled: true } } })
   setPlan({ ...imagesPlan.value, enabled: on })
   client.estimatePlan(props.product.id, imagesPlan.value).catch((e) => toast.error(apiErrorMessage(e, 'Não foi possível salvar a opção.')))
 }
@@ -261,7 +263,7 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
   <section class="card space-y-4 p-5" data-test="produto-fotos-ia">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <p class="text-[15px] font-semibold text-ink">4. Fotos do anúncio</p>
+        <p class="text-[15px] font-semibold text-ink">{{ step ?? 4 }}. Fotos do anúncio</p>
         <p class="text-[12px] text-ink-3">Capa e fundo branco: gerados pela IA a partir da foto real (ou o recorte da própria foto, se marcar). Cenas: a IA monta a cena a partir da foto real e uma conferência automática compara textos, peças, formato e cor. Nada entra na galeria sem a sua aprovação.</p>
       </div>
       <p v-if="info" class="text-[12px] text-ink-3" data-test="fotos-limite">Hoje ainda dá para gerar {{ info.remaining_today }} de {{ info.daily_limit }} cenas</p>
@@ -317,7 +319,9 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
       </label>
       <div v-if="planMode" class="flex flex-wrap items-center gap-3" data-test="fotos-plano-resumo">
         <p class="text-[13px] text-ink-2">{{ planSummary }}</p>
-        <button type="button" class="btn-primary h-10 px-5" :disabled="!hasVariations" data-test="fotos-plano-abrir" @click="planOpen = true">Configurar e gerar</button>
+        <button type="button" class="btn-primary h-10 px-5" :disabled="!hasVariations || !!missingPhotos" data-test="fotos-plano-abrir" @click="planOpen = true">Configurar e gerar</button>
+        <AiBrands :brands="product.ai_brands?.photos" />
+        <MissingPhotos :text="missingPhotos ?? null" @show="emit('showPhotos')" />
       </div>
       <template v-else>
       <p class="text-[13px]" :class="plan.fixed > plan.max ? 'text-danger' : 'text-ink-2'" data-test="fotos-total">
@@ -334,6 +338,7 @@ const usd = (v?: number) => `US$ ${(v ?? 0).toFixed(2)}`
         <button type="button" class="btn-primary h-10 px-5" :disabled="busy || running || (!white && !scenes.length && !arts.length)" data-test="fotos-gerar-botao" @click="askGenerate">
           <SparklesIcon class="h-4 w-4" aria-hidden="true" /> {{ running ? 'Gerando…' : job.state === 'failed' ? 'Tentar de novo' : 'Gerar fotos' }}
         </button>
+        <AiBrands :brands="product.ai_brands?.photos" />
         </template>
         <span v-if="running" class="text-[13px] text-ink-2" data-test="fotos-andamento">
           <ArrowPathIcon class="mr-1 inline h-4 w-4 animate-spin" aria-hidden="true" />{{ job.done ?? 0 }} de {{ job.total ?? '…' }} prontas<template v-if="job.current"> · {{ job.current }}</template> · cada cena leva cerca de 20 s (mais a conferência)

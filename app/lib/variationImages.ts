@@ -27,6 +27,15 @@ export function referenceLimit(p: RefProduct): number {
   const n = slotCount(p)
   return n ? Math.min(MAX_REFS_TOTAL, Math.max(MAX_REFS, n * REFS_PER_VARIATION)) : MAX_REFS
 }
+/** O que falta de foto para seguir com imagens diferentes por variação (19/12/2026): uma em cada variação. null = ok. */
+export function missingPhotosText(p: RefProduct & Pick<CatalogProduct, 'assets'>): string | null {
+  if (!perVariationImages(p)) return null
+  const blocks = referenceBlocks(p)
+  if (!blocks.length) return 'Informe quantas variações o anúncio tem e anexe ao menos uma foto de cada uma.'
+  const names = blocks.filter((b) => !p.assets.some((a) => a.kind === 'referencia' && a.variation_key === b.key)).map((b) => b.label)
+  if (!names.length) return null
+  return `Para continuar, anexe ao menos uma foto de cada variação. ${names.length === 1 ? 'Falta' : 'Faltam'}: ${names.slice(0, 8).join(', ')}${names.length > 8 ? ` e mais ${names.length - 8}` : ''}.`
+}
 export const ART = 'arte'
 /** "modelo~2" é a 2ª imagem do tipo "modelo" */
 export const baseScene = (s: string) => s.split('~')[0]!
