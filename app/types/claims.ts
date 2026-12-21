@@ -3,6 +3,8 @@ export interface ClaimOrder {
   order_id: number
   buyer_nickname: string | null
   buyer_name: string | null
+  /** cidade/UF do comprador (21/12/2026) */
+  buyer_city?: string | null
   total: number | null
   date_created: string | null
   status: string | null

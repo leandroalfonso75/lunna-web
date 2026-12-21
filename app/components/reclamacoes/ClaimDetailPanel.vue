@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { brl, dateTimeShort } from '../../lib/format'
+import { saleLink } from '../../lib/saleLink'
 import type { ClaimDetail } from '../../types/claims'
 
 /**
@@ -40,9 +41,9 @@ const bold = (text: string) => text.split(/(\*\*[^*]+\*\*)/g).filter(Boolean).ma
       <div class="space-y-1">
         <p class="font-semibold text-ink">Venda</p>
         <template v-if="claim.order">
-          <p>#{{ claim.order.order_id }} · {{ brl(claim.order.total) }} · {{ dateTimeShort(claim.order.date_created) }}</p>
+          <p><a :href="saleLink(claim.order.order_id)" target="_blank" rel="noopener" class="btn-link p-0" title="Abrir a venda no Lunna, em outra guia" data-test="reclamacao-venda">#{{ claim.order.order_id }}</a> · {{ brl(claim.order.total) }} · {{ dateTimeShort(claim.order.date_created) }}</p>
           <p>{{ claim.order.item?.title ?? '—' }} <span class="text-ink-3">{{ claim.order.item?.sku ?? '' }}</span></p>
-          <p>Comprador: {{ claim.order.buyer_name ?? '—' }} <span class="text-ink-3">({{ claim.order.buyer_nickname ?? '—' }})</span></p>
+          <p>Comprador: {{ claim.order.buyer_name ?? '—' }} <span class="text-ink-3">({{ claim.order.buyer_nickname ?? '—' }})</span><template v-if="claim.order.buyer_city"> · {{ claim.order.buyer_city }}</template></p>
           <a v-if="claim.link" :href="claim.link" target="_blank" rel="noopener" class="btn-link">Abrir a venda no Mercado Livre</a>
         </template>
         <p v-else class="text-ink-3">Venda fora dos 3 meses guardados no Lunna ({{ claim.resource }} {{ claim.resource_id }}).</p>

@@ -23,7 +23,7 @@ export interface Conversation {
   unread: number
   last_message_at: string | null
   max_length: number
-  buyer: { nickname: string | null; name: string | null } | null
+  buyer: { nickname: string | null; name: string | null; city?: string | null } | null
   order: { order_id: number; date: string; status: string; total: number; items: { item_id: string; title: string; quantity: number }[] } | null
   messages: ConversationMessage[]
 }

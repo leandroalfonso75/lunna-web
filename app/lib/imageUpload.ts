@@ -24,7 +24,7 @@ export async function shrinkImage(file: Blob, maxSide = 1600, quality = 0.85): P
   }
 }
 
-function readAsDataUrl(file: Blob): Promise<string> {
+export function readAsDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result))

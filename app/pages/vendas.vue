@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import LogisticBadge from '../components/ui/LogisticBadge.vue'
 import { ChevronDownIcon, ChevronUpIcon, MagnifyingGlassIcon, ShoppingCartIcon } from '@heroicons/vue/24/outline'
-import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import EmptyAccountState from '../components/painel/EmptyAccountState.vue'
 import NvChips from '../components/nv/NvChips.vue'
 import NvNotice from '../components/nv/NvNotice.vue'
@@ -45,6 +45,18 @@ watchEffect(() => {
 })
 
 onMounted(sales.start)
+// /vendas?venda=123 (link de Mensagens e Reclamações, 21/12/2026): busca a venda nos 3 meses e já abre o detalhe dela
+const route = useRoute()
+const wanted = Number(route.query.venda) || null
+if (wanted) sales.change({ period: '90d', q: String(wanted) })
+const stopOpen = watch(() => sales.response.value, (r) => {
+  const row = wanted ? r?.sales?.find((s: SaleRow) => s.order_id === wanted) : null
+  if (!row) return
+  expanded.value = row.order_id
+  sales.loadDetail(row.order_id)
+  stopOpen()
+  setTimeout(() => document.querySelector(`[data-venda="${row.order_id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300)
+})
 onBeforeUnmount(sales.stop)
 
 const PERIODS = [
@@ -366,7 +378,7 @@ function onDate(which: 'from' | 'to', event: Event) {
             </tr>
 
             <template v-for="row in response?.sales ?? []" :key="row.order_id">
-              <tr class="cursor-pointer border-b border-line hover:bg-surface-2" :class="row.status.tone === 'bad' ? 'opacity-70' : ''" data-test="sale-row" @click="toggle(row)">
+              <tr class="cursor-pointer border-b border-line hover:bg-surface-2" :class="row.status.tone === 'bad' ? 'opacity-70' : ''" :data-venda="row.order_id" data-test="sale-row" @click="toggle(row)">
                 <td class="px-2 py-2 align-top" :class="row.cart ? 'border-l-2 border-l-primary' : ''" @click.stop>
                   <input v-if="canInvoice" type="checkbox" :checked="picked.includes(row.order_id)" :disabled="!pickable(row)"
                     :title="pickable(row) ? 'Marcar para emitir a nota fiscal no ERP' : row.erp_invoice?.status === 'emitida' ? 'Nota fiscal já emitida no ERP' : 'Venda cancelada'"

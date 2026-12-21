@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { saleLink } from '../lib/saleLink'
 import { useLayoutPref } from '../composables/useLayoutPref'
 import LogisticBadge from '../components/ui/LogisticBadge.vue'
 import { ChevronDownIcon, ChevronUpIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
@@ -534,8 +535,8 @@ const isNewLayout = computed(() => useLayoutPref().pref.value === 'novo')
                       <img v-if="c.order.item?.thumbnail" :src="c.order.item.thumbnail" alt="" class="h-10 w-10 shrink-0 rounded object-cover" loading="lazy" />
                       <div class="min-w-0">
                         <p class="truncate text-ink" :title="c.order.item?.title ?? ''">{{ c.order.item?.title ?? '—' }}</p>
-                        <p class="truncate text-[12px] text-ink-3">#{{ c.order.order_id }} · {{ c.order.item?.sku ?? 'sem SKU' }} · {{ brl(c.order.total) }}<template v-if="c.order.logistic"> · <LogisticBadge :type="c.order.logistic_type" :label="c.order.logistic" data-test="tipo-envio" /></template></p>
-                        <p class="truncate text-[12px] text-ink-3">{{ c.order.buyer_name ?? c.order.buyer_nickname ?? '—' }}</p>
+                        <p class="truncate text-[12px] text-ink-3"><a :href="saleLink(c.order.order_id)" target="_blank" rel="noopener" class="btn-link p-0 text-[12px]" title="Abrir a venda no Lunna, em outra guia" data-test="reclamacao-venda-link" @click.stop>#{{ c.order.order_id }}</a> · {{ c.order.item?.sku ?? 'sem SKU' }} · {{ brl(c.order.total) }}<template v-if="c.order.logistic"> · <LogisticBadge :type="c.order.logistic_type" :label="c.order.logistic" data-test="tipo-envio" /></template></p>
+                        <p class="truncate text-[12px] text-ink-3">{{ c.order.buyer_name ?? c.order.buyer_nickname ?? '—' }}<template v-if="c.order.buyer_city"> · {{ c.order.buyer_city }}</template></p>
                       </div>
                     </div>
                   </template>
