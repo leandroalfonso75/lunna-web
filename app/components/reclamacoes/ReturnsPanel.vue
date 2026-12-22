@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import LogisticBadge from '../ui/LogisticBadge.vue'
+import OlistReturnDialog from './OlistReturnDialog.vue'
 import { ArrowDownTrayIcon, ChevronDownIcon, ChevronUpIcon } from '@heroicons/vue/24/outline'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useToast } from '../../composables/useToast'
@@ -64,7 +65,8 @@ function allRows(): ReturnRow[] {
 }
 let timer: ReturnType<typeof setInterval> | null = null
 function syncTimer() {
-  const active = [...watched.value.values()].some((until) => until > Date.now()) || allRows().some((r) => r.return_invoice?.watching)
+  const active = [...watched.value.values()].some((until) => until > Date.now()) ||
+    allRows().some((r) => r.return_invoice?.watching || r.return_invoice?.olist?.emission?.status === 'processando')
   if (active && !timer) timer = setInterval(() => emit('changed'), POLL_MS)
   if (!active && timer) { clearInterval(timer); timer = null }
 }
@@ -112,6 +114,31 @@ function openNext() {
   emitClicked(r)
 }
 
+/**
+ * Agência e Flex: nota de devolução pelo Olist (pedido do usuário em 22/12/2026). "Emitir nota" abre a conferência de uma
+ * devolução; marcando várias, "Emitir N notas no Olist" abre a revisão em lote. Emitida, a devolução sai desta guia.
+ */
+const olistSelected = ref<Set<number>>(new Set())
+const olistDialog = ref<number[] | null>(null)
+const olistRows = computed(() => rows.value.filter((r) => r.return_invoice?.state === 'sem_nota' && r.return_invoice.olist?.available))
+const olistQueue = computed(() => olistRows.value.filter((r) => olistSelected.value.has(r.claim_id) && r.return_invoice?.olist?.emission?.status !== 'processando'))
+function toggleOlist(id: number) {
+  const next = new Set(olistSelected.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  olistSelected.value = next
+}
+function selectAllOlist() {
+  olistSelected.value = olistSelected.value.size === olistRows.value.length ? new Set() : new Set(olistRows.value.map((r) => r.claim_id))
+}
+function closeOlist(changed: boolean) {
+  olistDialog.value = null
+  if (changed) {
+    olistSelected.value = new Set()
+    emit('changed')
+  }
+}
+
 const tab = ref<ReturnsTab>('com_custos')
 const open = ref<number | null>(null)
 const sort = ref<'date' | 'cost' | 'refund'>('date')
@@ -121,7 +148,7 @@ const TABS: { key: ReturnsTab; label: string; hint: string; tone: string }[] = [
   { key: 'sem_custo', label: 'Sem custo', tone: 'text-success', hint: 'Produto devolvido sem nenhum custo para você: frete de devolução grátis e frete de envio reintegrado pelo ML.' },
   { key: 'com_custos', label: 'Com custos', tone: 'text-danger', hint: 'Produto devolvido com custo para você. Cada custo aparece separado.' },
   { key: 'em_andamento', label: 'Em andamento', tone: 'text-warning', hint: 'Etiqueta gerada ou produto a caminho: ainda sem resultado.' },
-  { key: 'sem_nota', label: 'Sem nota de devolução', tone: 'text-danger', hint: 'Produtos que voltaram e ainda não têm nota fiscal de devolução. No Full, emita pelo Mercado Livre (Detalhe da venda › Ver detalhes da NF-e); em Agência e Flex, pelo ERP (nota de entrada). Depois do clique em emitir nota, o Lunna confere sozinho nos minutos seguintes e, depois, a cada 30 minutos: achada a nota, a devolução sai desta guia.' }
+  { key: 'sem_nota', label: 'Sem nota de devolução', tone: 'text-danger', hint: 'Produtos que voltaram e ainda não têm nota fiscal de devolução. No Full, emita pelo Mercado Livre (Detalhe da venda › Ver detalhes da NF-e); em Agência e Flex, pelo Olist, aqui mesmo (nota de entrada de devolução, com a escolha de voltar ou não ao estoque). Depois do clique em emitir nota, o Lunna confere sozinho nos minutos seguintes e, depois, a cada 30 minutos: achada a nota, a devolução sai desta guia.' }
 ]
 /** Cor da situação da nota de devolução. */
 const INVOICE_TONE: Record<string, string> = { com_nota: 'text-success', sem_nota: 'text-danger', aguardando: 'text-ink-3', nao_se_aplica: 'text-ink-3', sem_dados: 'text-ink-3' }
@@ -240,6 +267,17 @@ function exportCsv() {
       >{{ nextInQueue ? `Emitir em sequência: abrir ${queue.indexOf(nextInQueue) + 1} de ${queue.length}` : `Todas as ${queue.length} abertas` }}</button>
     </div>
 
+    <div v-if="tab === 'sem_nota' && olistRows.length" class="card flex flex-wrap items-center gap-3 p-3 text-[12px]" data-test="olist-lote">
+      <span class="text-ink-2">Agência e Flex: emita a nota de devolução pelo Olist, referenciando a nota de venda. Você escolhe se o produto volta ao estoque.</span>
+      <button type="button" class="btn-link" data-test="olist-selecionar-todas" @click="selectAllOlist">
+        {{ olistSelected.size === olistRows.length ? 'Limpar seleção' : `Selecionar todas de Agência e Flex (${olistRows.length})` }}
+      </button>
+      <button
+        v-if="olistQueue.length" type="button" class="btn-primary ml-auto h-8 px-3 text-[12px]" data-test="olist-emitir-lote"
+        @click="olistDialog = olistQueue.map((r) => r.claim_id)"
+      >Emitir {{ olistQueue.length }} {{ olistQueue.length === 1 ? 'nota' : 'notas' }} no Olist</button>
+    </div>
+
     <p v-if="loading && !data" class="card p-6 text-center text-ink-3">Carregando…</p>
     <p v-else-if="data && !rows.length" class="card p-6 text-center text-ink-3">Nenhuma devolução nesta guia no período.</p>
 
@@ -309,6 +347,23 @@ function exportCsv() {
                       v-if="r.return_invoice.emit_link" :href="r.return_invoice.emit_link" target="_blank" rel="noopener"
                       class="btn-primary mt-1 flex h-7 w-fit items-center px-2 text-[11px]" data-test="emitir-nota" @click="emitClicked(r)"
                     >Emitir nota</a>
+                    <template v-if="r.return_invoice.olist">
+                      <span v-if="r.return_invoice.olist.emission?.status === 'processando'" class="block text-[11px] font-semibold text-primary" data-test="olist-emitindo">Emitindo no Olist…</span>
+                      <template v-else-if="r.return_invoice.olist.available">
+                        <span
+                          v-if="r.return_invoice.olist.emission?.status === 'erro'" class="block text-[11px] text-warning"
+                          :title="r.return_invoice.olist.emission.error ?? ''" data-test="olist-erro"
+                        >a última emissão falhou</span>
+                        <button
+                          type="button" class="btn-primary mt-1 flex h-7 w-fit items-center px-2 text-[11px]" data-test="olist-emitir"
+                          @click="olistDialog = [r.claim_id]"
+                        >{{ r.return_invoice.olist.emission?.status === 'erro' ? 'Tentar de novo' : 'Emitir nota' }}</button>
+                        <label v-if="tab === 'sem_nota'" class="mt-1 flex items-center gap-1 text-[11px] text-ink-3">
+                          <input type="checkbox" :checked="olistSelected.has(r.claim_id)" data-test="olist-selecionar" @change="toggleOlist(r.claim_id)" /> em lote
+                        </label>
+                      </template>
+                      <span v-else class="block text-[11px] text-ink-3" data-test="olist-sem-token">para emitir pelo Olist, salve o token v2 em Configurações › ERP</span>
+                    </template>
                     <label v-if="tab === 'sem_nota' && r.return_invoice.emit_link" class="mt-1 flex items-center gap-1 text-[11px] text-ink-3">
                       <input type="checkbox" :checked="selected.has(r.claim_id)" data-test="selecionar-emitir" @change="toggleSelect(r.claim_id)" /> em sequência
                     </label>
@@ -355,5 +410,6 @@ function exportCsv() {
         </tbody>
       </table>
     </div>
+    <OlistReturnDialog v-if="olistDialog && session.selectedAccountId" :account-id="session.selectedAccountId" :claim-ids="olistDialog" @close="closeOlist" />
   </div>
 </template>

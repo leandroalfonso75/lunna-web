@@ -74,4 +74,25 @@ describe('ReturnsPanel', () => {
     expect(w.text()).toContain('ainda não encontrada · confere de novo a cada 30 min')
     w.unmount()
   })
+
+  it('Agência e Flex: emitir pelo Olist (um a um ou em lote); emitindo e falha aparecem na linha; sem token, o aviso', async () => {
+    const olist = (id: number, extra: Record<string, unknown> = {}) =>
+      row(id, { state: 'sem_nota', label: 'SEM NOTA', emit_link: null, olist: { available: true, emission: null, ...extra } })
+    const w = await openSemNota([olist(1), olist(2, { emission: { status: 'processando' } }), olist(3, { emission: { status: 'erro', error: 'CFOP' } }),
+      row(4, { state: 'sem_nota', label: 'SEM NOTA', emit_link: null, olist: { available: false, emission: null } })])
+    expect(w.find('[data-test="emitir-sequencia"]').exists()).toBe(false) // nenhuma do Full
+    expect(w.findAll('[data-test="olist-emitir"]').map((b) => b.text())).toEqual(['Emitir nota', 'Tentar de novo'])
+    expect(w.get('[data-test="olist-emitindo"]').text()).toBe('Emitindo no Olist…')
+    expect(w.get('[data-test="olist-erro"]').text()).toBe('a última emissão falhou')
+    expect(w.get('[data-test="olist-sem-token"]').text()).toContain('token v2')
+
+    await w.get('[data-test="olist-selecionar-todas"]').trigger('click')
+    expect(w.get('[data-test="olist-emitir-lote"]').text()).toBe('Emitir 2 notas no Olist') // a que está emitindo fica de fora
+    api.mockResolvedValue({ nature: { id: null, name: 'Devolução de venda', source: 'padrão' }, claims: [] })
+    await w.get('[data-test="olist-emitir-lote"]').trigger('click')
+    await flushPromises()
+    expect(api).toHaveBeenCalledWith('/api/claims/olist_return_invoices/preview', expect.objectContaining({ body: { claim_ids: [1, 3] } }))
+    expect(w.find('[data-test="olist-devolucao-dialog"]').exists()).toBe(true)
+    w.unmount()
+  })
 })

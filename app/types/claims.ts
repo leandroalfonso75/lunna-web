@@ -170,6 +170,55 @@ export interface ReturnInvoice {
   watch_at?: string | null
   /** número da nota, sem a série ("026382") */
   number?: string
+  /** Agência/Flex: emitir a nota de devolução pelo Olist (só fora do Full) */
+  olist?: { available: boolean; emission: OlistReturnEmission | null } | null
+}
+
+/** Nota de devolução emitida pelo Lunna no Olist (22/12/2026). */
+export interface OlistReturnEmission {
+  id: string
+  status: 'processando' | 'emitida' | 'erro'
+  restock: boolean
+  number: string | null
+  serie: string | null
+  access_key: string | null
+  sefaz_status: string | null
+  link: string | null
+  cfop: string | null
+  sale_number: string | null
+  sale_serie: string | null
+  /** mantido = o produto volta para venda; estornado = avariado; sem_lancamento = não havia entrada para estornar */
+  stock_status: 'mantido' | 'estornado' | 'sem_lancamento' | 'erro' | null
+  amount: number | null
+  error: string | null
+  at: string
+}
+
+export interface OlistReturnPreviewClaim {
+  claim_id: number
+  order_id: number | null
+  buyer: string | null
+  reason: string | null
+  suggestion: { restock: boolean; why: string }
+  emission: OlistReturnEmission | null
+  sale_invoice?: { id: number; number: string; serie: string; key: string | null; status: string; cancelled: boolean; date: string | null }
+  items?: { codigo: string; descricao: string; quantidade: number; valor_unitario: number }[]
+  total?: number
+  cfop?: string | null
+  problems: string[]
+  ready: boolean
+}
+
+export interface OlistReturnPreview {
+  nature: { id: number | null; name: string; source: string }
+  claims: OlistReturnPreviewClaim[]
+}
+
+export interface OlistReturnResult {
+  claim_id: number
+  ok: boolean
+  message: string
+  emission?: OlistReturnEmission
 }
 
 export interface ReturnCostItem {
