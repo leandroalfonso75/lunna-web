@@ -83,6 +83,51 @@ async function disconnect() {
   }
 }
 
+/**
+ * Token da API v2 do Olist (pedido do usuário em 22/12/2026): a API que o Lunna usa (v3) não cria notas fiscais; a v2
+ * cria a nota de devolução das vendas da Agência e do Flex. Só administradores; o token é testado antes de gravar e
+ * nunca volta para a tela (só os 4 últimos caracteres).
+ */
+const v2Token = ref('')
+const v2Busy = ref<'' | 'save' | 'test' | 'remove'>('')
+async function saveV2() {
+  v2Busy.value = 'save'
+  try {
+    await props.settingsApi.saveOlistApiV2Token(v2Token.value)
+    v2Token.value = ''
+    toast.success('Token da API v2 testado e salvo.')
+    await load()
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível salvar o token agora.'))
+  } finally {
+    v2Busy.value = ''
+  }
+}
+async function testV2() {
+  v2Busy.value = 'test'
+  try {
+    await props.settingsApi.testOlistApiV2Token()
+    toast.success('O Olist aceitou o token.')
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível testar o token agora.'))
+  } finally {
+    v2Busy.value = ''
+    await load()
+  }
+}
+async function removeV2() {
+  v2Busy.value = 'remove'
+  try {
+    await props.settingsApi.removeOlistApiV2Token()
+    toast.success('Token da API v2 removido.')
+    await load()
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível remover o token agora.'))
+  } finally {
+    v2Busy.value = ''
+  }
+}
+
 function syncLabel(provider: ErpProvider): string {
   const run = provider.connection?.last_sync
   if (!run) return 'Ainda sem atualização.'
@@ -153,6 +198,38 @@ function syncLabel(provider: ErpProvider): string {
               · {{ int(provider.connection.products_count ?? 0) }} produtos no Lunna
             </p>
             <p>{{ syncLabel(provider) }}</p>
+          </div>
+
+          <div v-if="provider.key === 'olist' && provider.connection.connected" class="space-y-2 border-t border-line pt-3" data-test="olist-api-v2">
+            <p class="text-[15px] font-semibold text-ink">Token da API v2 do Olist (notas de devolução)</p>
+            <p class="text-[13px] text-ink-3">
+              Usado só para emitir a nota de devolução das vendas da Agência e do Flex. Gere o token no Olist e cole aqui.
+              Só administradores. O token fica cifrado e não é mostrado de novo.
+            </p>
+            <p v-if="provider.connection.api_v2?.saved" class="text-[13px]" data-test="olist-api-v2-salvo">
+              <span :class="provider.connection.api_v2.status === 'error' ? 'text-danger' : 'text-success'">
+                {{ provider.connection.api_v2.status === 'error' ? 'Recusado pelo Olist no último teste' : 'Salvo' }}:
+              </span>
+              <span class="text-ink" data-numeric>••••{{ provider.connection.api_v2.hint }}</span>
+              <template v-if="provider.connection.api_v2.account"> · {{ provider.connection.api_v2.account }}</template>
+              <template v-if="provider.connection.api_v2.checked_at"> · testado em {{ dateTimeShort(provider.connection.api_v2.checked_at) }}</template>
+            </p>
+            <form class="flex flex-wrap items-center gap-2" @submit.prevent="saveV2">
+              <input
+                v-model="v2Token" type="password" autocomplete="off" class="input h-9 w-80 max-w-full"
+                :placeholder="provider.connection.api_v2?.saved ? 'Colar um novo token para trocar' : 'Colar o token da API v2'"
+                aria-label="Token da API v2 do Olist" data-test="olist-api-v2-campo"
+              />
+              <button type="submit" class="btn-primary h-9" :disabled="!v2Token.trim() || v2Busy !== ''" data-test="olist-api-v2-salvar">
+                {{ v2Busy === 'save' ? 'Testando...' : 'Testar e salvar' }}
+              </button>
+              <template v-if="provider.connection.api_v2?.saved">
+                <button type="button" class="btn-secondary h-9" :disabled="v2Busy !== ''" data-test="olist-api-v2-testar" @click="testV2">
+                  {{ v2Busy === 'test' ? 'Testando...' : 'Testar' }}
+                </button>
+                <button type="button" class="text-[13px] font-semibold text-danger hover:underline" :disabled="v2Busy !== ''" data-test="olist-api-v2-remover" @click="removeV2">Remover</button>
+              </template>
+            </form>
           </div>
 
           <div class="flex flex-wrap items-center gap-4 border-t border-line pt-3">
