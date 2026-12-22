@@ -3,6 +3,8 @@ export interface ClaimOrder {
   order_id: number
   buyer_nickname: string | null
   buyer_name: string | null
+  /** cidade/UF do comprador (21/12/2026) */
+  buyer_city?: string | null
   total: number | null
   date_created: string | null
   status: string | null
@@ -78,9 +80,13 @@ export interface ClaimDetail extends ClaimRow {
   detail: Record<string, unknown>
   players: { role: string; role_label: string; type: string; user_id: number }[]
   messages: ClaimMessage[]
-  status_history: { date: string; stage: string; status: string; change_by: string }[]
-  actions_history: { action_name: string; player_role: string; claim_stage: string; claim_status: string; date_created: string; action_reason_id: string | null }[]
-  expected_resolutions: { player_role: string; expected_resolution: string; label: string; status: string; date_created: string; details: unknown[] }[]
+  /** text: a linha já em português (21/12/2026), ex.: "Mediação aberta pelo comprador" */
+  status_history: { date: string; stage: string; status: string; change_by: string; text?: string }[]
+  actions_history: { action_name: string; player_role: string; claim_stage: string; claim_status: string; date_created: string; action_reason_id: string | null; text?: string }[]
+  expected_resolutions: { player_role: string; expected_resolution: string; label: string; status: string; date_created: string; details: unknown[]; by_label?: string | null; status_label?: string }[]
+  /** a devolução em linhas legíveis; o JSON fica em "Dados completos" */
+  evidences_text?: string[]; detail_errors_text?: string[]
+  devolution_summary?: { label: string; value?: string | null; date?: string }[]
   evidences: Record<string, unknown>[]
   changes: Record<string, unknown>[]
   reputation: Record<string, unknown>
