@@ -267,7 +267,7 @@ function exportCsv() {
       >{{ nextInQueue ? `Emitir em sequência: abrir ${queue.indexOf(nextInQueue) + 1} de ${queue.length}` : `Todas as ${queue.length} abertas` }}</button>
     </div>
 
-    <div v-if="tab === 'sem_nota' && olistRows.length" class="card flex flex-wrap items-center gap-3 p-3 text-[12px]" data-test="olist-lote">
+    <div v-if="tab === 'sem_nota' && olistRows.length" class="card sticky top-[72px] z-20 flex flex-wrap items-center gap-3 p-3 text-[12px]" data-test="olist-lote">
       <span class="text-ink-2">Agência e Flex: emita a nota de devolução pelo Olist, referenciando a nota de venda. Você escolhe se o produto volta ao estoque.</span>
       <button type="button" class="btn-link" data-test="olist-selecionar-todas" @click="selectAllOlist">
         {{ olistSelected.size === olistRows.length ? 'Limpar seleção' : `Selecionar todas de Agência e Flex (${olistRows.length})` }}

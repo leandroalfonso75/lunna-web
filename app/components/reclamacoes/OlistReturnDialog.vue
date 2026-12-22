@@ -174,8 +174,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
           <ul class="mt-3 space-y-2">
             <li v-for="c in ready" :key="c.claim_id" class="rounded-[10px] border border-line px-3 py-2 text-[13px]" data-test="olist-dev-linha">
-              <div class="flex flex-wrap items-start justify-between gap-2">
-                <div class="min-w-0">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0 flex-1">
                   <p class="font-semibold text-ink">Venda #{{ c.order_id }}<template v-if="c.buyer"> · {{ c.buyer }}</template></p>
                   <p class="text-ink-3">
                     Nota de venda nº {{ c.sale_invoice?.number }}-{{ c.sale_invoice?.serie }} · CFOP {{ c.cfop }} · {{ brl(c.total ?? 0) }}
