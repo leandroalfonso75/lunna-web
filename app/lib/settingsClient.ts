@@ -28,6 +28,8 @@ export interface ErpConnection {
   connected_by?: string | null
   products_count?: number
   costs?: { status: 'ok' | 'forbidden' | 'error' | null; checked_at: string | null }
+  /** Token da API v2 do Olist (notas de devolução): nunca volta para a tela, só os 4 últimos caracteres. */
+  api_v2?: { saved: boolean; hint: string | null; status: 'ok' | 'error' | null; account: string | null; checked_at: string | null }
   last_sync?: {
     status: 'running' | 'success' | 'failed'
     products_count: number | null
@@ -131,6 +133,19 @@ export function createSettingsClient(api: ApiFn) {
     /** Só administradores: apaga a conexão (os produtos já lidos ficam no Lunna). */
     disconnectOlist(): Promise<void> {
       return api('/api/olist', { method: 'DELETE' })
+    },
+
+    /** Só administradores: token da API v2 do Olist, testado antes de gravar (notas de devolução). */
+    saveOlistApiV2Token(token: string): Promise<{ olist: ErpConnection }> {
+      return api('/api/olist/api_v2_token', { method: 'PUT', body: { token } })
+    },
+
+    testOlistApiV2Token(): Promise<{ olist: ErpConnection }> {
+      return api('/api/olist/api_v2_token/test', { method: 'POST' })
+    },
+
+    removeOlistApiV2Token(): Promise<void> {
+      return api('/api/olist/api_v2_token', { method: 'DELETE' })
     },
 
     listSyncRuns(accountId: string, limit = 20): Promise<{ runs: SyncRun[] }> {

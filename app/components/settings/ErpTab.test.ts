@@ -20,7 +20,10 @@ function mountTab(providers: ErpProvider[], olistResult: string | null = null) {
     listErpProviders: vi.fn().mockResolvedValue({ providers }),
     authorizeOlist: vi.fn().mockResolvedValue({ url: 'https://accounts.tiny.com.br/auth?state=x' }),
     syncOlist: vi.fn().mockResolvedValue({ already_running: false }),
-    disconnectOlist: vi.fn().mockResolvedValue(undefined)
+    disconnectOlist: vi.fn().mockResolvedValue(undefined),
+    saveOlistApiV2Token: vi.fn().mockResolvedValue({ olist: {} }),
+    testOlistApiV2Token: vi.fn().mockResolvedValue({ olist: {} }),
+    removeOlistApiV2Token: vi.fn().mockResolvedValue(undefined)
   }
   const wrapper = mount(ErpTab, { props: { settingsApi: settingsApi as unknown as SettingsClient, olistResult } })
   return { wrapper, settingsApi }
@@ -89,5 +92,23 @@ describe('ErpTab', () => {
     await flushPromises()
 
     expect(wrapper.get('[data-test="erp-banner"]').text()).toContain('Olist ERP conectado')
+  })
+  it('token da API v2: campo protegido, testar e salvar; depois só os 4 últimos caracteres', async () => {
+    const { wrapper, settingsApi } = mountTab(olist({ configured: true, connected: true, status: 'active', api_v2: { saved: false, hint: null, status: null, account: null, checked_at: null } }))
+    await flushPromises()
+    const campo = wrapper.get('[data-test="olist-api-v2-campo"]')
+    expect(campo.attributes('type')).toBe('password')
+    expect(wrapper.find('[data-test="olist-api-v2-salvo"]').exists()).toBe(false)
+    await campo.setValue('abcd1234wxyz')
+    await wrapper.get('[data-test="olist-api-v2"] form').trigger('submit')
+    await flushPromises()
+    expect(settingsApi.saveOlistApiV2Token).toHaveBeenCalledWith('abcd1234wxyz')
+    expect((wrapper.get('[data-test="olist-api-v2-campo"]').element as HTMLInputElement).value).toBe('')
+
+    const saved = mountTab(olist({ configured: true, connected: true, status: 'active', api_v2: { saved: true, hint: 'wxyz', status: 'ok', account: 'Loja Teste', checked_at: '2026-12-22T04:20:00Z' } }))
+    await flushPromises()
+    expect(saved.wrapper.get('[data-test="olist-api-v2-salvo"]').text()).toContain('••••wxyz · Loja Teste')
+    await saved.wrapper.get('[data-test="olist-api-v2-testar"]').trigger('click')
+    expect(saved.settingsApi.testOlistApiV2Token).toHaveBeenCalled()
   })
 })
