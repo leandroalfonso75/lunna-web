@@ -200,7 +200,7 @@ function syncLabel(provider: ErpProvider): string {
             <p>{{ syncLabel(provider) }}</p>
           </div>
 
-          <div v-if="provider.key === 'olist' && provider.connection.connected" class="space-y-2 border-t border-line pt-3" data-test="olist-api-v2">
+          <div v-if="provider.key === 'olist' && provider.connection.status" class="space-y-2 border-t border-line pt-3" data-test="olist-api-v2">
             <p class="text-[15px] font-semibold text-ink">Token da API v2 do Olist (notas de devolução)</p>
             <p class="text-[13px] text-ink-3">
               Usado só para emitir a nota de devolução das vendas da Agência e do Flex. Gere o token no Olist e cole aqui.
