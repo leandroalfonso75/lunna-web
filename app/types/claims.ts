@@ -165,6 +165,11 @@ export interface ReturnInvoice {
   issued_at?: string | null
   emit_link?: string | null
   checked_at?: string | null
+  /** clique em "emitir nota": o Lunna confere a nota 1, 3, 5 e 10 minutos depois */
+  watching?: boolean
+  watch_at?: string | null
+  /** número da nota, sem a série ("026382") */
+  number?: string
 }
 
 export interface ReturnCostItem {
