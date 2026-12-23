@@ -4,7 +4,7 @@
  * (Créditos para imagens com IA). Mudou no Painel, mude aqui.
  */
 export const DEMO_MESSAGE = 'Olá! Quero agendar uma demonstração do Lunna.'
-export const FOUNDER_MESSAGE = 'Olá! Quero ser cliente fundador do Lunna.'
+export const FOUNDER_MESSAGE = 'Olá! Quero ser Cliente Colaborador do Lunna.'
 export const WAITLIST_MESSAGE = 'Quero entrar na lista de espera do Lunna'
 
 /** Link do WhatsApp com a mensagem pronta. Sem número configurado, o WhatsApp abre para escolher o contato. */
@@ -15,17 +15,16 @@ export function whatsappLink(number: string | undefined | null, text: string): s
 }
 
 export interface LandingPlan {
-  key: string; name: string; sales: string; monthly: number; annual: number; founder: number; texts: number; note?: string
+  key: string; name: string; sales: string; monthly: number; annual: number; founder: number; texts: number; accounts: number; note?: string
 }
 
 export const PLANS: LandingPlan[] = [
-  { key: 'inicio', name: 'Início', sales: 'até 500 vendas por mês', monthly: 147, annual: 1470, founder: 1176, texts: 150 },
-  { key: 'crescimento', name: 'Crescimento', sales: 'até 2.500 vendas por mês', monthly: 297, annual: 2970, founder: 2376, texts: 500, note: 'Para quem investe em Ads' },
-  { key: 'escala', name: 'Escala', sales: 'até 10.000 vendas por mês', monthly: 497, annual: 4970, founder: 3976, texts: 1000 }
+  { key: 'inicio', name: 'Início', sales: 'até 500 vendas por mês', monthly: 147, annual: 1470, founder: 1176, texts: 300, accounts: 1 },
+  { key: 'crescimento', name: 'Crescimento', sales: 'até 2.500 vendas por mês', monthly: 297, annual: 2970, founder: 2376, texts: 1000, accounts: 3, note: 'Para quem investe em Ads' },
+  { key: 'escala', name: 'Escala', sales: 'até 10.000 vendas por mês', monthly: 497, annual: 4970, founder: 3976, texts: 2000, accounts: 6 }
 ]
 
 export const PLAN_INCLUDES = [
-  '1 conta do Mercado Livre',
   'Todas as funções',
   'IA de texto incluída, sem contratar nada à parte',
   'Suporte por WhatsApp e e-mail em dias úteis'
@@ -38,10 +37,9 @@ export const IMAGE_PACKS = [
   { credits: 50, price: 75 },
   { credits: 100, price: 145 }
 ]
-/** Imagens não vêm no plano nem no teste (contrato, 1.6): só os pacotes. Validade dos créditos (Painel do Lunna). */
+/** Créditos de bônus (decisão do dono, 23/12/2026): mensal 20 por mês, anual 240, teste 5; validade de 12 meses. */
 export const IMAGE_VALIDITY_MONTHS = 12
-
-export const FOUNDER_DEADLINE = '31/01/2027'
+export const CREDIT_BONUS = { monthly: 20, annual: 240, trial: 5, graceDays: 7 }
 
 export function money(v: number, cents = false): string {
   return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 })
