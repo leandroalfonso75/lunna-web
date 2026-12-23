@@ -24,4 +24,5 @@ withDefaults(defineProps<{ src: string; alt: string; width: number; height: numb
   position: absolute; right: 10px; bottom: 10px; border-radius: 9999px; padding: 3px 10px; font-size: 11px; font-weight: 600;
   color: #4a5068; background: rgba(255, 255, 255, 0.92); border: 1px solid #dfe2ee; backdrop-filter: blur(4px);
 }
+@media (max-width: 639px) { .screen-badge { right: 6px; bottom: 6px; padding: 2px 8px; font-size: 10px; } .screen-bar { padding: 6px 10px; } .screen-bar span { width: 7px; height: 7px; } }
 </style>

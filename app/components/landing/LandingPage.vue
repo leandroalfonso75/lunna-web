@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
-  ArrowRightIcon, Bars3Icon, CheckIcon, ChevronDownIcon, FingerPrintIcon, HandRaisedIcon, LockClosedIcon,
-  ShieldCheckIcon, XMarkIcon
+  ArrowRightIcon, ArrowUturnLeftIcon, ArrowsPointingOutIcon, Bars3Icon, CheckIcon, ChevronDownIcon, ClockIcon, FingerPrintIcon,
+  HandRaisedIcon, LockClosedIcon, ShieldCheckIcon, SparklesIcon, XMarkIcon
 } from '@heroicons/vue/24/outline'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ScreenFrame from './ScreenFrame.vue'
@@ -42,6 +42,7 @@ const scrolled = ref(false)
 const hero = ref<HTMLElement | null>(null)
 let heroObserver: IntersectionObserver | null = null
 let revealObserver: IntersectionObserver | null = null
+let groupObserver: IntersectionObserver | null = null
 function onScroll() { scrolled.value = window.scrollY > 8 }
 
 onMounted(() => {
@@ -56,11 +57,18 @@ onMounted(() => {
     for (const e of entries) if (e.isIntersecting) { e.target.classList.add('is-in'); revealObserver?.unobserve(e.target) }
   }, { rootMargin: '0px 0px -8% 0px' })
   document.querySelectorAll('.lp [data-reveal]').forEach((el) => revealObserver?.observe(el))
+  groupObserver = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) currentGroup.value = e.target.id
+  }, { rootMargin: '-45% 0px -50% 0px' })
+  document.querySelectorAll('.lp .group-row').forEach((el) => groupObserver?.observe(el))
+  window.addEventListener('keydown', onKey)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', onScroll)
   heroObserver?.disconnect()
   revealObserver?.disconnect()
+  groupObserver?.disconnect()
+  window.removeEventListener('keydown', onKey)
 })
 
 const NAV = [
@@ -78,57 +86,68 @@ const TRUST = [
 ]
 
 // --- funções por grupo (só o que está pronto no sistema em 23/12/2026) ------------------------------------------------
-const GROUPS = [
+// Cada item troca a tela ao lado (no celular, abre como sanfona). Recortes focados, com dados fictícios.
+type Shot = { src: string; alt: string; width: number; height: number }
+type Item = { title: string; line: string; shot: Shot }
+const T = (name: string, alt: string, width: number, height: number): Shot => ({ src: `/landing/telas/${name}.webp`, alt, width, height })
+const GROUPS: { id: string; label: string; title: string; lead: string; items: Item[] }[] = [
   {
     id: 'operacao', label: 'Operação', title: 'Sua conta inteira, do anúncio ao lucro', lead: 'Veja o dia e cada venda com a conta fechada.',
     items: [
-      'Visão geral do dia e dos últimos 7 dias, com alertas',
-      'Lucro por anúncio antes e depois de Ads',
-      'A conta do lucro de cada venda: tarifa, frete, imposto e custo',
-      'Custos e kits lidos do Olist, ou cadastrados por você',
-      'Calculadora de preços com Clássico e Premium lado a lado'
-    ],
-    shot: { src: '/landing/operacao.webp', alt: 'Tela de Vendas do Lunna com a conta do lucro de uma venda', width: 1600, height: 1122 }
+      { title: 'O que precisa de você hoje', line: 'Alertas do dia, do mais urgente ao que pode esperar.', shot: T('op-atencao', 'Lista Precisa da sua atenção na Visão geral do Lunna', 1578, 620) },
+      { title: 'Resumo do período', line: 'Faturamento, pedidos, ticket médio, lucro pós Ads e investimento em Ads.', shot: T('op-resumo', 'Indicadores do período na Visão geral do Lunna', 1600, 754) },
+      { title: 'Lucro por anúncio', line: 'Custo, comissão, frete, imposto e lucro antes e depois de Ads, em cada anúncio.', shot: T('op-anuncios', 'Tabela de anúncios do Lunna com as colunas de custo e lucro', 1600, 592) },
+      { title: 'A conta do lucro das vendas', line: 'Tarifa, frete, imposto, custo do produto e Ads somados no período.', shot: T('op-vendas', 'Resumo das vendas do Lunna com faturamento, tarifas, custos e lucro', 1600, 535) }
+    ]
   },
   {
     id: 'atendimento', label: 'Atendimento', title: 'Nada fica sem resposta', lead: 'O que espera por você aparece primeiro.',
     items: [
-      'Reclamações, perguntas e mensagens que aguardam você, num lugar só',
-      'Resposta sugerida por IA, com os dados do anúncio e o tom da sua loja',
-      'Devolução, reembolso e mediação resolvidos pelo Lunna, com confirmação',
-      'Assistente de contestação que sugere o texto',
-      'Custos de cada devolução, item por item'
-    ],
-    shot: { src: '/landing/atendimento.webp', alt: 'Tela de Perguntas do Lunna com a resposta sugerida pela IA', width: 1600, height: 1122 }
+      { title: 'Reclamações com prazo à vista', line: 'O que atender, o que está aberto e o que dá para contestar, com o prazo de cada uma.', shot: T('at-reclamacoes', 'Tela de Reclamações do Lunna com os cartões A atender, Abertas e Contestar', 1600, 1408) },
+      { title: 'Assistente de contestação', line: 'Junta as provas da venda e sugere o texto, com os pontos fracos do caso. Você revisa e envia.', shot: T('at-contestar', 'Assistente de contestação do Lunna com as provas reunidas e o texto sugerido', 1600, 786) },
+      { title: 'Mensagens pós-venda', line: 'Responda pelo Lunna com respostas padrão ou uma sugestão da IA, com anexos.', shot: T('at-mensagem', 'Conversa pós-venda no Lunna com a caixa de resposta e a sugestão por IA', 1578, 820) }
+    ]
   },
   {
     id: 'crescimento', label: 'Crescimento', title: 'Saiba o que mexer hoje', lead: 'Ads, promoções e anúncios com a margem na frente.',
     items: [
-      'Ads: "O que mexer agora", até 7 ações ordenadas pelo dinheiro em jogo, com passo a passo',
-      'Promoções: a melhor oferta pela sua margem real, com limites que você define',
-      'Rotina automática de promoções, que começa desligada e só age dentro dos seus limites',
-      'Curva ABC com o que fazer para vender mais',
-      'Títulos, ficha técnica e fotos com IA'
-    ],
-    shot: { src: '/landing/crescimento.webp', alt: 'Análise de Ads do Lunna com a lista do que mexer agora', width: 1600, height: 1122 }
+      { title: 'Ads: o que mexer agora', line: 'Ações ordenadas pelo dinheiro em jogo, com o motivo e o passo a passo.', shot: T('cr-ads', 'Ação de Ads no Lunna com o que está acontecendo e o que fazer', 1510, 860) },
+      { title: 'Promoções pela margem real', line: 'A oferta de hoje com o lucro por unidade, já descontado o Ads.', shot: T('cr-promo', 'Oferta de hoje de um anúncio no Lunna com o lucro real por unidade', 1510, 724) },
+      { title: 'Limites que você define', line: 'Margem mínima e máxima por anúncio ou por SKU. A rotina automática começa desligada.', shot: T('cr-limites', 'Limites de margem de um anúncio no Lunna', 1510, 1044) },
+      { title: 'Curva ABC', line: 'Quem traz o faturamento, com visitas, vendas e conversão de cada anúncio.', shot: T('cr-abc', 'Curva ABC do Lunna com as curvas A, B e C e a lista de anúncios', 1600, 1690) }
+    ]
   },
   {
     id: 'gestao', label: 'Gestão', title: 'O mês fechado, sem planilha', lead: 'Do faturamento ao resultado.',
     items: [
-      'DRE linha a linha, comparado ao período anterior',
-      'Conciliação com o extrato do Mercado Livre',
-      'Despesas operacionais aplicadas às vendas',
-      'Repasses do Mercado Pago',
-      'Administradores e membros, com permissão por seção'
-    ],
-    shot: { src: '/landing/gestao.webp', alt: 'DRE do mês no Financeiro do Lunna', width: 1600, height: 1122 }
+      { title: 'Indicadores do mês', line: 'Receita, lucro pós Ads, margens, TACOS e custo do Mercado Livre, comparados ao período anterior.', shot: T('ge-dre', 'Indicadores do Financeiro do Lunna comparados ao período anterior', 1578, 434) },
+      { title: 'DRE e despesas linha a linha', line: 'Cada despesa com o peso na receita e a variação, conferida com o extrato do Mercado Livre.', shot: T('ge-despesas', 'Despesas do período no Financeiro do Lunna', 1578, 1240) },
+      { title: 'Equipe com permissão', line: 'Administradores e membros, com acesso escolhido por seção.', shot: T('ge-usuarios', 'Usuários da empresa no Lunna', 1600, 563) }
+    ]
   }
 ]
 
+const activeItem = ref<Record<string, number>>(Object.fromEntries(GROUPS.map((g) => [g.id, 0])))
+const mobileOpen = ref<Record<string, number | null>>(Object.fromEntries(GROUPS.map((g) => [g.id, 0])))
+function pick(groupId: string, i: number) { activeItem.value = { ...activeItem.value, [groupId]: i } }
+function toggleMobile(groupId: string, i: number) { mobileOpen.value = { ...mobileOpen.value, [groupId]: mobileOpen.value[groupId] === i ? null : i } }
+const currentGroup = ref(GROUPS[0]?.id ?? 'operacao')
+
+// tela ampliada (Esc ou toque fecha)
+const zoom = ref<Shot | null>(null)
+function openZoom(s: Shot) { zoom.value = s }
+function onKey(e: KeyboardEvent) { if (e.key === 'Escape') zoom.value = null }
+
 const STEPS = [
-  { n: 1, title: 'Conectar', text: 'Você autoriza o Lunna no próprio Mercado Livre e, se usar, no Olist. Sem passar senha.' },
-  { n: 2, title: 'Conferir custos', text: 'Juntos, conferimos custos, imposto e despesas, para a conta do lucro fechar.' },
-  { n: 3, title: 'Usar', text: 'Uma aula de 1 hora e três ações para fazer na primeira semana.' }
+  { n: 1, title: 'Conectar', text: 'Você autoriza o Lunna no próprio Mercado Livre e, se usar, no Olist. Sem passar senha.', chips: ['Mercado Livre', 'Olist (opcional)'] },
+  { n: 2, title: 'Conferir custos', text: 'Juntos, conferimos custos, imposto e despesas, para a conta do lucro fechar.', chips: [] },
+  { n: 3, title: 'Usar', text: 'Uma aula de 1 hora e três ações para fazer na primeira semana.', chips: [] }
+]
+
+const GUARANTEE = [
+  { icon: SparklesIcon, title: 'Implantação com a gente', text: `${money(497)} no mensal e inclusa no anual: conexões, conferência de custos e impostos e uma aula de 1 hora.` },
+  { icon: ClockIcon, title: '15 dias de teste, sem cartão', text: 'Depois da demonstração, com todas as funções. O teste termina sozinho.' },
+  { icon: ArrowUturnLeftIcon, title: '7 dias para desistir', text: 'Depois de contratar, você desiste e recebe de volta tudo o que pagou.' }
 ]
 
 // --- planos ------------------------------------------------------------------------------------------------------------
@@ -161,7 +180,7 @@ const year = computed(() => new Date().getFullYear())
     <header class="topbar" :class="{ 'topbar-solid': scrolled || menuOpen }">
       <div class="wrap flex h-16 items-center justify-between gap-4">
         <a href="#topo" class="flex items-center gap-2" aria-label="Lunna, início">
-          <img src="/brand/lunna-logo.webp" alt="Lunna" width="112" height="32" class="h-8 w-auto" />
+          <img src="/brand/lunna-logo-h.webp" alt="Lunna" width="887" height="256" class="h-9 w-auto sm:h-10" />
         </a>
         <nav class="hidden items-center gap-7 lg:flex" aria-label="Seções">
           <a v-for="n in NAV" :key="n.href" :href="n.href" class="navlink">{{ n.label }}</a>
@@ -187,6 +206,7 @@ const year = computed(() => new Date().getFullYear())
       <!-- 1. PROMESSA -->
       <section id="topo" ref="hero" class="dark-band hero">
         <div class="moon" aria-hidden="true" />
+        <svg class="arc" viewBox="0 0 900 900" aria-hidden="true"><defs><linearGradient id="arco" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9d5ff" stop-opacity=".55" /><stop offset=".5" stop-color="#8ea6ff" stop-opacity=".12" /><stop offset="1" stop-color="#b9a3ff" stop-opacity="0" /></linearGradient></defs><circle cx="450" cy="450" r="449" fill="none" stroke="url(#arco)" stroke-width="1" /></svg>
         <svg class="crescent" viewBox="0 0 200 200" aria-hidden="true"><path d="M150 30a80 80 0 1 0 0 140a64 64 0 1 1 0-140Z" fill="none" stroke="url(#lua)" stroke-width="1.2" /><defs><linearGradient id="lua" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9fb4ff" stop-opacity=".9" /><stop offset="1" stop-color="#a78bfa" stop-opacity=".2" /></linearGradient></defs></svg>
         <div class="wrap relative pt-28 sm:pt-36">
           <div class="mx-auto max-w-5xl text-center">
@@ -202,10 +222,11 @@ const year = computed(() => new Date().getFullYear())
 
           <div class="hero-stage" data-reveal>
             <div class="hero-tilt">
-              <ScreenFrame src="/landing/hero.webp" alt="Visão geral do Lunna com vendas, faturamento e alertas do dia"   :width="1600" :height="1122" eager dark />
+              <ScreenFrame src="/landing/telas/hero.webp" alt="Visão geral do Lunna com os alertas do dia, faturamento, pedidos e lucro pós Ads" :width="1600" :height="1020" eager dark />
             </div>
-            <img src="/landing/card-oferta.webp" alt="Cartão do Lunna: oferta de hoje com o lucro real por unidade" width="700" height="220" class="float float-a" loading="eager" decoding="async" />
-            <img src="/landing/card-ads.webp" alt="Cartão do Lunna: ação de Ads com o dinheiro em jogo e o que está acontecendo" width="900" height="171" class="float float-b" loading="eager" decoding="async" />
+            <img src="/landing/telas/card-lucro.webp" alt="Cartão do Lunna: lucro pós Ads do período" width="492" height="330" class="float float-a" loading="eager" decoding="async" />
+            <img src="/landing/telas/card-ads.webp" alt="Cartão do Lunna: ação de Ads com o dinheiro em jogo e o que está acontecendo" width="1510" height="520" class="float float-b" loading="eager" decoding="async" />
+            <img src="/landing/telas/card-oferta.webp" alt="Cartão do Lunna: oferta de hoje com o lucro real por unidade" width="758" height="302" class="float float-c" loading="eager" decoding="async" />
           </div>
 
           <ul class="trust" aria-label="Segurança">
@@ -217,28 +238,58 @@ const year = computed(() => new Date().getFullYear())
 
       <!-- 2. FUNÇÕES -->
       <section id="funcoes" class="light-band">
-        <div class="wrap py-20 sm:py-28">
+        <nav class="subbar" aria-label="Grupos de funções">
+          <div class="wrap flex gap-1 overflow-x-auto py-2">
+            <a v-for="g in GROUPS" :key="g.id" :href="`#${g.id}`" class="pill" :class="{ 'pill-on': currentGroup === g.id }" :aria-current="currentGroup === g.id ? 'true' : undefined">{{ g.label }}</a>
+          </div>
+        </nav>
+        <div class="wrap py-20 sm:py-24">
           <div class="mx-auto max-w-2xl text-center" data-reveal>
             <p class="eyebrow">Funções</p>
             <h2 class="h2">Quatro frentes da sua operação, uma tela só</h2>
-            <p class="lead mt-4">Todas as funções estão em todos os planos.</p>
+            <p class="lead mt-4">Todas as funções estão em todos os planos. Toque em cada item para ver a tela.</p>
           </div>
-          <nav class="pills" aria-label="Grupos de funções">
-            <a v-for="g in GROUPS" :key="g.id" :href="`#${g.id}`" class="pill">{{ g.label }}</a>
-          </nav>
 
-          <div class="mt-6 space-y-24 sm:space-y-32">
-            <article v-for="(g, i) in GROUPS" :id="g.id" :key="g.id" class="group-row" :class="{ 'group-flip': i % 2 === 1 }">
-              <div class="group-text" data-reveal>
+          <div class="mt-16 space-y-24 sm:space-y-28">
+            <article v-for="g in GROUPS" :id="g.id" :key="g.id" class="group-row">
+              <div class="group-text">
                 <p class="eyebrow">{{ g.label }}</p>
                 <h3 class="h3">{{ g.title }}</h3>
                 <p class="lead mt-3">{{ g.lead }}</p>
-                <ul class="mt-6 space-y-3">
-                  <li v-for="it in g.items" :key="it" class="flex gap-3 text-[15px] leading-relaxed text-[#2b3050]"><CheckIcon class="mt-0.5 h-5 w-5 shrink-0 text-[#2d5bff]" aria-hidden="true" /><span>{{ it }}</span></li>
+
+                <!-- computador: itens que trocam a tela -->
+                <ul class="items-desk mt-6" role="list">
+                  <li v-for="(it, i) in g.items" :key="it.title">
+                    <button type="button" class="item" :class="{ 'item-on': activeItem[g.id] === i }" :aria-pressed="activeItem[g.id] === i" :data-test="`lp-item-${g.id}-${i}`" @click="pick(g.id, i)" @mouseenter="pick(g.id, i)" @focus="pick(g.id, i)">
+                      <span class="item-title">{{ it.title }}</span>
+                      <span class="item-line">{{ it.line }}</span>
+                    </button>
+                  </li>
+                </ul>
+
+                <!-- celular: sanfona com a tela dentro -->
+                <ul class="items-mob mt-6" role="list">
+                  <li v-for="(it, i) in g.items" :key="it.title" class="acc">
+                    <button type="button" class="acc-q" :aria-expanded="mobileOpen[g.id] === i" :aria-controls="`acc-${g.id}-${i}`" @click="toggleMobile(g.id, i)">
+                      <span>{{ it.title }}</span><ChevronDownIcon class="h-5 w-5 shrink-0 transition-transform" :class="{ 'rotate-180': mobileOpen[g.id] === i }" aria-hidden="true" />
+                    </button>
+                    <div v-show="mobileOpen[g.id] === i" :id="`acc-${g.id}-${i}`" class="acc-a">
+                      <p class="text-[15px] leading-relaxed text-[#4a5068]">{{ it.line }}</p>
+                      <button type="button" class="zoom-btn mt-3" :aria-label="`Ampliar a tela: ${it.title}`" @click="openZoom(it.shot)">
+                        <ScreenFrame v-bind="it.shot" />
+                      </button>
+                    </div>
+                  </li>
                 </ul>
               </div>
-              <div class="group-shot" data-reveal>
-                <ScreenFrame v-bind="g.shot" />
+
+              <div class="group-shot">
+                <button type="button" class="zoom-btn shot-box" :aria-label="`Ampliar a tela: ${g.items[activeItem[g.id] ?? 0]!.title}`" @click="openZoom(g.items[activeItem[g.id] ?? 0]!.shot)">
+                  <Transition name="swap" mode="out-in">
+                    <ScreenFrame :key="activeItem[g.id]" v-bind="g.items[activeItem[g.id] ?? 0]!.shot" />
+                  </Transition>
+                  <span class="zoom-hint"><ArrowsPointingOutIcon class="h-4 w-4" aria-hidden="true" /> Ampliar</span>
+                </button>
               </div>
             </article>
           </div>
@@ -254,9 +305,10 @@ const year = computed(() => new Date().getFullYear())
           </div>
           <ol class="steps">
             <li v-for="s in STEPS" :key="s.n" class="step" data-reveal>
-              <span class="step-n" aria-hidden="true">{{ s.n }}</span>
-              <h3 class="step-title"><span class="sr-only">Passo {{ s.n }}: </span>{{ s.title }}</h3>
+              <span class="step-n" aria-hidden="true">Dia {{ s.n }}</span>
+              <h3 class="step-title"><span class="sr-only">Dia {{ s.n }}: </span>{{ s.title }}</h3>
               <p class="mt-2 text-[15px] leading-relaxed text-[#4a5068]">{{ s.text }}</p>
+              <p v-if="s.chips.length" class="mt-4 flex flex-wrap gap-2"><span v-for="c in s.chips" :key="c" class="chip">{{ c }}</span></p>
             </li>
           </ol>
           <div class="mt-12 text-center" data-reveal>
@@ -297,10 +349,12 @@ const year = computed(() => new Date().getFullYear())
             </article>
           </div>
 
-          <div class="mt-6 grid gap-4 text-[14px] text-white/75 md:grid-cols-2" data-reveal>
-            <p class="info-dark"><strong class="text-white">Implantação:</strong> {{ money(497) }} no mensal e inclusa no anual. Cobre as conexões, a conferência de custos e impostos e uma aula de 1 hora.</p>
-            <p class="info-dark"><strong class="text-white">Garantia:</strong> 15 dias de teste, sem cartão, depois da demonstração. Depois de contratar, 7 dias para desistir e receber tudo de volta.</p>
-          </div>
+          <ul class="guarantee" data-reveal>
+            <li v-for="g in GUARANTEE" :key="g.title">
+              <span class="g-icon"><component :is="g.icon" class="h-5 w-5" aria-hidden="true" /></span>
+              <span><strong class="block text-[15px] text-white">{{ g.title }}</strong><span class="text-[14px] leading-relaxed text-white/70">{{ g.text }}</span></span>
+            </li>
+          </ul>
 
           <div class="mt-14 grid gap-6 lg:grid-cols-[1.15fr_1fr]">
             <article class="founder" data-reveal>
@@ -381,18 +435,23 @@ const year = computed(() => new Date().getFullYear())
       </section>
 
       <!-- fecho -->
-      <section class="dark-band">
-        <div class="moon moon-low" aria-hidden="true" />
-        <div class="wrap relative py-20 text-center sm:py-24">
-          <h2 class="h2 text-white" data-reveal>Veja o Lunna com a sua rotina. Em 20 minutos.</h2>
-          <div class="mt-8" data-reveal><a :href="demoLink" target="_blank" rel="noopener" class="cta cta-lg">Agendar demonstração <ArrowRightIcon class="h-5 w-5" aria-hidden="true" /></a></div>
+      <section class="dark-band closing">
+        <div class="moon moon-close" aria-hidden="true" />
+        <svg class="arc arc-close" viewBox="0 0 900 900" aria-hidden="true"><circle cx="450" cy="450" r="449" fill="none" stroke="url(#arco)" stroke-width="1" /></svg>
+        <div class="wrap relative py-24 text-center sm:py-32">
+          <h2 class="h-close" data-reveal>Veja o Lunna com a sua rotina. <span class="grad">Em 20 minutos.</span></h2>
+          <p class="lead-dark mx-auto mt-5 max-w-xl" data-reveal>Depois da demonstração, 15 dias de teste, sem cartão.</p>
+          <div class="mt-9 flex flex-col items-center justify-center gap-4 sm:flex-row" data-reveal>
+            <a :href="demoLink" target="_blank" rel="noopener" class="cta cta-lg" data-test="lp-cta-fecho">Agendar demonstração <ArrowRightIcon class="h-5 w-5" aria-hidden="true" /></a>
+            <NuxtLink to="/login" class="text-[15px] font-semibold text-white/80 underline-offset-4 hover:text-white hover:underline">Já é cliente? Entrar</NuxtLink>
+          </div>
         </div>
       </section>
     </main>
 
     <footer class="footer">
       <div class="wrap flex flex-col gap-6 py-10 md:flex-row md:items-start md:justify-between">
-        <img src="/brand/lunna-logo.webp" alt="Lunna" width="112" height="32" class="h-8 w-auto self-start" loading="lazy" />
+        <img src="/brand/lunna-logo-h.webp" alt="Lunna" width="887" height="256" class="h-10 w-auto self-start" loading="lazy" />
         <nav class="flex flex-wrap gap-x-6 gap-y-2 text-[14px]" aria-label="Rodapé">
           <NuxtLink to="/termos" class="foot-link">Termos</NuxtLink>
           <NuxtLink to="/privacidade" class="foot-link">Privacidade</NuxtLink>
@@ -404,6 +463,15 @@ const year = computed(() => new Date().getFullYear())
         <p class="mt-1">© {{ year }} Lunna</p>
       </div>
     </footer>
+
+    <!-- tela ampliada -->
+    <Teleport to="body">
+      <div v-if="zoom" class="lp-zoom" role="dialog" aria-modal="true" :aria-label="zoom.alt" data-test="lp-zoom" @click="zoom = null">
+        <button type="button" class="lp-zoom-close" aria-label="Fechar" @click.stop="zoom = null"><XMarkIcon class="h-6 w-6" aria-hidden="true" /></button>
+        <img :src="zoom.src" :alt="zoom.alt" :width="zoom.width" :height="zoom.height" class="lp-zoom-img" />
+        <p class="lp-zoom-tip">Dados fictícios de demonstração · Esc ou toque para fechar</p>
+      </div>
+    </Teleport>
 
     <!-- celular: botão fixo embaixo depois que o topo sai da tela -->
     <div class="mobile-cta lg:hidden" :class="{ 'mobile-cta-on': pastHero }" :aria-hidden="!pastHero">
@@ -422,7 +490,7 @@ const year = computed(() => new Date().getFullYear())
 
 /* títulos */
 .h1, .h2, .h3, .plan-name, .plan-price, .step-n, .step-title, .fit-title { font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif; letter-spacing: -0.02em; }
-.h1 { margin-top: 18px; font-size: clamp(38px, 5.4vw, 68px); line-height: 1.02; font-weight: 700; color: #fff; }
+.h1 { margin-top: 18px; font-size: clamp(36px, 4.8vw, 62px); line-height: 1.02; font-weight: 700; color: #fff; }
 .h2 { margin-top: 10px; font-size: clamp(30px, 4vw, 46px); line-height: 1.08; font-weight: 700; color: var(--ink); }
 .h3 { margin-top: 8px; font-size: clamp(26px, 3vw, 36px); line-height: 1.1; font-weight: 700; color: var(--ink); }
 .grad { background: linear-gradient(92deg, #c9d5ff 0%, #8ea6ff 45%, #b9a3ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -434,14 +502,14 @@ const year = computed(() => new Date().getFullYear())
 /* botões */
 .cta { display: inline-flex; align-items: center; gap: 8px; border-radius: 12px; background: var(--blue); color: #fff; font-weight: 600; font-size: 15px; padding: 11px 18px; box-shadow: 0 8px 24px -8px rgba(45, 91, 255, 0.6); transition: background .2s, transform .2s; }
 .cta:hover { background: var(--blue-2); transform: translateY(-1px); }
-.cta-sm { padding: 8px 14px; font-size: 14px; border-radius: 10px; }
+.cta-sm { padding: 8px 14px; min-height: 44px; font-size: 14px; border-radius: 10px; }
 .cta-lg { padding: 14px 24px; font-size: 16px; }
 .ghost-dark { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; color: #fff; font-weight: 600; border: 1px solid rgba(255, 255, 255, 0.24); background: rgba(255, 255, 255, 0.04); padding: 11px 18px; transition: background .2s, border-color .2s; }
 .ghost-dark:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.4); }
 
 /* barra superior */
 .topbar { position: fixed; inset: 0 0 auto 0; z-index: 50; color: #fff; transition: background .25s, border-color .25s; border-bottom: 1px solid transparent; }
-.topbar-solid { background: rgba(7, 11, 31, 0.78); backdrop-filter: saturate(140%) blur(14px); -webkit-backdrop-filter: saturate(140%) blur(14px); border-bottom-color: rgba(255, 255, 255, 0.08); }
+.topbar-solid { background: rgba(7, 11, 31, 0.94); backdrop-filter: saturate(140%) blur(14px); -webkit-backdrop-filter: saturate(140%) blur(14px); border-bottom-color: rgba(255, 255, 255, 0.08); }
 .navlink { font-size: 15px; color: rgba(255, 255, 255, 0.82); }
 .navlink:hover { color: #fff; }
 .menu-btn { display: none; height: 40px; width: 40px; align-items: center; justify-content: center; border-radius: 10px; color: #fff; }
@@ -456,52 +524,91 @@ const year = computed(() => new Date().getFullYear())
 .moon { position: absolute; left: 50%; top: 22%; width: 1100px; height: 900px; transform: translateX(-50%); pointer-events: none;
   background: radial-gradient(closest-side, rgba(91, 127, 255, 0.34), rgba(139, 92, 246, 0.14) 55%, transparent 75%); filter: blur(10px); }
 .moon-low { top: 40%; opacity: .7; }
-.crescent { position: absolute; right: max(4vw, 24px); top: 92px; width: clamp(120px, 16vw, 220px); opacity: .55; pointer-events: none; }
+.crescent { position: absolute; right: max(4vw, 24px); top: 92px; width: clamp(120px, 16vw, 220px); opacity: .45; pointer-events: none; }
+.arc { position: absolute; left: 50%; top: 180px; width: 900px; height: 900px; transform: translateX(-50%); pointer-events: none; }
+.moon-close { top: 55%; opacity: .9; }
+.arc-close { top: 40px; opacity: .8; }
+@media (max-width: 767px) { .arc { width: 640px; height: 640px; top: 260px; } }
 
 /* topo: tela principal com perspectiva leve e recortes flutuando */
 .hero-stage { position: relative; margin: 64px auto 0; max-width: 1080px; perspective: 1800px; }
 .hero-tilt { transform: rotateX(3deg); transform-origin: top center; }
-.float { position: absolute; width: clamp(220px, 32vw, 420px); height: auto; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.5); box-shadow: 0 24px 60px -18px rgba(5, 10, 40, 0.55); background: #fff; }
-.float-a { left: -5%; top: 30%; animation: drift 9s ease-in-out infinite; }
-.float-b { right: -5%; top: 58%; width: clamp(240px, 40vw, 520px); animation: drift 11s ease-in-out infinite reverse; }
-.float-c { right: -3%; bottom: -6%; animation: drift 10s ease-in-out 1s infinite; }
-@media (max-width: 767px) { .float-a { left: -2%; top: auto; bottom: -12%; width: 58%; } .float-b { display: none; } }
-@keyframes drift { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.float { position: absolute; height: auto; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.6); box-shadow: 0 30px 70px -20px rgba(5, 10, 40, 0.65); background: #fff; }
+.float-a { left: -6%; top: 26%; width: clamp(180px, 22vw, 270px); --r: -2deg; transform: rotate(var(--r)); animation: drift 9s ease-in-out infinite; }
+.float-b { right: -7%; top: 16%; width: clamp(260px, 38vw, 470px); --r: 1.5deg; transform: rotate(var(--r)); animation: drift 11s ease-in-out infinite reverse; }
+.float-c { right: -4%; bottom: -9%; width: clamp(220px, 30vw, 380px); --r: -1deg; transform: rotate(var(--r)); animation: drift 10s ease-in-out 1s infinite; }
+@media (max-width: 767px) { .float-a { left: -1%; top: auto; bottom: -14%; width: 44%; } .float-b { display: none; } .float-c { right: -1%; bottom: -18%; width: 54%; } }
+@keyframes drift { 0%, 100% { transform: rotate(var(--r, 0deg)) translateY(0); } 50% { transform: rotate(var(--r, 0deg)) translateY(-8px); } }
 
-.trust { margin: 96px auto 0; display: grid; gap: 14px; max-width: 1080px; grid-template-columns: 1fr; }
+.trust { margin: 120px auto 0; display: grid; gap: 14px; max-width: 1080px; grid-template-columns: 1fr; }
 @media (min-width: 640px) { .trust { grid-template-columns: repeat(2, 1fr); } }
 @media (min-width: 1024px) { .trust { grid-template-columns: repeat(4, 1fr); } }
 .trust li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.45; color: rgba(255, 255, 255, 0.78); border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.03); border-radius: 12px; padding: 12px 14px; }
 
 /* funções */
-.pills { position: sticky; top: 72px; z-index: 20; margin: 36px auto 0; display: flex; width: max-content; max-width: 100%; gap: 6px; overflow-x: auto; padding: 6px; border-radius: 9999px; background: rgba(255, 255, 255, 0.86); border: 1px solid #dfe2ee; backdrop-filter: blur(10px); box-shadow: 0 6px 20px -12px rgba(15, 21, 48, .3); scrollbar-width: none; }
-.pill { white-space: nowrap; border-radius: 9999px; padding: 8px 16px; font-size: 14px; font-weight: 600; color: #2b3050; }
-.pill:hover { background: #eaf0ff; color: var(--blue-2); }
-.group-row { display: grid; gap: 36px; align-items: center; scroll-margin-top: 140px; }
-@media (min-width: 1024px) { .group-row { grid-template-columns: 0.85fr 1.15fr; gap: 64px; } .group-flip .group-text { order: 2; } .group-flip .group-shot { order: 1; } .group-flip { grid-template-columns: 1.15fr 0.85fr; } }
+.subbar { position: sticky; top: 64px; z-index: 30; background: rgba(255, 255, 255, 0.9); backdrop-filter: saturate(140%) blur(12px); -webkit-backdrop-filter: saturate(140%) blur(12px); border-bottom: 1px solid #e6e8f1; }
+.subbar .wrap { scrollbar-width: none; justify-content: center; }
+@media (max-width: 639px) { .subbar .wrap { justify-content: flex-start; } }
+.pill { white-space: nowrap; border-radius: 9999px; padding: 10px 16px; min-height: 44px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600; color: #4a5068; transition: background .2s, color .2s; }
+.pill:hover { background: #eef2ff; color: var(--blue-2); }
+.pill-on { background: var(--navy-2); color: #fff; }
+.pill-on:hover { background: var(--navy-2); color: #fff; }
+.group-row { display: grid; gap: 32px; align-items: start; scroll-margin-top: 140px; }
+@media (min-width: 1024px) { .group-row { grid-template-columns: 0.8fr 1.2fr; gap: 56px; } .group-shot { position: sticky; top: 140px; } }
+.items-desk { display: none; }
+.items-mob { display: block; }
+@media (min-width: 1024px) { .items-desk { display: grid; gap: 6px; } .items-mob { display: none; } .group-shot { display: block; } }
+@media (max-width: 1023px) { .group-shot { display: none; } }
+.item { display: block; width: 100%; text-align: left; border-radius: 14px; padding: 14px 16px; border: 1px solid transparent; border-left: 3px solid transparent; transition: background .2s, border-color .2s; }
+.item:hover { background: #f6f8fd; }
+.item-title { display: block; font-size: 16px; font-weight: 600; color: #2b3050; }
+.item-line { display: block; max-height: 0; overflow: hidden; opacity: 0; font-size: 14px; line-height: 1.5; color: #4a5068; transition: max-height .3s ease, opacity .3s ease, margin .3s ease; }
+.item-on { background: #f3f6ff; border-color: #dfe6ff; border-left-color: var(--blue); }
+.item-on .item-title { color: var(--ink); }
+.item-on .item-line { max-height: 80px; opacity: 1; margin-top: 4px; }
+.acc { border-bottom: 1px solid #e6e8f1; }
+.acc-q { display: flex; width: 100%; min-height: 52px; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 2px; text-align: left; font-size: 16px; font-weight: 600; color: var(--ink); }
+.acc-a { padding: 0 0 18px; }
+.zoom-btn { display: block; width: 100%; text-align: left; cursor: zoom-in; border-radius: 14px; }
+.shot-box { position: relative; aspect-ratio: 16 / 11; border-radius: 18px; padding: 18px; background: linear-gradient(160deg, #f3f6ff, #f7f4ff); border: 1px solid #e3e7f5; display: flex; align-items: center; justify-content: center; overflow: hidden; container-type: size; }
+.shot-box > :deep(.screen) { width: 100%; max-height: 100%; }
+.shot-box > :deep(.screen) { width: auto; max-width: 100%; }
+.shot-box > :deep(.screen img) { width: auto; max-width: 100%; max-height: calc(100cqh - 36px - 28px); object-fit: contain; }
+.zoom-hint { position: absolute; left: 28px; bottom: 26px; display: inline-flex; align-items: center; gap: 6px; border-radius: 9999px; padding: 5px 12px; font-size: 12px; font-weight: 600; color: #fff; background: rgba(11, 19, 51, 0.82); opacity: 0; transition: opacity .2s; }
+.shot-box:hover .zoom-hint, .shot-box:focus-visible .zoom-hint { opacity: 1; }
+.swap-enter-active, .swap-leave-active { transition: opacity .18s ease, transform .18s ease; }
+.swap-enter-from { opacity: 0; transform: translateY(6px); }
+.swap-leave-to { opacity: 0; }
 
 /* passos */
 .steps { position: relative; margin-top: 56px; display: grid; gap: 28px; }
 @media (min-width: 768px) { .steps { grid-template-columns: repeat(3, 1fr); gap: 32px; } .steps::before { content: ''; position: absolute; left: 8%; right: 8%; top: 28px; height: 1px; background: linear-gradient(90deg, transparent, #b9c6ff, transparent); } }
 .step { position: relative; border-radius: 16px; background: #fff; border: 1px solid #dfe2ee; padding: 24px; }
-.step-n { display: inline-flex; height: 56px; width: 56px; align-items: center; justify-content: center; border-radius: 9999px; background: var(--navy-2); color: #fff; font-size: 24px; font-weight: 700; box-shadow: 0 0 0 6px #f4f6fb, 0 10px 30px -10px rgba(45, 91, 255, .7); }
+.step-n { display: inline-flex; height: 56px; padding: 0 20px; align-items: center; justify-content: center; border-radius: 9999px; background: var(--navy-2); color: #fff; font-size: 20px; font-weight: 700; box-shadow: 0 0 0 6px #f4f6fb, 0 10px 30px -10px rgba(45, 91, 255, .7); }
+.chip { border-radius: 9999px; border: 1px solid #dfe2ee; background: #f4f6fb; padding: 4px 12px; font-size: 13px; font-weight: 600; color: #2b3050; }
 .step-title { margin-top: 16px; font-size: 22px; font-weight: 700; color: var(--ink); }
 
 /* planos */
 .toggle { margin: 36px auto 0; display: flex; width: max-content; gap: 4px; padding: 5px; border-radius: 9999px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); }
-.toggle button { border-radius: 9999px; padding: 8px 18px; font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, 0.75); }
+.toggle button { border-radius: 9999px; min-height: 44px; padding: 8px 18px; font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, 0.75); }
 .toggle button.on { background: #fff; color: var(--navy); }
 .toggle-tag { margin-left: 6px; border-radius: 9999px; padding: 2px 8px; font-size: 11px; background: rgba(45, 91, 255, 0.16); color: #9fb4ff; }
 .toggle button.on .toggle-tag { background: #eaf0ff; color: var(--blue-2); }
 .plans { margin-top: 36px; display: grid; gap: 20px; }
 @media (min-width: 900px) { .plans { grid-template-columns: repeat(3, 1fr); } }
 .plan { position: relative; display: flex; flex-direction: column; border-radius: 18px; padding: 28px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.04); }
-.plan-hi { border-color: rgba(143, 166, 255, 0.55); background: linear-gradient(180deg, rgba(45, 91, 255, 0.16), rgba(255, 255, 255, 0.04)); box-shadow: 0 30px 80px -40px rgba(45, 91, 255, .8); }
+.plan-hi::after { content: ''; position: absolute; left: 50%; top: -40px; width: 320px; height: 220px; transform: translateX(-50%); pointer-events: none; background: radial-gradient(closest-side, rgba(143, 166, 255, 0.35), transparent); filter: blur(8px); }
+.plan-hi { overflow: visible; border-color: rgba(143, 166, 255, 0.55); background: linear-gradient(180deg, rgba(45, 91, 255, 0.16), rgba(255, 255, 255, 0.04)); box-shadow: 0 30px 80px -40px rgba(45, 91, 255, .8); }
 .plan-note { position: absolute; top: -12px; left: 28px; border-radius: 9999px; background: var(--blue); padding: 3px 12px; font-size: 12px; font-weight: 600; color: #fff; }
 .plan-name { font-size: 24px; font-weight: 700; color: #fff; }
 .plan-price { font-size: 44px; font-weight: 700; line-height: 1; }
 .plan a { margin-top: auto; }
 .plan ul { margin-bottom: 28px; }
+.guarantee { margin-top: 28px; display: grid; gap: 14px; }
+@media (min-width: 768px) { .guarantee { grid-template-columns: repeat(3, 1fr); } }
+.guarantee li { display: flex; gap: 12px; align-items: flex-start; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.03); padding: 16px; }
+.g-icon { display: inline-flex; height: 38px; width: 38px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 10px; background: rgba(45, 91, 255, 0.18); color: #b9c6ff; }
+.h-close { font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif; letter-spacing: -0.02em; font-size: clamp(34px, 5vw, 60px); line-height: 1.05; font-weight: 700; color: #fff; }
 .info-dark { border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.03); padding: 14px 16px; line-height: 1.55; }
 .founder { position: relative; border-radius: 20px; padding: 28px; background: linear-gradient(160deg, rgba(91, 127, 255, 0.14), rgba(139, 92, 246, 0.08)); border: 1px solid transparent; background-clip: padding-box; }
 .founder::before { content: ''; position: absolute; inset: -1px; z-index: -1; border-radius: 21px; background: linear-gradient(135deg, #9fb4ff, rgba(167, 139, 250, .25) 45%, rgba(255, 255, 255, .08)); }
@@ -532,9 +639,19 @@ const year = computed(() => new Date().getFullYear())
 @media (prefers-reduced-motion: reduce) {
   [data-reveal] { opacity: 1; transform: none; transition: none; }
   .float { animation: none; }
+  .item-line, .swap-enter-active, .swap-leave-active { transition: none; }
   .hero-tilt { transform: none; }
   .cta, .mobile-cta { transition: none; }
 }
-html:has(.lp) { scroll-behavior: smooth; }
+html:has(.lp) { scroll-behavior: smooth; scroll-padding-top: 120px; }
 @media (prefers-reduced-motion: reduce) { html:has(.lp) { scroll-behavior: auto; } }
+</style>
+
+<style>
+/* tela ampliada (fora do escopo: vai para o body) */
+.lp-zoom { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: rgba(5, 8, 24, 0.86); backdrop-filter: blur(6px); cursor: zoom-out; overflow: auto; }
+.lp-zoom-img { max-width: min(1400px, 100%); max-height: calc(100vh - 90px); width: auto; height: auto; border-radius: 12px; background: #fff; box-shadow: 0 40px 120px -30px rgba(0, 0, 0, 0.8); }
+.lp-zoom-close { position: absolute; right: 16px; top: 16px; display: inline-flex; height: 44px; width: 44px; align-items: center; justify-content: center; border-radius: 9999px; color: #fff; background: rgba(255, 255, 255, 0.12); }
+.lp-zoom-close:hover { background: rgba(255, 255, 255, 0.2); }
+.lp-zoom-tip { font-size: 13px; color: rgba(255, 255, 255, 0.7); }
 </style>
