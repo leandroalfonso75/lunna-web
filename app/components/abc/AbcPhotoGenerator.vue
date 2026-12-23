@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AiBrands from '../ui/AiBrands.vue'
+import ImageCreditsHint from '../credits/ImageCreditsHint.vue'
 import { ArrowPathIcon, ChevronLeftIcon, ChevronRightIcon, CheckCircleIcon, PhotoIcon, StarIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useToast } from '../../composables/useToast'
@@ -458,6 +459,7 @@ onBeforeUnmount(() => {
             {{ sending ? 'Enviando…' : `Gerar ${form.count} imagem(ns)` }}
           </button>
           <AiBrands use="image" />
+          <ImageCreditsHint :need="form.count" />
           <span v-if="!session.isAdmin" class="text-[12px] text-ink-3">Só administradores geram e publicam fotos.</span>
           <span v-else class="text-[12px] text-ink-3">Usa a IA do Lunna. Nada vai para o Mercado Livre sem você publicar.</span>
         </div>

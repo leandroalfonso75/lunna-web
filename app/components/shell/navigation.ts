@@ -1,7 +1,7 @@
 import {
   ArchiveBoxIcon, BanknotesIcon, CalculatorIcon, ChartBarIcon, ChatBubbleLeftRightIcon, Cog6ToothIcon, CubeIcon, EnvelopeIcon, HomeIcon,
   CreditCardIcon, ListBulletIcon, MegaphoneIcon, QuestionMarkCircleIcon, ShieldCheckIcon, ShoppingBagIcon, SignalIcon, SparklesIcon,
-  TagIcon
+  PhotoIcon, TagIcon
 } from '@heroicons/vue/24/outline'
 import type { Component } from 'vue'
 
@@ -77,6 +77,8 @@ export const NAV_GROUPS: NavGroup[] = [
 
 export const SETTINGS_ITEM: NavItem = { to: '/configuracoes', label: 'Configurações', icon: Cog6ToothIcon, keywords: 'empresa usuários contas impostos' }
 export const SUBSCRIPTION_ITEM: NavItem = { to: '/assinatura', label: 'Assinatura', icon: CreditCardIcon, keywords: 'plano pagamento teste' }
+/** Créditos para imagens com IA (22/12/2026): saldo, compra de pacotes e extrato; todos veem, só administradores compram. */
+export const CREDITS_ITEM: NavItem = { to: '/creditos', label: 'Créditos para imagens com IA', icon: PhotoIcon, keywords: 'créditos imagens fotos ia comprar pix pacote saldo' }
 export const PLATFORM_ITEM: NavItem = { to: '/admin', label: 'Painel do Lunna', icon: ShieldCheckIcon, keywords: 'clientes assinaturas planos preços' }
 
 /** Itens da área "Conta": Configurações; Assinatura (administrador da conta); Painel do Lunna (administrador do Lunna). */
@@ -84,6 +86,7 @@ export function accountItems(user: { role?: string; platform_admin?: boolean } |
   return [
     SETTINGS_ITEM,
     ...(user?.role === 'admin' ? [SUBSCRIPTION_ITEM] : []),
+    CREDITS_ITEM,
     ...(user?.platform_admin ? [PLATFORM_ITEM] : [])
   ]
 }
