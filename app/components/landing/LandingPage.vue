@@ -137,13 +137,13 @@ const GROUPS: { id: string; label: string; title: string; lead: string; items: I
 ]
 
 // faixa "O que muda na sua rotina": cada bloco abre o item correspondente em Funções
-const HIGHLIGHTS: { title: string; text: string; group: string; item: number; shot: string; ai?: Ai }[] = [
-  { title: 'Análise de Ads', text: 'O que mexer agora, por ordem do dinheiro em jogo, com passo a passo.', group: 'crescimento', item: 0, shot: 'cr-ads' },
-  { title: 'Promoções pela margem, no automático', text: 'Você define a margem mínima; o Lunna escolhe a melhor oferta e pode aplicar sozinho.', group: 'crescimento', item: 2, shot: 'cr-promo' },
-  { title: 'Crie anúncios com IA', text: 'Títulos, descrição, ficha técnica e fotos a partir das referências do seu produto, prontos para revisar e publicar.', group: 'crescimento', item: 3, shot: 'cr-criar', ai: 'image' },
-  { title: 'Melhore os anúncios que já existem', text: 'Sugestões para vender mais e edição com IA, do título às fotos.', group: 'crescimento', item: 4, shot: 'cr-melhorar', ai: 'image' },
-  { title: 'Atendimento com resposta e contestação sugeridas', text: 'Reclamações, perguntas e mensagens com o texto já escrito pela IA. Você revisa e envia.', group: 'atendimento', item: 1, shot: 'at-contestar', ai: 'text' },
-  { title: 'Vendas x dinheiro na conta', text: 'O que o Mercado Livre vendeu contra o que entrou no Mercado Pago, venda a venda.', group: 'gestao', item: 0, shot: 'ge-repasses' }
+const HIGHLIGHTS: { title: string; text: string; group: string; item: number; shot: string; ai?: Ai; chip?: string }[] = [
+  { title: 'Análise de Ads', text: 'O que mexer agora, por ordem do dinheiro em jogo, com passo a passo.', group: 'crescimento', item: 0, shot: 'b-ads' },
+  { title: 'Promoções pela margem, no automático', text: 'Você define a margem mínima; o Lunna escolhe a melhor oferta e pode aplicar sozinho.', group: 'crescimento', item: 2, shot: 'b-promo', chip: 'Rotina automática: aplica sozinha dentro da sua margem' },
+  { title: 'Crie anúncios com IA', text: 'Títulos, descrição, ficha técnica e fotos a partir das referências do seu produto, prontos para revisar e publicar.', group: 'crescimento', item: 3, shot: 'b-criar', ai: 'image' },
+  { title: 'Melhore os anúncios que já existem', text: 'Sugestões para vender mais e edição com IA, do título às fotos.', group: 'crescimento', item: 4, shot: 'b-melhorar', ai: 'image' },
+  { title: 'Atendimento com resposta e contestação sugeridas', text: 'Reclamações, perguntas e mensagens com o texto já escrito pela IA. Você revisa e envia.', group: 'atendimento', item: 1, shot: 'b-atend', ai: 'text' },
+  { title: 'Vendas x dinheiro na conta', text: 'O que o Mercado Livre vendeu contra o que entrou no Mercado Pago, venda a venda.', group: 'gestao', item: 0, shot: 'b-repasses' }
 ]
 const AI_LOGOS = { text: [{ name: 'Claude', src: '/brands/claude.svg' }], image: [{ name: 'Claude', src: '/brands/claude.svg' }, { name: 'Gemini', src: '/brands/gemini.svg' }] }
 function goTo(groupId: string, i: number) {
@@ -274,7 +274,7 @@ const year = computed(() => new Date().getFullYear())
           <ul class="bento" role="list">
             <li v-for="(h, i) in HIGHLIGHTS" :key="h.title" class="bento-cell" :class="i < 2 ? 'bento-wide' : ''" data-reveal>
               <a :href="`#${h.group}`" class="bento-card" :data-test="`lp-destaque-${i}`" @click="goTo(h.group, h.item)">
-                <span class="bento-shot"><img :src="`/landing/telas/${h.shot}.webp`" alt="" loading="lazy" decoding="async" /></span>
+                <span class="bento-shot"><img :src="`/landing/telas/${h.shot}.webp`" alt="" loading="lazy" decoding="async" /><span v-if="h.chip" class="bento-chip"><ClockIcon class="h-4 w-4 shrink-0" aria-hidden="true" />{{ h.chip }}</span></span>
                 <span class="bento-body">
                   <span class="bento-title">{{ h.title }}
                     <span v-if="h.ai" class="ai-tag" :title="`Usa ${AI_LOGOS[h.ai].map((l) => l.name).join(' e ')}`"><img v-for="l in AI_LOGOS[h.ai]" :key="l.name" :src="l.src" :alt="l.name" width="16" height="16" /></span>
@@ -350,7 +350,7 @@ const year = computed(() => new Date().getFullYear())
 
       <!-- 2b. IA INCLUÍDA -->
       <section id="ia" class="dark-band">
-        <div class="moon moon-low" aria-hidden="true" />
+        <div class="moon moon-ia" aria-hidden="true" />
         <div class="wrap relative py-20 sm:py-28">
           <div class="mx-auto max-w-3xl text-center" data-reveal>
             <p class="eyebrow-dark">IA incluída</p>
@@ -612,6 +612,7 @@ const year = computed(() => new Date().getFullYear())
 .moon-low { top: 40%; opacity: .7; }
 .arc { position: absolute; left: 50%; top: 180px; width: 900px; height: 900px; transform: translateX(-50%); pointer-events: none; }
 .moon-close { top: 55%; opacity: .9; }
+.moon-ia { top: 8%; height: 700px; opacity: .6; }
 .arc-close { top: 40px; opacity: .8; }
 @media (max-width: 767px) { .arc { width: 640px; height: 640px; top: 260px; } }
 
@@ -670,8 +671,10 @@ const year = computed(() => new Date().getFullYear())
 @media (min-width: 1100px) { .bento { grid-template-columns: repeat(3, 1fr); } .bento-wide { grid-column: span 1; } }
 .bento-card { display: flex; height: 100%; flex-direction: column; overflow: hidden; border-radius: 18px; background: #fff; border: 1px solid #dfe2ee; transition: border-color .2s, box-shadow .2s, transform .2s; }
 .bento-card:hover { border-color: #b9c6ff; box-shadow: 0 20px 50px -28px rgba(15, 21, 48, .45); transform: translateY(-2px); }
-.bento-shot { display: block; height: 200px; overflow: hidden; background: linear-gradient(160deg, #f3f6ff, #f7f4ff); border-bottom: 1px solid #e6e8f1; padding: 14px 14px 0; }
-.bento-shot img { width: 100%; height: auto; border-radius: 10px 10px 0 0; box-shadow: 0 10px 30px -16px rgba(15, 21, 48, .35); }
+.bento-shot { display: flex; height: 230px; align-items: flex-start; justify-content: center; overflow: hidden; background: linear-gradient(160deg, #f3f6ff, #f7f4ff); border-bottom: 1px solid #e6e8f1; padding: 16px 16px 0; }
+.bento-shot img { width: 100%; max-width: 380px; height: auto; border-radius: 10px; border: 1px solid #e3e7f5; background: #fff; box-shadow: 0 10px 30px -16px rgba(15, 21, 48, .35); }
+.bento-shot { position: relative; }
+.bento-chip { position: absolute; left: 16px; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 8px; border-radius: 12px; background: #0b1333; color: #fff; padding: 10px 12px; font-size: 13px; font-weight: 600; line-height: 1.3; box-shadow: 0 10px 24px -12px rgba(11, 19, 51, .6); }
 .bento-body { display: flex; flex: 1; flex-direction: column; gap: 6px; padding: 18px 20px 20px; }
 .bento-title { display: flex; align-items: center; gap: 8px; font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif; font-size: 20px; font-weight: 700; line-height: 1.2; color: var(--ink); text-wrap: balance; }
 .bento-text { font-size: 15px; line-height: 1.55; color: #4a5068; text-wrap: pretty; }
