@@ -34,14 +34,15 @@ async function save(p: AdminPlan) {
   }
 }
 
-type NumKey = 'monthly_price' | 'annual_price' | 'founder_annual_price' | 'implementation_fee' | 'sales_limit' | 'text_limit' | 'trial_text_limit' | 'trial_days'
+type NumKey = 'monthly_price' | 'annual_price' | 'founder_annual_price' | 'implementation_fee' | 'sales_limit' | 'text_limit' | 'trial_text_limit' | 'trial_days' | 'ml_accounts_limit'
 const FIELDS: { key: NumKey; label: string; step?: string; hint?: string }[] = [
   { key: 'monthly_price', label: 'Mensal (R$)', step: '0.01' },
   { key: 'annual_price', label: 'Anual (R$)', step: '0.01' },
-  { key: 'founder_annual_price', label: 'Fundador anual (R$)', step: '0.01', hint: 'só no 1º ano' },
+  { key: 'founder_annual_price', label: 'Colaborador anual (R$)', step: '0.01', hint: 'só no 1º ano' },
   { key: 'implementation_fee', label: 'Implantação (R$)', step: '0.01', hint: 'cobrada no mensal' },
   { key: 'sales_limit', label: 'Vendas por mês', hint: 'só avisa' },
   { key: 'text_limit', label: 'Gerações de texto por mês' },
+  { key: 'ml_accounts_limit', label: 'Contas do Mercado Livre', hint: 'conectar acima disso é recusado' },
   { key: 'trial_text_limit', label: 'Gerações no teste' },
   { key: 'trial_days', label: 'Dias de teste' }
 ]

@@ -6,15 +6,15 @@ import {
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ScreenFrame from './ScreenFrame.vue'
 import {
-  DEMO_MESSAGE, FOUNDER_DEADLINE, FOUNDER_MESSAGE, IMAGE_PACKS, IMAGE_VALIDITY_MONTHS, PLAN_INCLUDES, PLANS, WAITLIST_MESSAGE,
+  CREDIT_BONUS, DEMO_MESSAGE, FOUNDER_MESSAGE, IMAGE_PACKS, IMAGE_VALIDITY_MONTHS, PLAN_INCLUDES, PLANS, WAITLIST_MESSAGE,
   money, whatsappLink
 } from '../../lib/landing'
 import '@fontsource-variable/bricolage-grotesque'
 
 /**
  * Página inicial pública do Lunna (23/12/2026, proposta). Ordem pedida pelo dono: promessa; funções por grupo, com telas
- * reais e dados fictícios; como funciona; planos, limites de IA, imagens e fundador; para quem é; dúvidas. Só o que está
- * pronto no sistema; nada de Radar, estoque ou várias contas; sem logotipo nem cores do Mercado Livre.
+ * reais e dados fictícios; como funciona; planos, limites de IA, imagens e Cliente Colaborador; para quem é; dúvidas. Só o que está
+ * pronto no sistema; nada de Radar nem estoque; várias contas só nos planos que permitem; sem logotipo nem cores do Mercado Livre.
  */
 const config = useRuntimeConfig()
 const wa = (text: string) => whatsappLink(config.public.whatsappNumber as string, text)
@@ -28,7 +28,7 @@ useHead({
     { name: 'description', content: 'Ads, promoções, anúncios e atendimento do Mercado Livre num só lugar, com a IA do Claude e do Gemini já incluída. Demonstração de 20 minutos e teste de 15 dias, sem cartão.' },
     { property: 'og:type', content: 'website' },
     { property: 'og:title', content: 'Lunna · Ads, promoções, anúncios e atendimento do Mercado Livre, resolvidos num só lugar' },
-    { property: 'og:description', content: 'Análise de Ads, promoções no automático, anúncios com IA e atendimento com resposta sugerida, com o lucro de cada decisão. Para quem vende com 1 conta, com Olist ou sem ERP.' },
+    { property: 'og:description', content: 'Análise de Ads, promoções no automático, anúncios com IA e atendimento com resposta sugerida, com o lucro de cada decisão. Para quem vende no Mercado Livre, com Olist ou sem ERP.' },
     { property: 'og:url', content: `${siteUrl}/` },
     { property: 'og:image', content: `${siteUrl}/landing/og.png` },
     { name: 'twitter:card', content: 'summary_large_image' }
@@ -98,9 +98,9 @@ const GROUPS: { id: string; label: string; title: string; lead: string; items: I
   {
     id: 'crescimento', label: 'Ads, promoções e anúncios', title: 'Saiba o que mexer hoje', lead: 'Ads, promoções e anúncios com a margem na frente.',
     items: [
-      { title: 'Análise de Ads', line: 'O que mexer agora: ações ordenadas pelo dinheiro em jogo, com o motivo e o passo a passo.', shot: T('cr-ads', 'Análise de Ads do Lunna com a ação, o dinheiro em jogo e o passo a passo', 1284, 902) },
+      { title: 'Análise de Ads', line: 'O que mexer agora: ações ordenadas pelo dinheiro em jogo, com o motivo e o passo a passo.', shot: T('cr-ads', 'Análise de Ads do Lunna: estancar desperdício, com o investimento perdido, o que está acontecendo e o passo a passo', 1284, 1436) },
       { title: 'Promoções pela margem real', line: 'A oferta de hoje com o lucro por unidade, já descontado o Ads.', shot: T('cr-promo', 'Oferta de hoje de um anúncio no Lunna com o lucro real por unidade', 1080, 577) },
-      { title: 'Promoções no automático', line: 'Você define a margem mínima e a máxima; a rotina escolhe a melhor oferta e aplica sozinha. Começa desligada: você liga quando quiser.', shot: T('cr-limites', 'Limites de margem de um anúncio no Lunna', 1080, 1084) },
+      { title: 'Promoções no automático', line: 'Você define a margem mínima e a máxima; a rotina escolhe a melhor oferta, com análise dos rebates, e aplica sozinha. Começa desligada: você liga quando quiser.', shot: T('cr-limites', 'Limites de margem de um anúncio no Lunna', 1080, 1084) },
       { title: 'Criar anúncio com IA', line: 'A partir das referências do produto, a IA preenche títulos, descrição, ficha técnica e categoria e gera as fotos. Você revisa e publica no Mercado Livre.', shot: T('cr-criar', 'Criar Produto com IA no Lunna com os títulos e a descrição sugeridos', 1400, 1870), ai: 'image' },
       { title: 'Editar anúncio com IA', line: 'Sugestões para vender mais em cada anúncio e edição com IA de título, ficha técnica, descrição e fotos, gravada no Mercado Livre com a sua confirmação.', shot: T('cr-melhorar', 'Sugestões do Lunna para vender mais, com os botões para alterar ficha técnica e descrição com IA', 1400, 1492), ai: 'image' },
       { title: 'Curva ABC', line: 'Quem traz o faturamento, com visitas, vendas e conversão de cada anúncio.', shot: T('cr-abc', 'Curva ABC do Lunna com as curvas A, B e C e a lista de anúncios', 1400, 1500) }
@@ -121,6 +121,7 @@ const GROUPS: { id: string; label: string; title: string; lead: string; items: I
     items: [
       { title: 'Reclamações a atender', line: 'O que atender, o que está aberto e o que dá para contestar, com o prazo de cada uma.', shot: T('at-reclamacoes', 'Tela de Reclamações do Lunna com os cartões A atender, Abertas e Contestar', 1400, 1060) },
       { title: 'Contestação sugerida pela IA', line: 'A IA junta as provas da venda e escreve o texto da contestação, com os pontos fracos do caso. Você revisa e cola no Mercado Livre.', shot: T('at-contestar', 'Assistente de contestação do Lunna com as provas reunidas e o texto sugerido pela IA', 1352, 1150), ai: 'text' },
+      { title: 'Gestão de devoluções', line: 'Saiba em quais devoluções você teve prejuízo e quanto. Descubra as devoluções sem a respectiva nota, emita em dois cliques (Agência e Flex, com Olist) e deixe de pagar imposto desnecessário.', shot: T('at-devolucoes', 'Devoluções no Lunna: custo total, custo por tipo, motivos que mais custam e a guia Sem nota de devolução', 1352, 646) },
       { title: 'Perguntas com resposta sugerida', line: 'A IA lê o anúncio, as fotos e as respostas que você já deu e sugere a resposta. Você revisa e envia.', shot: T('at-perguntas', 'Pergunta de comprador no Lunna com a resposta sugerida pela IA', 1352, 856), ai: 'text' },
       { title: 'Mensagens pós-venda', line: 'Responda pelo Lunna com respostas padrão ou uma sugestão da IA, com anexos.', shot: T('at-mensagem', 'Conversa pós-venda no Lunna com a caixa de resposta e a sugestão por IA', 1352, 820), ai: 'text' }
     ]
@@ -139,7 +140,7 @@ const GROUPS: { id: string; label: string; title: string; lead: string; items: I
 // faixa "O que muda na sua rotina": cada bloco abre o item correspondente em Funções
 const HIGHLIGHTS: { title: string; text: string; group: string; item: number; shot: string; ai?: Ai; chip?: string }[] = [
   { title: 'Análise de Ads', text: 'O que mexer agora, por ordem do dinheiro em jogo, com passo a passo.', group: 'crescimento', item: 0, shot: 'b-ads' },
-  { title: 'Promoções pela margem, no automático', text: 'Você define a margem mínima; o Lunna escolhe a melhor oferta e pode aplicar sozinho.', group: 'crescimento', item: 2, shot: 'b-promo', chip: 'Rotina automática: aplica sozinha dentro da sua margem' },
+  { title: 'Promoções pela margem, no automático', text: 'Você define a margem mínima; o Lunna escolhe a melhor oferta, com análise dos rebates, e pode aplicar sozinho.', group: 'crescimento', item: 2, shot: 'b-promo', chip: 'Rotina automática: aplica sozinha dentro da sua margem' },
   { title: 'Crie anúncios com IA', text: 'Títulos, descrição, ficha técnica e fotos a partir das referências do seu produto, prontos para revisar e publicar.', group: 'crescimento', item: 3, shot: 'b-criar', ai: 'image' },
   { title: 'Melhore os anúncios que já existem', text: 'Sugestões para vender mais e edição com IA, do título às fotos.', group: 'crescimento', item: 4, shot: 'b-melhorar', ai: 'image' },
   { title: 'Atendimento com resposta e contestação sugeridas', text: 'Reclamações, perguntas e mensagens com o texto já escrito pela IA. Você revisa e envia.', group: 'atendimento', item: 1, shot: 'b-atend', ai: 'text' },
@@ -182,11 +183,12 @@ const savingsMonths = 2
 const FAQ = [
   { q: 'Preciso passar minha senha do Mercado Livre?', a: 'Não. Você autoriza o Lunna na tela oficial do Mercado Livre, sem passar senha, e pode retirar a autorização quando quiser.' },
   { q: 'O Lunna altera meus anúncios sozinho?', a: 'Só com a sua confirmação ou por uma rotina que você mesmo ligar. As rotinas automáticas começam desligadas e, ligadas, agem dentro dos limites de margem e dos horários que você define.' },
-  { q: 'Como funciona o teste de 15 dias?', a: 'Depois da demonstração, liberamos 15 dias com todas as funções, sem cobrança. O teste termina sozinho: a assinatura só começa se você confirmar e pagar.' },
+  { q: 'Como funciona o teste de 15 dias?', a: 'Depois da demonstração, liberamos 15 dias com todas as funções, 150 gerações de texto por IA e 5 créditos para imagens, sem cobrança. O teste termina sozinho: a assinatura só começa se você confirmar e pagar.' },
   { q: 'Preciso de cartão para testar?', a: 'Não. O teste não pede cartão nem gera cobrança automática.' },
   { q: 'E se eu não gostar depois de contratar?', a: 'Você tem 7 dias, contados da assinatura ou do primeiro pagamento, para desistir e receber de volta tudo o que pagou, inclusive a implantação.' },
   { q: 'Funciona sem ERP? E com outro ERP?', a: 'Funciona sem ERP: você cadastra os custos no próprio Lunna, inclusive se vende com CPF. Com ERP, hoje o Lunna trabalha só com o Olist. Se você usa outro, entre na lista de espera.' },
-  { q: 'A IA tem custo extra? Preciso assinar o Claude ou o Gemini?', a: 'Não precisa assinar nenhuma IA por fora: o Claude e o Gemini já vêm ligados ao Lunna, sem chave nem configuração. A IA de texto (respostas, contestações, títulos, ficha técnica e descrição) está no plano, com um limite mensal de gerações. As imagens com IA são à parte, em créditos: o preço aparece antes e você confirma.' },
+  { q: 'A IA tem custo extra? Preciso assinar o Claude ou o Gemini?', a: 'Não precisa assinar nenhuma IA por fora: o Claude e o Gemini já vêm ligados ao Lunna, sem chave nem configuração. A IA de texto (respostas, contestações, títulos, ficha técnica e descrição) está no plano, com um limite mensal de gerações: 300 no Início, 1.000 no Crescimento e 2.000 no Escala. As imagens usam créditos (1 imagem = 1 crédito): a assinatura dá 20 créditos por mês no mensal ou 240 no anual, que entram 7 dias depois da assinatura e valem 12 meses. Se precisar de mais, compre um pacote; o preço aparece antes e você confirma.' },
+  { q: 'Posso conectar mais de uma conta do Mercado Livre?', a: 'Sim, conforme o plano: o Início conecta 1 conta, o Crescimento até 3 e o Escala até 6. As contas da mesma empresa ficam no mesmo Lunna, cada uma com as suas configurações.' },
   { q: 'Vocês veem ou usam meus dados?', a: 'Seus dados não são vendidos, não aparecem para outros clientes e não são usados para outro fim, nem em benefício de lojas nossas. A equipe só acessa a sua conta para suporte que você pedir, segurança ou manutenção, e isso fica registrado.' },
   { q: 'Posso cancelar quando quiser?', a: 'No plano mensal, sim, sem multa, e o acesso continua até o fim do período pago. No anual, você recebe de volta o valor pago menos os meses já iniciados, calculados pelo preço mensal do mesmo plano.' },
   { q: 'O Lunna é do Mercado Livre?', a: 'Não. O Lunna é um produto independente. Não pertence ao Mercado Livre, ao Mercado Pago ou à Olist, nem é operado ou endossado por eles.' }
@@ -253,7 +255,7 @@ const year = computed(() => new Date().getFullYear())
               <ScreenFrame src="/landing/telas/hero.webp" srcset="/landing/telas/hero-800.webp 800w, /landing/telas/hero.webp 1600w" sizes="(max-width: 1100px) 100vw, 1080px" alt="Visão geral do Lunna com os alertas do dia, faturamento, pedidos e lucro pós Ads" :width="1600" :height="1020" eager dark />
             </div>
             <img src="/landing/telas/card-lucro.webp" alt="A conta do lucro de uma venda no Lunna: valor da venda, tarifa, frete, imposto, despesas, custo e lucro pós Ads" width="526" height="850" class="float float-a" loading="eager" decoding="async" />
-            <img src="/landing/telas/card-ads.webp" alt="Cartão do Lunna: ação de Ads com o dinheiro em jogo e o que está acontecendo" width="924" height="498" class="float float-b" loading="lazy" decoding="async" />
+            <img src="/landing/telas/card-ads.webp" alt="Cartão da Análise de Ads do Lunna: estancar desperdício, com o valor perdido e o que está acontecendo" width="924" height="640" class="float float-b" loading="lazy" decoding="async" />
             <img src="/landing/telas/card-oferta.webp" alt="Cartão do Lunna: oferta de hoje com o lucro real por unidade" width="758" height="278" class="float float-c" loading="eager" decoding="async" />
           </div>
 
@@ -362,18 +364,19 @@ const year = computed(() => new Date().getFullYear())
               <p class="ai-brand"><img src="/brands/claude.svg" alt="" width="28" height="28" /> Claude <span class="ai-maker">Anthropic</span></p>
               <p class="ai-role">Escreve e analisa</p>
               <ul class="mt-4 space-y-2.5">
-                <li v-for="t in ['Respostas a perguntas e mensagens de compradores', 'Texto das contestações de reclamações', 'Títulos, ficha técnica e descrição dos anúncios', 'Sugestões para melhorar os anúncios', 'Plano de ação de Ads']" :key="t" class="flex gap-2.5 text-[15px] text-white/80"><CheckIcon class="mt-0.5 h-5 w-5 shrink-0 text-[#9fb4ff]" aria-hidden="true" />{{ t }}</li>
+                <li v-for="t in ['Respostas a perguntas e mensagens de compradores', 'Texto das contestações de reclamações', 'Títulos, ficha técnica e descrição dos anúncios', 'Sugestões para melhorar os anúncios', 'Plano de ação de Ads', 'Conferência das imagens geradas pelo Gemini']" :key="t" class="flex gap-2.5 text-[15px] text-white/80"><CheckIcon class="mt-0.5 h-5 w-5 shrink-0 text-[#9fb4ff]" aria-hidden="true" />{{ t }}</li>
               </ul>
             </article>
             <article class="ai-col" data-reveal>
               <p class="ai-brand"><img src="/brands/gemini.svg" alt="" width="28" height="28" /> Gemini <span class="ai-maker">Google</span></p>
               <p class="ai-role">Cria as fotos dos seus anúncios</p>
               <ul class="mt-4 space-y-2.5">
-                <li v-for="t in ['Capa com fundo branco a partir da foto real', 'Fotos de uso, ambiente e detalhe', 'Artes com medidas, benefícios e o que vem na caixa', 'Cada imagem conferida pelo Claude antes de chegar a você']" :key="t" class="flex gap-2.5 text-[15px] text-white/80"><CheckIcon class="mt-0.5 h-5 w-5 shrink-0 text-[#9fb4ff]" aria-hidden="true" />{{ t }}</li>
+                <li v-for="t in ['Capa com fundo branco a partir da foto real', 'Fotos de uso, ambiente e detalhe', 'Artes com medidas, benefícios e o que vem na caixa']" :key="t" class="flex gap-2.5 text-[15px] text-white/80"><CheckIcon class="mt-0.5 h-5 w-5 shrink-0 text-[#9fb4ff]" aria-hidden="true" />{{ t }}</li>
               </ul>
+              <p class="mt-4 rounded-[12px] border border-white/12 bg-white/[.04] px-3 py-2 text-[14px] text-white/85"><strong class="text-white">1 imagem = 1 crédito</strong> · <a href="#creditos" class="font-semibold text-[#c9d5ff] underline-offset-4 hover:underline">ver a tabela de créditos abaixo</a></p>
             </article>
           </div>
-          <p class="mx-auto mt-8 max-w-2xl text-center text-[14px] leading-relaxed text-white/70" data-reveal>A IA de texto está incluída no plano, com limite mensal. As imagens são compradas em pacotes de créditos. Você revisa tudo antes de publicar.</p>
+          <p class="mx-auto mt-8 max-w-2xl text-center text-[14px] leading-relaxed text-white/70" data-reveal>A IA de texto está incluída no plano, com limite mensal. As imagens usam créditos: a assinatura dá um bônus de 20 por mês no mensal ou 240 no anual, e você pode comprar pacotes avulsos. Você revisa tudo antes de publicar.</p>
           <p class="mx-auto mt-3 max-w-2xl text-center text-[12px] leading-relaxed text-white/60">Claude é marca da Anthropic e Gemini é marca do Google. O Lunna usa esses modelos e não é afiliado, patrocinado nem endossado por essas empresas.</p>
         </div>
       </section>
@@ -424,7 +427,9 @@ const year = computed(() => new Date().getFullYear())
               </p>
               <p class="mt-1 h-5 text-[13px] text-white/60">{{ annual ? `equivale a ${money(perMonthAnnual(p), true)} por mês · ${savingsMonths} meses grátis` : `ou ${money(p.annual)} no anual` }}</p>
               <p class="mt-5 rounded-[10px] border border-white/12 bg-white/[.04] px-3 py-2 text-[14px] text-white/85"><strong class="text-white">{{ p.texts.toLocaleString('pt-BR') }}</strong> gerações de texto por IA por mês</p>
-              <p class="mt-2 flex items-center gap-2 text-[13px] text-white/75"><span class="inline-flex shrink-0 gap-1"><img src="/brands/claude.svg" alt="" width="16" height="16" /><img src="/brands/gemini.svg" alt="" width="16" height="16" /></span>IA do Claude e do Gemini incluída nos textos; imagens por créditos</p>
+              <p class="mt-2 rounded-[10px] border border-white/12 bg-white/[.04] px-3 py-2 text-[14px] text-white/85"><strong class="text-white">{{ p.accounts === 1 ? '1 conta' : `Até ${p.accounts} contas` }}</strong> do Mercado Livre</p>
+              <p class="mt-2 rounded-[10px] border border-[#9fb4ff]/30 bg-[#2d5bff]/10 px-3 py-2 text-[14px] text-white/85"><strong class="text-white">{{ annual ? `${CREDIT_BONUS.annual} créditos` : `${CREDIT_BONUS.monthly} créditos por mês` }}</strong> para imagens com IA</p>
+              <p class="mt-2 flex items-center gap-2 text-[13px] text-white/75"><span class="inline-flex shrink-0 gap-1"><img src="/brands/claude.svg" alt="" width="16" height="16" /><img src="/brands/gemini.svg" alt="" width="16" height="16" /></span>IA do Claude e do Gemini incluída</p>
               <ul class="mt-5 space-y-2.5">
                 <li v-for="it in PLAN_INCLUDES" :key="it" class="flex gap-2.5 text-[14px] text-white/80"><CheckIcon class="mt-0.5 h-4 w-4 shrink-0 text-[#9fb4ff]" aria-hidden="true" />{{ it }}</li>
               </ul>
@@ -441,8 +446,9 @@ const year = computed(() => new Date().getFullYear())
 
           <div class="mt-14 grid gap-6 lg:grid-cols-[1.15fr_1fr]">
             <article class="founder" data-reveal>
-              <p class="eyebrow-dark !text-white/85">Cliente fundador</p>
-              <h3 class="h3 text-white">Oferta de fundador: plano anual pelo preço de 8 meses</h3>
+              <p class="eyebrow-dark !text-white/85">Cliente Colaborador</p>
+              <h3 class="h3 text-white">Plano anual pelo preço de 8 meses no primeiro ano</h3>
+              <p class="mt-3 text-[15px] leading-relaxed text-white/80">Condição especial para clientes que colaboram com a evolução do Lunna, com sugestões e retorno sobre o uso.</p>
               <dl class="mt-6 grid grid-cols-3 gap-2 sm:gap-3">
                 <div v-for="p in PLANS" :key="p.key" class="rounded-[12px] border border-white/12 bg-white/[.04] p-3">
                   <dt class="text-[13px] text-white/70">{{ p.name }}</dt>
@@ -450,11 +456,11 @@ const year = computed(() => new Date().getFullYear())
                   <dd class="text-[12px] text-white/65 line-through" data-numeric>{{ money(p.annual) }}</dd>
                 </div>
               </dl>
-              <p class="mt-5 text-[14px] leading-relaxed text-white/75">10 vagas, até {{ FOUNDER_DEADLINE }}. O preço vale só no primeiro ano; a renovação segue o preço anual normal da época. Em troca, pedimos uma opinião por semana no primeiro mês.</p>
-              <a :href="wa(FOUNDER_MESSAGE)" target="_blank" rel="noopener" class="cta mt-6">Quero ser cliente fundador</a>
+              <p class="mt-5 text-[14px] leading-relaxed text-white/75">Em troca do preço especial no primeiro ano, você nos dá um retorno semanal sobre o uso nos três primeiros meses. Na renovação, vale o preço anual normal da época. É uma condição promocional: pode deixar de ser oferecida a novos clientes a qualquer momento.</p>
+              <a :href="wa(FOUNDER_MESSAGE)" target="_blank" rel="noopener" class="cta mt-6">Quero ser Cliente Colaborador</a>
             </article>
 
-            <article class="images-card" data-reveal>
+            <article id="creditos" class="images-card" data-reveal>
               <p class="eyebrow-dark">Imagens com IA</p>
               <h3 class="text-[20px] font-semibold text-white">Créditos para imagens com IA</h3>
               <p class="mt-2 text-[14px] text-white/75">Cada imagem gerada usa 1 crédito. O preço aparece antes e você confirma.</p>
@@ -465,7 +471,11 @@ const year = computed(() => new Date().getFullYear())
                   <p class="text-[12px] text-white/65" data-numeric>{{ money(pk.price / pk.credits, true) }} por imagem</p>
                 </li>
               </ul>
-              <p class="mt-4 text-[13px] leading-relaxed text-white/65">As imagens são pagas à parte, em pacotes, também no teste. Os créditos valem {{ IMAGE_VALIDITY_MONTHS }} meses e somam com os que você já tem.</p>
+              <ul class="mt-4 space-y-1.5 text-[13px] leading-relaxed text-white/75">
+                <li><strong class="text-white">Bônus da assinatura:</strong> {{ CREDIT_BONUS.monthly }} créditos por mês no mensal e {{ CREDIT_BONUS.annual }} créditos no anual. No teste de 15 dias, {{ CREDIT_BONUS.trial }} créditos.</li>
+                <li>No mensal, os créditos do primeiro mês entram {{ CREDIT_BONUS.graceDays }} dias depois da assinatura; depois, a cada mês pago. No anual, os {{ CREDIT_BONUS.annual }} entram {{ CREDIT_BONUS.graceDays }} dias depois da assinatura.</li>
+                <li>Os créditos são cumulativos e valem {{ IMAGE_VALIDITY_MONTHS }} meses. Precisa de mais? Compre um dos pacotes acima.</li>
+              </ul>
             </article>
           </div>
         </div>
@@ -482,13 +492,13 @@ const year = computed(() => new Date().getFullYear())
             <div class="fit fit-yes" data-reveal>
               <h3 class="fit-title">É para você se</h3>
               <ul class="mt-4 space-y-3">
-                <li v-for="t in ['Vende no Mercado Livre com 1 conta', 'Usa o Olist ou não usa ERP (CNPJ ou CPF)', 'Perde tempo com reclamações, perguntas e Ads', 'Quer decidir preço e promoção vendo a margem']" :key="t" class="flex gap-3 text-[15px] text-[#2b3050]"><CheckIcon class="mt-0.5 h-5 w-5 shrink-0 text-[#1e8e4e]" aria-hidden="true" />{{ t }}</li>
+                <li v-for="t in ['Vende no Mercado Livre, com 1 conta ou com várias (até 6, conforme o plano)', 'Usa o Olist ou não usa ERP (CNPJ ou CPF)', 'Perde tempo com reclamações, perguntas e Ads', 'Quer decidir preço e promoção vendo a margem']" :key="t" class="flex gap-3 text-[15px] text-[#2b3050]"><CheckIcon class="mt-0.5 h-5 w-5 shrink-0 text-[#1e8e4e]" aria-hidden="true" />{{ t }}</li>
               </ul>
             </div>
             <div class="fit fit-no" data-reveal>
               <h3 class="fit-title">Ainda não é para você se</h3>
               <ul class="mt-4 space-y-3">
-                <li v-for="t in ['Usa outro ERP', 'Precisa de várias contas', 'Vende a maior parte em outros canais']" :key="t" class="flex gap-3 text-[15px] text-[#2b3050]"><XMarkIcon class="mt-0.5 h-5 w-5 shrink-0 text-[#7a809a]" aria-hidden="true" />{{ t }}</li>
+                <li v-for="t in ['Usa outro ERP', 'Precisa de mais de 6 contas do Mercado Livre', 'Vende a maior parte em outros canais']" :key="t" class="flex gap-3 text-[15px] text-[#2b3050]"><XMarkIcon class="mt-0.5 h-5 w-5 shrink-0 text-[#7a809a]" aria-hidden="true" />{{ t }}</li>
               </ul>
               <a :href="wa(WAITLIST_MESSAGE)" target="_blank" rel="noopener" class="mt-6 inline-flex items-center gap-1.5 text-[15px] font-semibold text-[#1f45e0] hover:underline">Entre na lista de espera <ArrowRightIcon class="h-4 w-4" aria-hidden="true" /></a>
             </div>
