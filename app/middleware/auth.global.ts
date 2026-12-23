@@ -34,6 +34,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const event = import.meta.server ? useRequestEvent() : null
   const redirectsSoFar = event ? ((event.context.authRedirects as number | undefined) ?? 0) : clientRedirects
 
+  // prévia do login e do Criar conta mesmo com sessão (?previa=1), só no ambiente de desenvolvimento (23/12/2026)
+  if (import.meta.dev && to.query.previa && ['/login', '/cadastro'].includes(to.path)) return
+
   const decision = capRedirect(
     decide({ path: to.path, hasToken: !!token.value, hasSession: !!session.user }),
     redirectsSoFar

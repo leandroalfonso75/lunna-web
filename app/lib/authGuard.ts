@@ -7,7 +7,7 @@
 /** Rotas que existem antes de haver sessão. */
 export const PUBLIC_ROUTES = new Set(['/login', '/cadastro'])
 /** Páginas públicas para todos, com ou sem sessão (23/12/2026): termos e privacidade. */
-export const OPEN_ROUTES = new Set(['/termos', '/privacidade'])
+export const OPEN_ROUTES = new Set(['/inicio', '/termos', '/privacidade'])
 
 export interface GuardInput {
   /** `to.path` da navegação. */
