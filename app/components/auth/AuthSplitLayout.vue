@@ -32,7 +32,7 @@ const BENEFITS = [
             <span>{{ b.text }}</span>
           </li>
         </ul>
-        <p class="text-[12px] leading-relaxed text-white/45">O Lunna é um produto independente. Não pertence ao Mercado Livre, ao Mercado Pago ou à Olist, nem é operado ou endossado por eles.</p>
+        <p class="text-[12px] leading-relaxed text-white/60">O Lunna é um produto independente. Não pertence ao Mercado Livre, ao Mercado Pago ou à Olist, nem é operado ou endossado por eles.</p>
       </div>
     </aside>
 
