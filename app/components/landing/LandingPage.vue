@@ -22,13 +22,13 @@ const demoLink = wa(DEMO_MESSAGE)
 const siteUrl = String(config.public.siteUrl || '').replace(/\/$/, '')
 
 useHead({
-  title: 'Reclamações, perguntas, Ads e promoções do Mercado Livre num só lugar',
+  title: 'Ads, promoções, anúncios e atendimento do Mercado Livre, resolvidos num só lugar',
   link: [{ rel: 'canonical', href: `${siteUrl}/` }],
   meta: [
-    { name: 'description', content: 'O Lunna reúne a rotina da sua conta do Mercado Livre e mostra o lucro de cada decisão antes de você confirmar. Demonstração de 20 minutos e teste de 15 dias, sem cartão.' },
+    { name: 'description', content: 'Ads, promoções, anúncios e atendimento do Mercado Livre num só lugar, com a IA do Claude e do Gemini já incluída. Demonstração de 20 minutos e teste de 15 dias, sem cartão.' },
     { property: 'og:type', content: 'website' },
-    { property: 'og:title', content: 'Lunna · A rotina do Mercado Livre, resolvida num só lugar' },
-    { property: 'og:description', content: 'Reclamações, perguntas, Ads e promoções com o lucro de cada decisão. Para quem vende com 1 conta, com Olist ou sem ERP.' },
+    { property: 'og:title', content: 'Lunna · Ads, promoções, anúncios e atendimento do Mercado Livre, resolvidos num só lugar' },
+    { property: 'og:description', content: 'Análise de Ads, promoções no automático, anúncios com IA e atendimento com resposta sugerida, com o lucro de cada decisão. Para quem vende com 1 conta, com Olist ou sem ERP.' },
     { property: 'og:url', content: `${siteUrl}/` },
     { property: 'og:image', content: `${siteUrl}/landing/og.png` },
     { name: 'twitter:card', content: 'summary_large_image' }
@@ -72,7 +72,9 @@ onBeforeUnmount(() => {
 })
 
 const NAV = [
+  { href: '#destaques', label: 'Destaques' },
   { href: '#funcoes', label: 'Funções' },
+  { href: '#ia', label: 'IA incluída' },
   { href: '#como-funciona', label: 'Como funciona' },
   { href: '#planos', label: 'Planos' },
   { href: '#duvidas', label: 'Dúvidas' }
@@ -88,9 +90,22 @@ const TRUST = [
 // --- funções por grupo (só o que está pronto no sistema em 23/12/2026) ------------------------------------------------
 // Cada item troca a tela ao lado (no celular, abre como sanfona). Recortes focados, com dados fictícios.
 type Shot = { src: string; alt: string; width: number; height: number }
-type Item = { title: string; line: string; shot: Shot }
+type Ai = 'text' | 'image'
+type Item = { title: string; line: string; shot: Shot; ai?: Ai }
 const T = (name: string, alt: string, width: number, height: number): Shot => ({ src: `/landing/telas/${name}.webp`, alt, width, height })
+// Ordem pedida pelo dono (23/12/2026): Ads, promoções e anúncios primeiro; atendimento depois.
 const GROUPS: { id: string; label: string; title: string; lead: string; items: Item[] }[] = [
+  {
+    id: 'crescimento', label: 'Ads, promoções e anúncios', title: 'Saiba o que mexer hoje', lead: 'Ads, promoções e anúncios com a margem na frente.',
+    items: [
+      { title: 'Análise de Ads', line: 'O que mexer agora: ações ordenadas pelo dinheiro em jogo, com o motivo e o passo a passo.', shot: T('cr-ads', 'Análise de Ads do Lunna com a ação, o dinheiro em jogo e o passo a passo', 1284, 902) },
+      { title: 'Promoções pela margem real', line: 'A oferta de hoje com o lucro por unidade, já descontado o Ads.', shot: T('cr-promo', 'Oferta de hoje de um anúncio no Lunna com o lucro real por unidade', 1080, 577) },
+      { title: 'Promoções no automático', line: 'Você define a margem mínima e a máxima; a rotina escolhe a melhor oferta e aplica sozinha. Começa desligada: você liga quando quiser.', shot: T('cr-limites', 'Limites de margem de um anúncio no Lunna', 1080, 1084) },
+      { title: 'Criar anúncio com IA', line: 'A partir das referências do produto, a IA preenche títulos, descrição, ficha técnica e categoria e gera as fotos. Você revisa e publica no Mercado Livre.', shot: T('cr-criar', 'Criar Produto com IA no Lunna com os títulos e a descrição sugeridos', 1400, 1870), ai: 'image' },
+      { title: 'Editar anúncio com IA', line: 'Sugestões para vender mais em cada anúncio e edição com IA de título, ficha técnica, descrição e fotos, gravada no Mercado Livre com a sua confirmação.', shot: T('cr-melhorar', 'Sugestões do Lunna para vender mais, com os botões para alterar ficha técnica e descrição com IA', 1400, 1492), ai: 'image' },
+      { title: 'Curva ABC', line: 'Quem traz o faturamento, com visitas, vendas e conversão de cada anúncio.', shot: T('cr-abc', 'Curva ABC do Lunna com as curvas A, B e C e a lista de anúncios', 1400, 1500) }
+    ]
+  },
   {
     id: 'operacao', label: 'Operação', title: 'Sua conta inteira, do anúncio ao lucro', lead: 'Veja o dia e cada venda com a conta fechada.',
     items: [
@@ -102,26 +117,18 @@ const GROUPS: { id: string; label: string; title: string; lead: string; items: I
     ]
   },
   {
-    id: 'atendimento', label: 'Atendimento', title: 'Nada fica sem resposta', lead: 'O que espera por você aparece primeiro.',
+    id: 'atendimento', label: 'Atendimento', title: 'Nada fica sem resposta', lead: 'O que espera por você aparece primeiro, com a resposta já sugerida.',
     items: [
-      { title: 'Reclamações com prazo à vista', line: 'O que atender, o que está aberto e o que dá para contestar, com o prazo de cada uma.', shot: T('at-reclamacoes', 'Tela de Reclamações do Lunna com os cartões A atender, Abertas e Contestar', 1400, 1060) },
-      { title: 'Perguntas com resposta sugerida', line: 'A IA lê o anúncio, as fotos e as respostas que você já deu e sugere a resposta. Você revisa e envia.', shot: T('at-perguntas', 'Pergunta de comprador no Lunna com a resposta sugerida pela IA', 1352, 856) },
-      { title: 'Assistente de contestação', line: 'Junta as provas da venda e sugere o texto, com os pontos fracos do caso. Você revisa e envia.', shot: T('at-contestar', 'Assistente de contestação do Lunna com as provas reunidas e o texto sugerido', 1352, 1150) },
-      { title: 'Mensagens pós-venda', line: 'Responda pelo Lunna com respostas padrão ou uma sugestão da IA, com anexos.', shot: T('at-mensagem', 'Conversa pós-venda no Lunna com a caixa de resposta e a sugestão por IA', 1352, 820) }
+      { title: 'Reclamações a atender', line: 'O que atender, o que está aberto e o que dá para contestar, com o prazo de cada uma.', shot: T('at-reclamacoes', 'Tela de Reclamações do Lunna com os cartões A atender, Abertas e Contestar', 1400, 1060) },
+      { title: 'Contestação sugerida pela IA', line: 'A IA junta as provas da venda e escreve o texto da contestação, com os pontos fracos do caso. Você revisa e cola no Mercado Livre.', shot: T('at-contestar', 'Assistente de contestação do Lunna com as provas reunidas e o texto sugerido pela IA', 1352, 1150), ai: 'text' },
+      { title: 'Perguntas com resposta sugerida', line: 'A IA lê o anúncio, as fotos e as respostas que você já deu e sugere a resposta. Você revisa e envia.', shot: T('at-perguntas', 'Pergunta de comprador no Lunna com a resposta sugerida pela IA', 1352, 856), ai: 'text' },
+      { title: 'Mensagens pós-venda', line: 'Responda pelo Lunna com respostas padrão ou uma sugestão da IA, com anexos.', shot: T('at-mensagem', 'Conversa pós-venda no Lunna com a caixa de resposta e a sugestão por IA', 1352, 820), ai: 'text' }
     ]
   },
   {
-    id: 'crescimento', label: 'Crescimento', title: 'Saiba o que mexer hoje', lead: 'Ads, promoções e anúncios com a margem na frente.',
+    id: 'gestao', label: 'Gestão', title: 'O mês fechado, sem planilha', lead: 'Do faturamento ao dinheiro na conta.',
     items: [
-      { title: 'Ads: o que mexer agora', line: 'Ações ordenadas pelo dinheiro em jogo, com o motivo e o passo a passo.', shot: T('cr-ads', 'Ação de Ads no Lunna com o que está acontecendo e o que fazer', 1284, 902) },
-      { title: 'Promoções pela margem real', line: 'A oferta de hoje com o lucro por unidade, já descontado o Ads.', shot: T('cr-promo', 'Oferta de hoje de um anúncio no Lunna com o lucro real por unidade', 1080, 577) },
-      { title: 'Limites que você define', line: 'Margem mínima e máxima por anúncio ou por SKU. A rotina automática começa desligada.', shot: T('cr-limites', 'Limites de margem de um anúncio no Lunna', 1080, 1084) },
-      { title: 'Curva ABC', line: 'Quem traz o faturamento, com visitas, vendas e conversão de cada anúncio.', shot: T('cr-abc', 'Curva ABC do Lunna com as curvas A, B e C e a lista de anúncios', 1400, 1500) }
-    ]
-  },
-  {
-    id: 'gestao', label: 'Gestão', title: 'O mês fechado, sem planilha', lead: 'Do faturamento ao resultado.',
-    items: [
+      { title: 'Vendas x dinheiro no Mercado Pago', line: 'Conciliação dos repasses: o que você vendeu no Mercado Livre contra o que entrou na conta do Mercado Pago, venda a venda.', shot: T('ge-repasses', 'Repasses no Lunna: vendas previstas comparadas ao pagamento e ao crédito no Mercado Pago', 1400, 1423) },
       { title: 'Indicadores do mês', line: 'Receita, lucro pós Ads, margens, TACOS e custo do Mercado Livre, comparados ao período anterior.', shot: T('ge-dre', 'Indicadores do Financeiro do Lunna comparados ao período anterior', 1352, 892) },
       { title: 'DRE e despesas linha a linha', line: 'Cada despesa com o peso na receita e a variação, conferida com o extrato do Mercado Livre.', shot: T('ge-despesas', 'Despesas do período no Financeiro do Lunna', 1352, 1400) },
       { title: 'Equipe com permissão', line: 'Administradores e membros, com acesso escolhido por seção.', shot: T('ge-usuarios', 'Usuários da empresa no Lunna', 1400, 1000) }
@@ -129,11 +136,26 @@ const GROUPS: { id: string; label: string; title: string; lead: string; items: I
   }
 ]
 
+// faixa "O que muda na sua rotina": cada bloco abre o item correspondente em Funções
+const HIGHLIGHTS: { title: string; text: string; group: string; item: number; shot: string; ai?: Ai }[] = [
+  { title: 'Análise de Ads', text: 'O que mexer agora, por ordem do dinheiro em jogo, com passo a passo.', group: 'crescimento', item: 0, shot: 'cr-ads' },
+  { title: 'Promoções pela margem, no automático', text: 'Você define a margem mínima; o Lunna escolhe a melhor oferta e pode aplicar sozinho.', group: 'crescimento', item: 2, shot: 'cr-promo' },
+  { title: 'Crie anúncios com IA', text: 'Títulos, descrição, ficha técnica e fotos a partir das referências do seu produto, prontos para revisar e publicar.', group: 'crescimento', item: 3, shot: 'cr-criar', ai: 'image' },
+  { title: 'Melhore os anúncios que já existem', text: 'Sugestões para vender mais e edição com IA, do título às fotos.', group: 'crescimento', item: 4, shot: 'cr-melhorar', ai: 'image' },
+  { title: 'Atendimento com resposta e contestação sugeridas', text: 'Reclamações, perguntas e mensagens com o texto já escrito pela IA. Você revisa e envia.', group: 'atendimento', item: 1, shot: 'at-contestar', ai: 'text' },
+  { title: 'Vendas x dinheiro na conta', text: 'O que o Mercado Livre vendeu contra o que entrou no Mercado Pago, venda a venda.', group: 'gestao', item: 0, shot: 'ge-repasses' }
+]
+const AI_LOGOS = { text: [{ name: 'Claude', src: '/brands/claude.svg' }], image: [{ name: 'Claude', src: '/brands/claude.svg' }, { name: 'Gemini', src: '/brands/gemini.svg' }] }
+function goTo(groupId: string, i: number) {
+  pick(groupId, i)
+  mobileOpen.value = { ...mobileOpen.value, [groupId]: i }
+}
+
 const activeItem = ref<Record<string, number>>(Object.fromEntries(GROUPS.map((g) => [g.id, 0])))
 const mobileOpen = ref<Record<string, number | null>>(Object.fromEntries(GROUPS.map((g) => [g.id, 0])))
 function pick(groupId: string, i: number) { activeItem.value = { ...activeItem.value, [groupId]: i } }
 function toggleMobile(groupId: string, i: number) { mobileOpen.value = { ...mobileOpen.value, [groupId]: mobileOpen.value[groupId] === i ? null : i } }
-const currentGroup = ref(GROUPS[0]?.id ?? 'operacao')
+const currentGroup = ref(GROUPS[0]?.id ?? 'crescimento')
 
 // tela ampliada (Esc ou toque fecha)
 const zoom = ref<Shot | null>(null)
@@ -164,7 +186,7 @@ const FAQ = [
   { q: 'Preciso de cartão para testar?', a: 'Não. O teste não pede cartão nem gera cobrança automática.' },
   { q: 'E se eu não gostar depois de contratar?', a: 'Você tem 7 dias, contados da assinatura ou do primeiro pagamento, para desistir e receber de volta tudo o que pagou, inclusive a implantação.' },
   { q: 'Funciona sem ERP? E com outro ERP?', a: 'Funciona sem ERP: você cadastra os custos no próprio Lunna, inclusive se vende com CPF. Com ERP, hoje o Lunna trabalha só com o Olist. Se você usa outro, entre na lista de espera.' },
-  { q: 'A IA tem custo extra?', a: 'A IA de texto (respostas, contestações, títulos e ficha técnica) já vem no plano, com um limite mensal de gerações. As imagens com IA são à parte, em créditos: o preço aparece antes e você confirma.' },
+  { q: 'A IA tem custo extra? Preciso assinar o Claude ou o Gemini?', a: 'Não precisa assinar nenhuma IA por fora: o Claude e o Gemini já vêm ligados ao Lunna, sem chave nem configuração. A IA de texto (respostas, contestações, títulos, ficha técnica e descrição) está no plano, com um limite mensal de gerações. As imagens com IA são à parte, em créditos: o preço aparece antes e você confirma.' },
   { q: 'Vocês veem ou usam meus dados?', a: 'Seus dados não são vendidos, não aparecem para outros clientes e não são usados para outro fim, nem em benefício de lojas nossas. A equipe só acessa a sua conta para suporte que você pedir, segurança ou manutenção, e isso fica registrado.' },
   { q: 'Posso cancelar quando quiser?', a: 'No plano mensal, sim, sem multa, e o acesso continua até o fim do período pago. No anual, você recebe de volta o valor pago menos os meses já iniciados, calculados pelo preço mensal do mesmo plano.' },
   { q: 'O Lunna é do Mercado Livre?', a: 'Não. O Lunna é um produto independente. Não pertence ao Mercado Livre, ao Mercado Pago ou à Olist, nem é operado ou endossado por eles.' }
@@ -213,13 +235,17 @@ const year = computed(() => new Date().getFullYear())
         <div class="wrap relative pt-28 sm:pt-36">
           <div class="mx-auto max-w-5xl text-center">
             <p class="eyebrow-dark">Para quem vende no Mercado Livre</p>
-            <h1 class="h1">Reclamações, perguntas, Ads e promoções. <span class="grad">Tudo resolvido num só lugar.</span></h1>
-            <p class="lead-dark mx-auto mt-6 max-w-2xl">O Lunna reúne a rotina da sua conta do Mercado Livre e mostra o lucro de cada decisão antes de você confirmar.</p>
+            <h1 class="h1">Ads, promoções, anúncios e atendimento. <span class="grad">Tudo resolvido num só lugar.</span></h1>
+            <p class="lead-dark mx-auto mt-6 max-w-2xl">O Lunna reúne a rotina da sua conta do Mercado Livre e mostra o lucro de cada decisão antes de você confirmar. Se preferir, as promoções rodam sozinhas, dentro da margem que você definir.</p>
             <div class="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <a :href="demoLink" target="_blank" rel="noopener" class="cta cta-lg" data-test="lp-cta-hero">Agendar demonstração <ArrowRightIcon class="h-5 w-5" aria-hidden="true" /></a>
               <NuxtLink to="/login" class="ghost-dark cta-lg">Entrar</NuxtLink>
             </div>
             <p class="mt-4 text-[14px] text-white/65">Demonstração de 20 minutos pelo WhatsApp. Depois, você testa por 15 dias, sem cartão.</p>
+            <p class="ai-seal mx-auto mt-6" data-test="lp-selo-ia">
+              <span class="ai-seal-logos"><img src="/brands/claude.svg" alt="" width="22" height="22" /><span>Claude</span><img src="/brands/gemini.svg" alt="" width="22" height="22" /><span>Gemini</span></span>
+              <span>IA do Claude e do Gemini já incluída. Você não contrata nada à parte.</span>
+            </p>
           </div>
 
           <div class="hero-stage">
@@ -235,6 +261,30 @@ const year = computed(() => new Date().getFullYear())
             <li v-for="t in TRUST" :key="t.text"><component :is="t.icon" class="h-5 w-5 shrink-0 text-[#9fb4ff]" aria-hidden="true" /><span>{{ t.text }}</span></li>
           </ul>
           <p class="pb-16 pt-6 text-center text-[14px] text-white/65">Feito por quem vende. O Lunna nasceu dentro de uma loja que atende compradores do Mercado Livre todos os dias.</p>
+        </div>
+      </section>
+
+      <!-- 1b. DESTAQUES -->
+      <section id="destaques" class="soft-band">
+        <div class="wrap py-20 sm:py-28">
+          <div class="mx-auto max-w-2xl text-center" data-reveal>
+            <p class="eyebrow">Destaques</p>
+            <h2 class="h2">O que muda na sua rotina</h2>
+          </div>
+          <ul class="bento" role="list">
+            <li v-for="(h, i) in HIGHLIGHTS" :key="h.title" class="bento-cell" :class="i < 2 ? 'bento-wide' : ''" data-reveal>
+              <a :href="`#${h.group}`" class="bento-card" :data-test="`lp-destaque-${i}`" @click="goTo(h.group, h.item)">
+                <span class="bento-shot"><img :src="`/landing/telas/${h.shot}.webp`" alt="" loading="lazy" decoding="async" /></span>
+                <span class="bento-body">
+                  <span class="bento-title">{{ h.title }}
+                    <span v-if="h.ai" class="ai-tag" :title="`Usa ${AI_LOGOS[h.ai].map((l) => l.name).join(' e ')}`"><img v-for="l in AI_LOGOS[h.ai]" :key="l.name" :src="l.src" :alt="l.name" width="16" height="16" /></span>
+                  </span>
+                  <span class="bento-text">{{ h.text }}</span>
+                  <span class="bento-more">Ver a tela <ArrowRightIcon class="h-4 w-4" aria-hidden="true" /></span>
+                </span>
+              </a>
+            </li>
+          </ul>
         </div>
       </section>
 
@@ -263,7 +313,7 @@ const year = computed(() => new Date().getFullYear())
                 <ul class="items-desk mt-6" role="list">
                   <li v-for="(it, i) in g.items" :key="it.title">
                     <button type="button" class="item" :class="{ 'item-on': activeItem[g.id] === i }" :aria-pressed="activeItem[g.id] === i" :data-test="`lp-item-${g.id}-${i}`" @click="pick(g.id, i)" @mouseenter="pick(g.id, i)" @focus="pick(g.id, i)">
-                      <span class="item-title">{{ it.title }}</span>
+                      <span class="item-title">{{ it.title }}<span v-if="it.ai" class="ai-tag" :title="`Usa ${AI_LOGOS[it.ai].map((l) => l.name).join(' e ')}`"><img v-for="l in AI_LOGOS[it.ai]" :key="l.name" :src="l.src" :alt="l.name" width="16" height="16" /></span></span>
                       <span class="item-line">{{ it.line }}</span>
                     </button>
                   </li>
@@ -273,7 +323,7 @@ const year = computed(() => new Date().getFullYear())
                 <ul class="items-mob mt-6" role="list">
                   <li v-for="(it, i) in g.items" :key="it.title" class="acc">
                     <button type="button" class="acc-q" :aria-expanded="mobileOpen[g.id] === i" :aria-controls="`acc-${g.id}-${i}`" @click="toggleMobile(g.id, i)">
-                      <span>{{ it.title }}</span><ChevronDownIcon class="h-5 w-5 shrink-0 transition-transform" :class="{ 'rotate-180': mobileOpen[g.id] === i }" aria-hidden="true" />
+                      <span>{{ it.title }}<span v-if="it.ai" class="ai-tag"><img v-for="l in AI_LOGOS[it.ai]" :key="l.name" :src="l.src" :alt="l.name" width="16" height="16" /></span></span><ChevronDownIcon class="h-5 w-5 shrink-0 transition-transform" :class="{ 'rotate-180': mobileOpen[g.id] === i }" aria-hidden="true" />
                     </button>
                     <div v-show="mobileOpen[g.id] === i" :id="`acc-${g.id}-${i}`" class="acc-a">
                       <p class="text-[15px] leading-relaxed text-[#4a5068]">{{ it.line }}</p>
@@ -295,6 +345,36 @@ const year = computed(() => new Date().getFullYear())
               </div>
             </article>
           </div>
+        </div>
+      </section>
+
+      <!-- 2b. IA INCLUÍDA -->
+      <section id="ia" class="dark-band">
+        <div class="moon moon-low" aria-hidden="true" />
+        <div class="wrap relative py-20 sm:py-28">
+          <div class="mx-auto max-w-3xl text-center" data-reveal>
+            <p class="eyebrow-dark">IA incluída</p>
+            <h2 class="h2 text-white">O melhor da inteligência artificial, já dentro do seu sistema.</h2>
+            <p class="lead-dark mx-auto mt-5 max-w-2xl">Chega de assinar IA por fora e de comprar agente que não entrega o que prometeu. No Lunna a IA já vem ligada às suas vendas, anúncios e atendimento. É uma assinatura só: você entra e usa.</p>
+          </div>
+          <div class="ai-cols">
+            <article class="ai-col" data-reveal>
+              <p class="ai-brand"><img src="/brands/claude.svg" alt="" width="28" height="28" /> Claude <span class="ai-maker">Anthropic</span></p>
+              <p class="ai-role">Escreve e analisa</p>
+              <ul class="mt-4 space-y-2.5">
+                <li v-for="t in ['Respostas a perguntas e mensagens de compradores', 'Texto das contestações de reclamações', 'Títulos, ficha técnica e descrição dos anúncios', 'Sugestões para melhorar os anúncios', 'Plano de ação de Ads']" :key="t" class="flex gap-2.5 text-[15px] text-white/80"><CheckIcon class="mt-0.5 h-5 w-5 shrink-0 text-[#9fb4ff]" aria-hidden="true" />{{ t }}</li>
+              </ul>
+            </article>
+            <article class="ai-col" data-reveal>
+              <p class="ai-brand"><img src="/brands/gemini.svg" alt="" width="28" height="28" /> Gemini <span class="ai-maker">Google</span></p>
+              <p class="ai-role">Cria as fotos dos seus anúncios</p>
+              <ul class="mt-4 space-y-2.5">
+                <li v-for="t in ['Capa com fundo branco a partir da foto real', 'Fotos de uso, ambiente e detalhe', 'Artes com medidas, benefícios e o que vem na caixa', 'Cada imagem conferida pelo Claude antes de chegar a você']" :key="t" class="flex gap-2.5 text-[15px] text-white/80"><CheckIcon class="mt-0.5 h-5 w-5 shrink-0 text-[#9fb4ff]" aria-hidden="true" />{{ t }}</li>
+              </ul>
+            </article>
+          </div>
+          <p class="mx-auto mt-8 max-w-2xl text-center text-[14px] leading-relaxed text-white/70" data-reveal>A IA de texto está incluída no plano, com limite mensal. As imagens são compradas em pacotes de créditos. Você revisa tudo antes de publicar.</p>
+          <p class="mx-auto mt-3 max-w-2xl text-center text-[12px] leading-relaxed text-white/60">Claude é marca da Anthropic e Gemini é marca do Google. O Lunna usa esses modelos e não é afiliado, patrocinado nem endossado por essas empresas.</p>
         </div>
       </section>
 
@@ -344,6 +424,7 @@ const year = computed(() => new Date().getFullYear())
               </p>
               <p class="mt-1 h-5 text-[13px] text-white/60">{{ annual ? `equivale a ${money(perMonthAnnual(p), true)} por mês · ${savingsMonths} meses grátis` : `ou ${money(p.annual)} no anual` }}</p>
               <p class="mt-5 rounded-[10px] border border-white/12 bg-white/[.04] px-3 py-2 text-[14px] text-white/85"><strong class="text-white">{{ p.texts.toLocaleString('pt-BR') }}</strong> gerações de texto por IA por mês</p>
+              <p class="mt-2 flex items-center gap-2 text-[13px] text-white/75"><span class="inline-flex shrink-0 gap-1"><img src="/brands/claude.svg" alt="" width="16" height="16" /><img src="/brands/gemini.svg" alt="" width="16" height="16" /></span>IA do Claude e do Gemini incluída nos textos; imagens por créditos</p>
               <ul class="mt-5 space-y-2.5">
                 <li v-for="it in PLAN_INCLUDES" :key="it" class="flex gap-2.5 text-[14px] text-white/80"><CheckIcon class="mt-0.5 h-4 w-4 shrink-0 text-[#9fb4ff]" aria-hidden="true" />{{ it }}</li>
               </ul>
@@ -462,6 +543,7 @@ const year = computed(() => new Date().getFullYear())
       </div>
       <div class="wrap border-t border-white/10 py-6 text-[13px] leading-relaxed text-white/65">
         <p>O Lunna é um produto independente. Não pertence ao Mercado Livre, ao Mercado Pago ou à Olist, nem é operado ou endossado por eles.</p>
+        <p class="mt-1">Claude é marca da Anthropic e Gemini é marca do Google. O Lunna usa esses modelos e não é afiliado, patrocinado nem endossado por essas empresas.</p>
         <p class="mt-1">© {{ year }} Lunna</p>
       </div>
     </footer>
@@ -538,7 +620,7 @@ const year = computed(() => new Date().getFullYear())
 .hero-tilt { transform: rotateX(3deg); transform-origin: top center; }
 .float { position: absolute; height: auto; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.6); box-shadow: 0 30px 70px -20px rgba(5, 10, 40, 0.65); background: #fff; }
 .float-a { left: -6%; top: 18%; width: clamp(170px, 19vw, 250px); --r: -2deg; transform: rotate(var(--r)); animation: drift 9s ease-in-out infinite; }
-.float-b { right: -7%; top: 12%; width: clamp(240px, 30vw, 400px); --r: 1.5deg; transform: rotate(var(--r)); animation: drift 11s ease-in-out infinite reverse; }
+.float-b { z-index: 2; right: -7%; top: 12%; width: clamp(240px, 30vw, 400px); --r: 1.5deg; transform: rotate(var(--r)); animation: drift 11s ease-in-out infinite reverse; }
 .float-c { right: -4%; bottom: -9%; width: clamp(220px, 30vw, 380px); --r: -1deg; transform: rotate(var(--r)); animation: drift 10s ease-in-out 1s infinite; }
 @media (max-width: 767px) { .float-a { left: -1%; top: auto; bottom: -14%; width: 44%; } .float-b { display: none; } .float-c { right: -1%; bottom: -18%; width: 54%; } }
 @keyframes drift { 0%, 100% { transform: rotate(var(--r, 0deg)) translateY(0); } 50% { transform: rotate(var(--r, 0deg)) translateY(-8px); } }
@@ -581,6 +663,33 @@ const year = computed(() => new Date().getFullYear())
 .swap-enter-active, .swap-leave-active { transition: opacity .18s ease, transform .18s ease; }
 .swap-enter-from { opacity: 0; transform: translateY(6px); }
 .swap-leave-to { opacity: 0; }
+
+/* destaques (bento) */
+.bento { margin-top: 48px; display: grid; gap: 16px; grid-template-columns: 1fr; }
+@media (min-width: 768px) { .bento { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 1100px) { .bento { grid-template-columns: repeat(3, 1fr); } .bento-wide { grid-column: span 1; } }
+.bento-card { display: flex; height: 100%; flex-direction: column; overflow: hidden; border-radius: 18px; background: #fff; border: 1px solid #dfe2ee; transition: border-color .2s, box-shadow .2s, transform .2s; }
+.bento-card:hover { border-color: #b9c6ff; box-shadow: 0 20px 50px -28px rgba(15, 21, 48, .45); transform: translateY(-2px); }
+.bento-shot { display: block; height: 200px; overflow: hidden; background: linear-gradient(160deg, #f3f6ff, #f7f4ff); border-bottom: 1px solid #e6e8f1; padding: 14px 14px 0; }
+.bento-shot img { width: 100%; height: auto; border-radius: 10px 10px 0 0; box-shadow: 0 10px 30px -16px rgba(15, 21, 48, .35); }
+.bento-body { display: flex; flex: 1; flex-direction: column; gap: 6px; padding: 18px 20px 20px; }
+.bento-title { display: flex; align-items: center; gap: 8px; font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif; font-size: 20px; font-weight: 700; line-height: 1.2; color: var(--ink); text-wrap: balance; }
+.bento-text { font-size: 15px; line-height: 1.55; color: #4a5068; text-wrap: pretty; }
+.bento-more { margin-top: auto; padding-top: 8px; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--blue-2); }
+.ai-tag { display: inline-flex; flex-shrink: 0; align-items: center; gap: 3px; margin-left: 8px; vertical-align: middle; }
+.ai-tag img { width: 16px; height: 16px; }
+.ai-seal { display: flex; width: max-content; max-width: 100%; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; border-radius: 9999px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05); padding: 8px 16px; font-size: 14px; color: rgba(255, 255, 255, 0.85); }
+.ai-seal-logos { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #fff; }
+.ai-seal-logos img { width: 22px; height: 22px; }
+.ai-seal-logos img + span { margin-right: 6px; }
+@media (max-width: 639px) { .ai-seal { border-radius: 16px; text-align: center; } }
+.ai-cols { margin: 48px auto 0; display: grid; max-width: 960px; gap: 20px; }
+@media (min-width: 768px) { .ai-cols { grid-template-columns: repeat(2, 1fr); } }
+.ai-col { border-radius: 20px; padding: 28px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.04); }
+.ai-brand { display: flex; align-items: center; gap: 10px; font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif; font-size: 26px; font-weight: 700; color: #fff; }
+.ai-brand img { width: 28px; height: 28px; }
+.ai-maker { font-family: system-ui, sans-serif; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.65); }
+.ai-role { margin-top: 6px; font-size: 16px; font-weight: 600; color: #c9d5ff; }
 
 /* passos */
 .steps { position: relative; margin-top: 56px; display: grid; gap: 28px; }
