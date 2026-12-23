@@ -42,7 +42,7 @@ export interface Subscription {
   last_payment_status?: string | null
   last_payment_error?: string | null
   /** Planos com limites (23/12/2026). */
-  plan?: { key: string | null; name: string; sales_limit: number | null; text_limit: number | null; trial_text_limit: number } | null
+  plan?: { key: string | null; name: string; sales_limit: number | null; text_limit: number | null; trial_text_limit: number; ml_accounts_limit?: number | null } | null
   founder_until?: string | null
   sales?: { last_month: number | null; over_months: number; notice: boolean } | null
 }

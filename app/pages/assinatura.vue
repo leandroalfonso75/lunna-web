@@ -155,13 +155,13 @@ watchEffect(() => {
             <p v-if="subscription.status === 'courtesy'" class="text-[15px] text-ink-2">Cortesia: todas as funções, sem limites.</p>
             <p v-else-if="subscription.plan" class="text-[15px] text-ink-2" data-test="plano-limites">
               Todas as funções · até {{ (subscription.plan.sales_limit ?? 0).toLocaleString('pt-BR') }} vendas por mês ·
-              {{ (subscription.status === 'trialing' ? subscription.plan.trial_text_limit : subscription.plan.text_limit ?? 0).toLocaleString('pt-BR') }} gerações de texto por IA por mês
+              {{ (subscription.status === 'trialing' ? subscription.plan.trial_text_limit : subscription.plan.text_limit ?? 0).toLocaleString('pt-BR') }} gerações de texto por IA por mês<template v-if="subscription.plan.ml_accounts_limit"> · {{ subscription.plan.ml_accounts_limit === 1 ? '1 conta' : `até ${subscription.plan.ml_accounts_limit} contas` }} do Mercado Livre</template>
             </p>
             <p v-if="session.company?.ai_text_usage && !session.company.ai_text_usage.unlimited" class="mt-1 text-[14px]" data-test="uso-texto"
                :class="session.company.ai_text_usage.blocked ? 'text-danger' : session.company.ai_text_usage.warn ? 'text-warning' : 'text-ink-2'">
               IA de texto neste mês: {{ session.company.ai_text_usage.used }} de {{ session.company.ai_text_usage.limit }} gerações
             </p>
-            <p v-if="subscription.founder_until" class="mt-1 text-[13px] text-ink-3">Preço de fundador até {{ dateBR(subscription.founder_until) }}; a renovação segue o preço anual normal da época.</p>
+            <p v-if="subscription.founder_until" class="mt-1 text-[13px] text-ink-3">Preço de Cliente Colaborador até {{ dateBR(subscription.founder_until) }}; a renovação segue o preço anual normal da época.</p>
             <p v-if="subscription.sales?.notice" class="mt-2 rounded-card bg-warning-soft px-3 py-2 text-[13px] text-ink" data-test="aviso-vendas">
               Suas vendas passaram do limite do plano por {{ subscription.sales.over_months }} meses seguidos ({{ subscription.sales.last_month?.toLocaleString('pt-BR') }} no último mês). Vamos falar com você sobre o plano adequado, com 15 dias de antecedência; nada é bloqueado.
             </p>

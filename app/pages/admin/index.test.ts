@@ -60,7 +60,7 @@ describe('Painel do Lunna', () => {
 
     const card = wrapper.get('[data-test="plano-inicio"]')
     expect(card.text()).toContain('Gerações de texto por mês')
-    expect(card.text()).toContain('Fundador anual')
+    expect(card.text()).toContain('Colaborador anual')
     expect(card.text()).toContain('2 assinaturas')
   })
 

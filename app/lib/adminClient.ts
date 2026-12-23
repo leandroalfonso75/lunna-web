@@ -107,5 +107,5 @@ export type AdminClient = ReturnType<typeof createAdminClient>
 export interface AdminPlan {
   id: number; key: string | null; name: string; active: boolean; trial_days: number
   monthly_price: number | null; annual_price: number | null; founder_annual_price: number | null; implementation_fee: number | null
-  sales_limit: number | null; text_limit: number | null; trial_text_limit: number; subscriptions: number
+  sales_limit: number | null; text_limit: number | null; trial_text_limit: number; ml_accounts_limit: number | null; subscriptions: number
 }

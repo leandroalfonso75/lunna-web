@@ -130,9 +130,9 @@ async function savePassword() {
           <select v-model="form.planId" aria-label="Plano" data-test="plano-empresa" class="input">
             <option v-for="p in plans" :key="p.id" :value="p.id">{{ p.name }}</option>
           </select>
-          <label class="flex items-center gap-2 text-[13px] text-ink-2"><input v-model="form.founder" type="checkbox" data-test="fundador" /> Fundador (anual, preço do 1º ano)</label>
+          <label class="flex items-center gap-2 text-[13px] text-ink-2"><input v-model="form.founder" type="checkbox" data-test="fundador" /> Cliente Colaborador (anual, preço do 1º ano)</label>
         </div>
-        <p v-if="company.subscription.founder_until" class="text-[12px] text-ink-3">Preço de fundador até {{ dateBR(company.subscription.founder_until) }}; depois, o anual normal. Ajuste também o valor da assinatura no Asaas.</p>
+        <p v-if="company.subscription.founder_until" class="text-[12px] text-ink-3">Preço de Cliente Colaborador até {{ dateBR(company.subscription.founder_until) }}; depois, o anual normal. Ajuste também o valor da assinatura no Asaas.</p>
         <p v-if="company.ai_text_usage && !company.ai_text_usage.unlimited" class="text-[13px]" :class="company.ai_text_usage.blocked ? 'text-danger' : company.ai_text_usage.warn ? 'text-warning' : 'text-ink-2'" data-test="uso-texto">
           IA de texto no mês: {{ company.ai_text_usage.used }} de {{ company.ai_text_usage.limit }} gerações
         </p>
