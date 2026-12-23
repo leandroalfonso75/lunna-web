@@ -22,7 +22,9 @@ export interface ArtText { titulo: string; apoio?: string; itens?: ArtItem[]; li
 export interface ImagesJob { state?: 'queued' | 'running' | 'done' | 'failed'; total?: number; done?: number; message?: string | null; warnings?: string[]; cost_usd?: number; started_at?: string; current?: string }
 export interface ImagesInfo { job: ImagesJob; max_gallery?: number; daily_limit: number; remaining_today: number; color_product: boolean; kit?: boolean; arts?: { key: string; label: string }[]; scenes: { key: string; label: string; default: boolean; variation?: boolean }[]; plan?: ImagesPlan }
 /** Total e custo aproximado, calculados pelo custo real das últimas gerações (18/12/2026) */
-export interface ImagesEstimate { images: number; cost_usd: number; cost_max_usd: number; usd_brl: number | null; cost_brl: number | null; cost_max_brl: number | null; remaining_today: number; daily_limit: number; fits_today: number; minutes: number }
+export interface ImagesEstimate { images: number; cost_usd: number; cost_max_usd: number; usd_brl: number | null; cost_brl: number | null; cost_max_brl: number | null; remaining_today: number; daily_limit: number; fits_today: number; minutes: number; credits?: ImageCreditsEstimate }
+/** Créditos para imagens com IA (22/12/2026): 1 por imagem gerada, inclusive as refeitas pela conferência. */
+export interface ImageCreditsEstimate { min: number; expected: number; max: number; balance: number; free: boolean }
 export interface PlanEstimate { plan: ImagesPlan; own: number; common: number; variations: number; total: number; done: number; without_photo: string[]; estimate: ImagesEstimate }
 export interface ComponentInfo { name: string; cost: number | null; price: number | null; gtin: string | null }
 export interface SkuHit { sku: string; name: string; gtin: string | null; unit: string | null; price: number | null; cost: number | null; kit: boolean; source?: 'erp' | 'lunna' }

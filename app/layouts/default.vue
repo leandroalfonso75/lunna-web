@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import MlSyncAlert from '../components/shell/MlSyncAlert.vue'
 import SubscriptionNotice from '../components/shell/SubscriptionNotice.vue'
-import { SUBSCRIPTION_ITEM, PLATFORM_ITEM, radarVisible } from '../components/shell/navigation'
+import { CREDITS_ITEM, SUBSCRIPTION_ITEM, PLATFORM_ITEM, radarVisible } from '../components/shell/navigation'
 import { Dialog, DialogPanel } from '@headlessui/vue'
 import {
   Bars3Icon,
@@ -74,6 +74,7 @@ const NAV_SECTIONS = [
     items: [
       { to: '/configuracoes', label: 'Configurações', icon: Cog6ToothIcon },
       { ...SUBSCRIPTION_ITEM, adminOnly: true },
+      CREDITS_ITEM,
       { ...PLATFORM_ITEM, platformOnly: true }
     ]
   }
