@@ -120,7 +120,7 @@ watchEffect(() => {
           <p v-if="data.free" class="rounded-card border border-success bg-success-soft px-3 py-2 text-ink">Sua conta gera imagens sem gastar créditos.</p>
           <p v-if="data.expiring.length" class="font-semibold text-ink">Próximos vencimentos</p>
           <p v-for="e in data.expiring" :key="e.date">{{ e.credits }} {{ e.credits === 1 ? 'crédito vence' : 'créditos vencem' }} em {{ dayBR(e.date) }}</p>
-          <p class="text-ink-3">Os créditos valem {{ data.validity_months }} meses a partir de quando entram e somam com os que você já tem; o uso gasta primeiro os que vencem antes. A assinatura mensal dá {{ data.monthly }} créditos a cada mês pago e a anual, {{ data.annual }} a cada ano.</p>
+          <p class="text-ink-3">Os créditos valem {{ data.validity_months }} meses a partir de quando entram e somam com os que você já tem; o uso gasta primeiro os que vencem antes. <template v-if="data.monthly || data.annual">A assinatura mensal dá {{ data.monthly }} créditos a cada mês pago e a anual, {{ data.annual }} a cada ano.</template><template v-else>As imagens não estão incluídas no plano nem no teste: os créditos são comprados à parte.</template></p>
           <p class="text-ink-3">Imagem reprovada na conferência automática e refeita também gasta crédito; só a falha técnica da IA (quando ela não devolve imagem) devolve o crédito.</p>
         </div>
       </section>
