@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  ArrowLeftIcon, ArrowTrendingUpIcon, BanknotesIcon, ChatBubbleLeftRightIcon, HandRaisedIcon, MegaphoneIcon, SparklesIcon
+  ArrowLeftIcon, ArrowTrendingUpIcon, BanknotesIcon, ChatBubbleLeftRightIcon, MegaphoneIcon, PencilSquareIcon, SparklesIcon
 } from '@heroicons/vue/24/outline'
 import '@fontsource-variable/bricolage-grotesque'
 
@@ -9,12 +9,12 @@ import '@fontsource-variable/bricolage-grotesque'
  * e o formulário claro à direita; no celular, o formulário vem primeiro e os benefícios embaixo.
  */
 const BENEFITS = [
-  { icon: ChatBubbleLeftRightIcon, text: 'Reclamações, perguntas e mensagens que aguardam você' },
-  { icon: SparklesIcon, text: 'Respostas sugeridas por IA' },
-  { icon: MegaphoneIcon, text: 'Ads: o que mexer agora' },
-  { icon: ArrowTrendingUpIcon, text: 'Promoções pela sua margem real' },
-  { icon: BanknotesIcon, text: 'Lucro de cada venda e DRE do mês' },
-  { icon: HandRaisedIcon, text: 'Toda alteração com a sua confirmação' }
+  { icon: MegaphoneIcon, text: 'Análise de Ads: o que mexer agora' },
+  { icon: ArrowTrendingUpIcon, text: 'Promoções pela sua margem real, também no automático' },
+  { icon: PencilSquareIcon, text: 'Anúncios criados e melhorados com IA' },
+  { icon: ChatBubbleLeftRightIcon, text: 'Reclamações, perguntas e mensagens com resposta e contestação sugeridas pela IA' },
+  { icon: BanknotesIcon, text: 'Lucro de cada venda e repasses do Mercado Pago conferidos' },
+  { icon: SparklesIcon, text: 'IA do Claude e do Gemini já incluída' }
 ]
 </script>
 
@@ -25,7 +25,7 @@ const BENEFITS = [
       <svg class="arc" viewBox="0 0 900 900" aria-hidden="true"><defs><linearGradient id="arco-auth" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9d5ff" stop-opacity=".5" /><stop offset=".5" stop-color="#8ea6ff" stop-opacity=".1" /><stop offset="1" stop-color="#b9a3ff" stop-opacity="0" /></linearGradient></defs><circle cx="450" cy="450" r="449" fill="none" stroke="url(#arco-auth)" stroke-width="1" /></svg>
       <div class="relative flex w-full max-w-md flex-col gap-8 px-6 py-12 sm:px-10 lg:py-0">
         <NuxtLink to="/" class="hidden self-start lg:block" aria-label="Lunna, página inicial"><img src="/brand/lunna-logo-h.webp" alt="Lunna" width="887" height="256" class="h-11 w-auto" /></NuxtLink>
-        <p class="brand-title">A rotina do Mercado Livre, resolvida num só lugar.</p>
+        <p class="brand-title">Ads, promoções, anúncios e atendimento do Mercado Livre, resolvidos num só lugar.</p>
         <ul class="space-y-3.5">
           <li v-for="b in BENEFITS" :key="b.text" class="flex items-start gap-3 text-[15px] leading-snug text-white/80">
             <component :is="b.icon" class="mt-0.5 h-5 w-5 shrink-0 text-[#9fb4ff]" aria-hidden="true" />
