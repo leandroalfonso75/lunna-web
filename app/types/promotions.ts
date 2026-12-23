@@ -203,6 +203,8 @@ export interface PromotionItemDetail extends PromotionItemRow {
   variation_items: { item_id: string; title: string; sku: string | null }[]
   /** Todos os anúncios das outras variações (os limites e "não automatizar" valem para todos). */
   variation_total: number
+  /** Quantos SKUs diferentes há nesses anúncios das outras variações (22/12/2026). */
+  variation_sku_total?: number
 }
 
 export interface MlPromotionRow {
@@ -439,6 +441,8 @@ export interface PromotionSettingsInput {
   rules_note: string
   /** Gravar só neste anúncio, mesmo com "limites do produto valem para variações e SKU" ligado (exceção). */
   only_this?: boolean
+  /** Onde os limites valem, escolhido ao salvar (22/12/2026): só este anúncio, todos do SKU ou também as outras variações. */
+  scope?: 'item' | 'sku' | 'variations'
   /** Limite com data (09/12/2026): vale até temp_until; sem data, apaga o limite temporário. */
   temp_enabled?: boolean
   temp_limit_mode?: 'margin' | 'price'

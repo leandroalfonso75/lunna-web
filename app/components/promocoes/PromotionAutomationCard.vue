@@ -198,8 +198,8 @@ const scheduleText = computed(() => {
           <label class="flex items-start gap-2">
             <input v-model="form.follow" type="checkbox" class="mt-0.5" :disabled="locked" data-test="limites-produto" @change="emit('save', { limits_follow_product: form.follow })" />
             <span>
-              <span class="font-semibold text-ink">Limites do produto valem para todas as variações e anúncios do mesmo SKU</span>
-              <span class="block text-[12px] text-ink-3">Mudou o limite de um anúncio, muda em todos do produto, sem marcar nada. No detalhe dá para gravar só no anúncio, como exceção.</span>
+              <span class="font-semibold text-ink">Ao salvar limites, já vir marcado "todos os anúncios do mesmo SKU"</span>
+              <span class="block text-[12px] text-ink-3">Desligado, vem marcado "só neste anúncio". As outras variações do produto (outros SKUs) só recebem os limites quando você escolhe essa opção ao salvar.</span>
             </span>
           </label>
           <label class="flex items-start gap-2">

@@ -47,6 +47,14 @@ const {
 /** Limites do produto valem para variações e SKU (Configurações › Promoções, padrão ligado). */
 const session = useSessionStore()
 const followProduct = computed(() => session.accountSettings.promo_limits_follow_product ?? false)
+/** Onde os limites valem, marcado ao abrir: todos do SKU (com a opção de Configurações ligada) ou só este anúncio.
+ * As outras variações nunca vêm marcadas: só quando escolhidas (22/12/2026). */
+watch(() => props.detail, (d) => {
+  if (!d) return
+  form.scope = props.groupMode ? 'variations' : followProduct.value && d.sku_items.length ? 'sku' : 'item'
+}, { immediate: true })
+const skuCount = computed(() => props.detail?.variation_sku_total ?? otherSkus.value.length)
+const otherSkus = computed(() => [...new Set((props.detail?.variation_items ?? []).map((v) => v.sku).filter((s): s is string => !!s))])
 const simpleRule = computed(() => session.accountSettings.promo_engine === 'nova')
 /** O card da oferta está na tela (o botão dela vai dentro dele; senão fica na linha de ações). */
 const hasCol = (tone: 'ok' | 'blocked' | 'fit') => !!today.value && cols.value.some((c) => c.tone === tone)
@@ -489,27 +497,28 @@ const name = (o: { name: string | null; label: string }) => o.name || o.label
             placeholder="Ex.: nunca entrar em oferta relâmpago; manter abaixo de um preço na Black Friday" />
           <span class="mt-1 block text-[12px] text-ink-3">Fica guardado com o anúncio e aparece na lista; a rotina automática não mexe em anúncio com regra própria.</span>
         </label>
-        <label v-if="followProduct && !groupMode && (detail.sku_items.length || detail.variation_items.length)" class="flex items-start gap-2" data-test="so-neste">
-          <input v-model="form.only_this" type="checkbox" class="mt-1" :disabled="!isAdmin" />
-          <span class="text-[13px] text-ink-2">
-            Gravar só neste anúncio (exceção)
-            <span class="block text-[12px] text-ink-3">Sem marcar, os limites valem para todas as variações e anúncios do mesmo SKU (Configurações › Promoções).</span>
-          </span>
-        </label>
-        <label v-if="!followProduct && detail.sku_items.length" class="flex items-start gap-2">
-          <input v-model="form.apply_to_sku" type="checkbox" class="mt-1" :disabled="!isAdmin || groupMode" />
-          <span class="text-[13px] text-ink-2">
-            Aplicar aos outros {{ detail.sku_items.length }} {{ detail.sku_items.length === 1 ? 'anúncio' : 'anúncios' }} do SKU {{ detail.sku }}
-            <span class="block text-[12px] text-ink-3">{{ detail.sku_items.map((s) => s.item_id).join(', ') }}</span>
-          </span>
-        </label>
-        <label v-if="!followProduct && detail.variation_items.length" class="flex items-start gap-2">
-          <input v-model="form.apply_to_variations" type="checkbox" class="mt-1" :disabled="!isAdmin || groupMode" />
-          <span class="text-[13px] text-ink-2">
-            Aplicar às outras variações do produto ({{ detail.variation_total }} {{ detail.variation_total === 1 ? 'anúncio' : 'anúncios' }})
-            <span class="block text-[12px] text-ink-3">{{ [...new Set(detail.variation_items.map((v) => v.sku))].slice(0, 6).join(', ') }}<template v-if="new Set(detail.variation_items.map((v) => v.sku)).size > 6">…</template></span>
-          </span>
-        </label>
+        <!-- onde vale, escolhido ao salvar (22/12/2026, pedido do dono: o limite tinha ido para todas as cores sem ele pedir) -->
+        <fieldset v-if="!groupMode && (detail.sku_items.length || detail.variation_items.length)" class="space-y-1.5" data-test="limites-onde">
+          <legend class="field-label">Onde estes limites valem</legend>
+          <label class="flex items-start gap-2">
+            <input v-model="form.scope" type="radio" value="item" class="mt-1" :disabled="!isAdmin" data-test="onde-item" />
+            <span class="text-[13px] text-ink-2">Só neste anúncio</span>
+          </label>
+          <label v-if="detail.sku_items.length" class="flex items-start gap-2">
+            <input v-model="form.scope" type="radio" value="sku" class="mt-1" :disabled="!isAdmin" data-test="onde-sku" />
+            <span class="text-[13px] text-ink-2">
+              Em todos os anúncios do SKU {{ detail.sku }} ({{ detail.sku_items.length + 1 }} anúncios)
+              <span class="block text-[12px] text-ink-3">{{ detail.sku_items.map((s) => s.item_id).join(', ') }}</span>
+            </span>
+          </label>
+          <label v-if="detail.variation_items.length" class="flex items-start gap-2">
+            <input v-model="form.scope" type="radio" value="variations" class="mt-1" :disabled="!isAdmin" data-test="onde-variacoes" />
+            <span class="text-[13px] text-ink-2">
+              Também nas outras variações do produto: {{ skuCount }} {{ skuCount === 1 ? 'SKU' : 'SKUs' }} a mais, {{ detail.sku_items.length + detail.variation_total + 1 }} anúncios no total
+              <span class="block text-[12px] text-ink-3">{{ otherSkus.slice(0, 6).join(', ') }}<template v-if="skuCount > 6">…</template></span>
+            </span>
+          </label>
+        </fieldset>
         <p v-if="saveError" class="text-[13px] text-danger" role="alert">{{ saveError }}</p>
         <p v-else-if="savedNote" class="pop-in flex items-center gap-1.5 text-[13px] font-semibold text-success" role="status" data-test="limites-salvos"><CheckCircleIcon class="h-5 w-5" aria-hidden="true" />{{ savedNote }}</p>
         <button v-if="isAdmin" type="submit" class="nbtn-secondary w-full" :disabled="saving">
