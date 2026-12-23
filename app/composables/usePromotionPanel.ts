@@ -131,13 +131,22 @@ export function usePromotionPanel(props: PromotionPanelProps, emit: PromotionPan
   function submitLimits() {
     savedNote.value = ''
     limitsSubmitted = true
-    emit('save', { ...form })
+    const input = { ...form }
+    // onde vale, escolhido ao salvar (22/12/2026): os marcadores antigos seguem a escolha
+    if (input.scope && !props.groupMode) {
+      input.only_this = input.scope === 'item'
+      input.apply_to_sku = input.scope !== 'item'
+      input.apply_to_variations = input.scope === 'variations'
+    }
+    emit('save', input)
   }
   watch(() => props.saving, (now, before) => {
     if (before && !now && limitsSubmitted) limitsSubmitted = false
     else return
     if (!props.saveError) {
-      const others = (form.apply_to_sku ? props.detail?.sku_items.length ?? 0 : 0) + (form.apply_to_variations ? props.detail?.variation_total ?? 0 : 0)
+      const sku = form.scope ? form.scope !== 'item' : form.apply_to_sku
+      const variations = form.scope ? form.scope === 'variations' : form.apply_to_variations
+      const others = (sku ? props.detail?.sku_items.length ?? 0 : 0) + (variations ? props.detail?.variation_total ?? 0 : 0)
       savedNote.value = others ? `Limites salvos neste anúncio e em mais ${others}.` : 'Limites salvos.'
     }
   })
