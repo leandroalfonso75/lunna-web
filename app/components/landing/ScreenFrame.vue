@@ -3,13 +3,13 @@
  * Moldura das telas reais na página inicial (23/12/2026): cantos 14px, borda translúcida, sombra longa e o selo
  * "Dados fictícios de demonstração". A imagem vem em webp com largura e altura (sem pular a página ao carregar).
  */
-withDefaults(defineProps<{ src: string; alt: string; width: number; height: number; eager?: boolean; dark?: boolean; badge?: boolean }>(), { eager: false, dark: false, badge: true })
+withDefaults(defineProps<{ src: string; alt: string; width: number; height: number; srcset?: string; sizes?: string; eager?: boolean; dark?: boolean; badge?: boolean }>(), { eager: false, dark: false, badge: true })
 </script>
 
 <template>
   <figure class="screen" :class="dark ? 'screen-dark' : 'screen-light'">
     <div class="screen-bar" aria-hidden="true"><span /><span /><span /></div>
-    <img :src="src" :alt="alt" :width="width" :height="height" :loading="eager ? 'eager' : 'lazy'" :fetchpriority="eager ? 'high' : 'auto'" decoding="async" class="block h-auto w-full" />
+    <img :src="src" :srcset="srcset" :sizes="sizes" :alt="alt" :width="width" :height="height" :loading="eager ? 'eager' : 'lazy'" :fetchpriority="eager ? 'high' : 'auto'" decoding="async" class="block h-auto w-full" />
     <figcaption v-if="badge" class="screen-badge">Dados fictícios de demonstração</figcaption>
   </figure>
 </template>

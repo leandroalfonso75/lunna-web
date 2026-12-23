@@ -97,13 +97,15 @@ const GROUPS: { id: string; label: string; title: string; lead: string; items: I
       { title: 'O que precisa de você hoje', line: 'Alertas do dia, do mais urgente ao que pode esperar.', shot: T('op-atencao', 'Lista Precisa da sua atenção na Visão geral do Lunna', 1578, 620) },
       { title: 'Resumo do período', line: 'Faturamento, pedidos, ticket médio, lucro pós Ads e investimento em Ads.', shot: T('op-resumo', 'Indicadores do período na Visão geral do Lunna', 1600, 754) },
       { title: 'Lucro por anúncio', line: 'Custo, comissão, frete, imposto e lucro antes e depois de Ads, em cada anúncio.', shot: T('op-anuncios', 'Tabela de anúncios do Lunna com as colunas de custo e lucro', 1600, 592) },
-      { title: 'A conta do lucro das vendas', line: 'Tarifa, frete, imposto, custo do produto e Ads somados no período.', shot: T('op-vendas', 'Resumo das vendas do Lunna com faturamento, tarifas, custos e lucro', 1600, 535) }
+      { title: 'A conta do lucro das vendas', line: 'Tarifa, frete, imposto, custo do produto e Ads somados no período.', shot: T('op-vendas', 'Resumo das vendas do Lunna com faturamento, tarifas, custos e lucro', 1600, 535) },
+      { title: 'Calculadora de preços', line: 'Informe o custo e veja o preço sugerido no Clássico e no Premium, lado a lado, e qual deixa mais lucro.', shot: T('op-calc', 'Calculadora de Preços do Lunna com Clássico e Premium lado a lado', 1095, 400) }
     ]
   },
   {
     id: 'atendimento', label: 'Atendimento', title: 'Nada fica sem resposta', lead: 'O que espera por você aparece primeiro.',
     items: [
-      { title: 'Reclamações com prazo à vista', line: 'O que atender, o que está aberto e o que dá para contestar, com o prazo de cada uma.', shot: T('at-reclamacoes', 'Tela de Reclamações do Lunna com os cartões A atender, Abertas e Contestar', 1600, 1408) },
+      { title: 'Reclamações com prazo à vista', line: 'O que atender, o que está aberto e o que dá para contestar, com o prazo de cada uma.', shot: T('at-reclamacoes', 'Tela de Reclamações do Lunna com os cartões A atender, Abertas e Contestar', 1600, 779) },
+      { title: 'Perguntas com resposta sugerida', line: 'A IA lê o anúncio, as fotos e as respostas que você já deu e sugere a resposta. Você revisa e envia.', shot: T('at-perguntas', 'Pergunta de comprador no Lunna com a resposta sugerida pela IA', 1600, 814) },
       { title: 'Assistente de contestação', line: 'Junta as provas da venda e sugere o texto, com os pontos fracos do caso. Você revisa e envia.', shot: T('at-contestar', 'Assistente de contestação do Lunna com as provas reunidas e o texto sugerido', 1600, 786) },
       { title: 'Mensagens pós-venda', line: 'Responda pelo Lunna com respostas padrão ou uma sugestão da IA, com anexos.', shot: T('at-mensagem', 'Conversa pós-venda no Lunna com a caixa de resposta e a sugestão por IA', 1578, 820) }
     ]
@@ -114,7 +116,7 @@ const GROUPS: { id: string; label: string; title: string; lead: string; items: I
       { title: 'Ads: o que mexer agora', line: 'Ações ordenadas pelo dinheiro em jogo, com o motivo e o passo a passo.', shot: T('cr-ads', 'Ação de Ads no Lunna com o que está acontecendo e o que fazer', 1510, 860) },
       { title: 'Promoções pela margem real', line: 'A oferta de hoje com o lucro por unidade, já descontado o Ads.', shot: T('cr-promo', 'Oferta de hoje de um anúncio no Lunna com o lucro real por unidade', 1510, 724) },
       { title: 'Limites que você define', line: 'Margem mínima e máxima por anúncio ou por SKU. A rotina automática começa desligada.', shot: T('cr-limites', 'Limites de margem de um anúncio no Lunna', 1510, 1044) },
-      { title: 'Curva ABC', line: 'Quem traz o faturamento, com visitas, vendas e conversão de cada anúncio.', shot: T('cr-abc', 'Curva ABC do Lunna com as curvas A, B e C e a lista de anúncios', 1600, 1690) }
+      { title: 'Curva ABC', line: 'Quem traz o faturamento, com visitas, vendas e conversão de cada anúncio.', shot: T('cr-abc', 'Curva ABC do Lunna com as curvas A, B e C e a lista de anúncios', 1600, 1174) }
     ]
   },
   {
@@ -210,29 +212,29 @@ const year = computed(() => new Date().getFullYear())
         <svg class="crescent" viewBox="0 0 200 200" aria-hidden="true"><path d="M150 30a80 80 0 1 0 0 140a64 64 0 1 1 0-140Z" fill="none" stroke="url(#lua)" stroke-width="1.2" /><defs><linearGradient id="lua" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9fb4ff" stop-opacity=".9" /><stop offset="1" stop-color="#a78bfa" stop-opacity=".2" /></linearGradient></defs></svg>
         <div class="wrap relative pt-28 sm:pt-36">
           <div class="mx-auto max-w-5xl text-center">
-            <p class="eyebrow-dark" data-reveal>Para quem vende no Mercado Livre</p>
-            <h1 class="h1" data-reveal>Reclamações, perguntas, Ads e promoções. <span class="grad">Tudo resolvido num só lugar.</span></h1>
-            <p class="lead-dark mx-auto mt-6 max-w-2xl" data-reveal>O Lunna reúne a rotina da sua conta do Mercado Livre e mostra o lucro de cada decisão antes de você confirmar.</p>
-            <div class="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row" data-reveal>
+            <p class="eyebrow-dark">Para quem vende no Mercado Livre</p>
+            <h1 class="h1">Reclamações, perguntas, Ads e promoções. <span class="grad">Tudo resolvido num só lugar.</span></h1>
+            <p class="lead-dark mx-auto mt-6 max-w-2xl">O Lunna reúne a rotina da sua conta do Mercado Livre e mostra o lucro de cada decisão antes de você confirmar.</p>
+            <div class="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <a :href="demoLink" target="_blank" rel="noopener" class="cta cta-lg" data-test="lp-cta-hero">Agendar demonstração <ArrowRightIcon class="h-5 w-5" aria-hidden="true" /></a>
               <NuxtLink to="/login" class="ghost-dark cta-lg">Entrar</NuxtLink>
             </div>
-            <p class="mt-4 text-[14px] text-white/65" data-reveal>Demonstração de 20 minutos pelo WhatsApp. Depois, você testa por 15 dias, sem cartão.</p>
+            <p class="mt-4 text-[14px] text-white/65">Demonstração de 20 minutos pelo WhatsApp. Depois, você testa por 15 dias, sem cartão.</p>
           </div>
 
-          <div class="hero-stage" data-reveal>
+          <div class="hero-stage">
             <div class="hero-tilt">
-              <ScreenFrame src="/landing/telas/hero.webp" alt="Visão geral do Lunna com os alertas do dia, faturamento, pedidos e lucro pós Ads" :width="1600" :height="1020" eager dark />
+              <ScreenFrame src="/landing/telas/hero.webp" srcset="/landing/telas/hero-800.webp 800w, /landing/telas/hero.webp 1600w" sizes="(max-width: 1100px) 100vw, 1080px" alt="Visão geral do Lunna com os alertas do dia, faturamento, pedidos e lucro pós Ads" :width="1600" :height="1020" eager dark />
             </div>
             <img src="/landing/telas/card-lucro.webp" alt="Cartão do Lunna: lucro pós Ads do período" width="492" height="330" class="float float-a" loading="eager" decoding="async" />
-            <img src="/landing/telas/card-ads.webp" alt="Cartão do Lunna: ação de Ads com o dinheiro em jogo e o que está acontecendo" width="1510" height="520" class="float float-b" loading="eager" decoding="async" />
-            <img src="/landing/telas/card-oferta.webp" alt="Cartão do Lunna: oferta de hoje com o lucro real por unidade" width="758" height="302" class="float float-c" loading="eager" decoding="async" />
+            <img src="/landing/telas/card-ads.webp" alt="Cartão do Lunna: ação de Ads com o dinheiro em jogo e o que está acontecendo" width="980" height="208" class="float float-b" loading="lazy" decoding="async" />
+            <img src="/landing/telas/card-oferta.webp" alt="Cartão do Lunna: oferta de hoje com o lucro real por unidade" width="758" height="278" class="float float-c" loading="eager" decoding="async" />
           </div>
 
           <ul class="trust" aria-label="Segurança">
             <li v-for="t in TRUST" :key="t.text"><component :is="t.icon" class="h-5 w-5 shrink-0 text-[#9fb4ff]" aria-hidden="true" /><span>{{ t.text }}</span></li>
           </ul>
-          <p class="pb-16 pt-6 text-center text-[14px] text-white/55">Feito por quem vende. O Lunna nasceu dentro de uma loja que atende compradores do Mercado Livre todos os dias.</p>
+          <p class="pb-16 pt-6 text-center text-[14px] text-white/65">Feito por quem vende. O Lunna nasceu dentro de uma loja que atende compradores do Mercado Livre todos os dias.</p>
         </div>
       </section>
 
@@ -243,7 +245,7 @@ const year = computed(() => new Date().getFullYear())
             <a v-for="g in GROUPS" :key="g.id" :href="`#${g.id}`" class="pill" :class="{ 'pill-on': currentGroup === g.id }" :aria-current="currentGroup === g.id ? 'true' : undefined">{{ g.label }}</a>
           </div>
         </nav>
-        <div class="wrap py-20 sm:py-24">
+        <div class="wrap py-20 sm:py-28">
           <div class="mx-auto max-w-2xl text-center" data-reveal>
             <p class="eyebrow">Funções</p>
             <h2 class="h2">Quatro frentes da sua operação, uma tela só</h2>
@@ -358,13 +360,13 @@ const year = computed(() => new Date().getFullYear())
 
           <div class="mt-14 grid gap-6 lg:grid-cols-[1.15fr_1fr]">
             <article class="founder" data-reveal>
-              <p class="eyebrow-dark">Cliente fundador</p>
+              <p class="eyebrow-dark !text-white/85">Cliente fundador</p>
               <h3 class="h3 text-white">Oferta de fundador: plano anual pelo preço de 8 meses</h3>
-              <dl class="mt-6 grid grid-cols-3 gap-3">
+              <dl class="mt-6 grid grid-cols-3 gap-2 sm:gap-3">
                 <div v-for="p in PLANS" :key="p.key" class="rounded-[12px] border border-white/12 bg-white/[.04] p-3">
                   <dt class="text-[13px] text-white/70">{{ p.name }}</dt>
-                  <dd class="mt-1 text-[20px] font-semibold text-white sm:text-[22px]" data-numeric>{{ money(p.founder) }}</dd>
-                  <dd class="text-[12px] text-white/55 line-through" data-numeric>{{ money(p.annual) }}</dd>
+                  <dd class="mt-1 whitespace-nowrap text-[16px] font-semibold text-white min-[420px]:text-[19px] sm:text-[22px]" data-numeric>{{ money(p.founder) }}</dd>
+                  <dd class="text-[12px] text-white/65 line-through" data-numeric>{{ money(p.annual) }}</dd>
                 </div>
               </dl>
               <p class="mt-5 text-[14px] leading-relaxed text-white/75">10 vagas, até {{ FOUNDER_DEADLINE }}. O preço vale só no primeiro ano; a renovação segue o preço anual normal da época. Em troca, pedimos uma opinião por semana no primeiro mês.</p>
@@ -379,7 +381,7 @@ const year = computed(() => new Date().getFullYear())
                 <li v-for="pk in IMAGE_PACKS" :key="pk.credits" class="rounded-[12px] border border-white/12 bg-white/[.04] p-3">
                   <p class="text-[13px] text-white/70">{{ pk.credits }} imagens</p>
                   <p class="text-[18px] font-semibold text-white" data-numeric>{{ money(pk.price) }}</p>
-                  <p class="text-[12px] text-white/55" data-numeric>{{ money(pk.price / pk.credits, true) }} por imagem</p>
+                  <p class="text-[12px] text-white/65" data-numeric>{{ money(pk.price / pk.credits, true) }} por imagem</p>
                 </li>
               </ul>
               <p class="mt-4 text-[13px] leading-relaxed text-white/65">As imagens são pagas à parte, em pacotes, também no teste. Os créditos valem {{ IMAGE_VALIDITY_MONTHS }} meses e somam com os que você já tem.</p>
@@ -458,7 +460,7 @@ const year = computed(() => new Date().getFullYear())
           <NuxtLink to="/login" class="foot-link">Entrar</NuxtLink>
         </nav>
       </div>
-      <div class="wrap border-t border-white/10 py-6 text-[13px] leading-relaxed text-white/55">
+      <div class="wrap border-t border-white/10 py-6 text-[13px] leading-relaxed text-white/65">
         <p>O Lunna é um produto independente. Não pertence ao Mercado Livre, ao Mercado Pago ou à Olist, nem é operado ou endossado por eles.</p>
         <p class="mt-1">© {{ year }} Lunna</p>
       </div>
@@ -490,6 +492,8 @@ const year = computed(() => new Date().getFullYear())
 
 /* títulos */
 .h1, .h2, .h3, .plan-name, .plan-price, .step-n, .step-title, .fit-title { font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif; letter-spacing: -0.02em; }
+.h1, .h2, .h3, .h-close, .step-title, .fit-title { text-wrap: balance; }
+.lead, .lead-dark, .item-line { text-wrap: pretty; }
 .h1 { margin-top: 18px; font-size: clamp(36px, 4.8vw, 62px); line-height: 1.02; font-weight: 700; color: #fff; }
 .h2 { margin-top: 10px; font-size: clamp(30px, 4vw, 46px); line-height: 1.08; font-weight: 700; color: var(--ink); }
 .h3 { margin-top: 8px; font-size: clamp(26px, 3vw, 36px); line-height: 1.1; font-weight: 700; color: var(--ink); }
@@ -535,7 +539,7 @@ const year = computed(() => new Date().getFullYear())
 .hero-tilt { transform: rotateX(3deg); transform-origin: top center; }
 .float { position: absolute; height: auto; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.6); box-shadow: 0 30px 70px -20px rgba(5, 10, 40, 0.65); background: #fff; }
 .float-a { left: -6%; top: 26%; width: clamp(180px, 22vw, 270px); --r: -2deg; transform: rotate(var(--r)); animation: drift 9s ease-in-out infinite; }
-.float-b { right: -7%; top: 16%; width: clamp(260px, 38vw, 470px); --r: 1.5deg; transform: rotate(var(--r)); animation: drift 11s ease-in-out infinite reverse; }
+.float-b { right: -7%; top: 14%; width: clamp(260px, 34vw, 440px); --r: 1.5deg; transform: rotate(var(--r)); animation: drift 11s ease-in-out infinite reverse; }
 .float-c { right: -4%; bottom: -9%; width: clamp(220px, 30vw, 380px); --r: -1deg; transform: rotate(var(--r)); animation: drift 10s ease-in-out 1s infinite; }
 @media (max-width: 767px) { .float-a { left: -1%; top: auto; bottom: -14%; width: 44%; } .float-b { display: none; } .float-c { right: -1%; bottom: -18%; width: 54%; } }
 @keyframes drift { 0%, 100% { transform: rotate(var(--r, 0deg)) translateY(0); } 50% { transform: rotate(var(--r, 0deg)) translateY(-8px); } }
