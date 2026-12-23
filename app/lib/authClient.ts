@@ -26,6 +26,8 @@ export interface SignupPayload {
   document?: string
   phone?: string
   cycle?: 'monthly' | 'annual'
+  /** Aceite do contrato e da privacidade (23/12/2026): obrigatório na API. */
+  acceptTerms?: boolean
 }
 
 /**
@@ -61,7 +63,8 @@ export function createAuthClient(deps: AuthClientDeps) {
         password_confirmation: payload.passwordConfirmation,
         document: payload.document,
         phone: payload.phone,
-        cycle: payload.cycle
+        cycle: payload.cycle,
+        accept_terms: payload.acceptTerms === true ? true : undefined
       }
     })
     setToken(data.token)

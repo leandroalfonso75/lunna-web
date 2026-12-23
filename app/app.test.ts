@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import App from './app.vue'
 import { themeAntiFlashScript } from './lib/theme'
@@ -23,6 +24,7 @@ describe('app.vue — script anti-flash do tema', () => {
   let useHeadMock: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
+    setActivePinia(createPinia())
     useHeadMock = vi.fn()
     vi.stubGlobal('useHead', useHeadMock)
     // novo layout (27/11/2026): app.vue escolhe a casca pela preferência (cookie) e pela rota

@@ -26,6 +26,8 @@ onMounted(async () => {
 const cycle = ref<'monthly' | 'annual'>('annual')
 const document = ref('')
 const phone = ref('')
+/** Aceite obrigatório do contrato e da privacidade (23/12/2026): sem ele, o botão fica bloqueado. */
+const acceptTerms = ref(false)
 
 const companyName = ref('')
 const name = ref('')
@@ -64,7 +66,8 @@ const criarConta = async () => {
       passwordConfirmation: passwordConfirmation.value,
       document: document.value,
       phone: phone.value,
-      cycle: cycle.value
+      cycle: cycle.value,
+      acceptTerms: acceptTerms.value
     })
   } catch (error) {
     errorMessage.value = apiErrorMessage(error, 'Não foi possível criar sua conta. Confira os dados e tente de novo.')
@@ -212,7 +215,12 @@ const criarConta = async () => {
 
       <p v-if="errorMessage" role="alert" class="text-[15px] text-danger">{{ errorMessage }}</p>
 
-      <button type="submit" :disabled="loading || !plan?.available" data-test="signup-submit" class="btn-primary h-11 w-full text-[15px]">
+      <label class="flex items-start gap-2.5 text-[14px] leading-relaxed text-ink-2" data-test="signup-aceite">
+        <input v-model="acceptTerms" type="checkbox" required class="mt-1 h-4 w-4 shrink-0" />
+        <span>Li e aceito o <NuxtLink to="/termos" target="_blank" class="btn-link">Contrato de assinatura</NuxtLink> e a <NuxtLink to="/privacidade" target="_blank" class="btn-link">Política de Privacidade</NuxtLink>.</span>
+      </label>
+
+      <button type="submit" :disabled="loading || !plan?.available || !acceptTerms" data-test="signup-submit" class="btn-primary h-11 w-full text-[15px]">
         <ArrowPathIcon v-if="loading" class="h-4 w-4 animate-spin" aria-hidden="true" />
         {{ loading ? 'Criando...' : plan?.available ? `Começar ${plan.trial_days} dias grátis` : 'Criar conta' }}
       </button>

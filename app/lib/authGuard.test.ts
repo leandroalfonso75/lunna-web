@@ -30,7 +30,6 @@ describe('decide', () => {
   })
 
   it('manda um visitante sem token para /login em qualquer rota privada', () => {
-    expect(decide({ path: '/', hasToken: false, hasSession: false })).toEqual({ action: 'redirect', to: '/login' })
     expect(decide({ path: '/configuracoes', hasToken: false, hasSession: false })).toEqual({
       action: 'redirect',
       to: '/login'
@@ -65,5 +64,13 @@ describe('capRedirect', () => {
       action: 'redirect',
       to: '/login?motivo=sessao_expirada'
     })
+  })
+
+  it('página inicial pública (23/12/2026): "/" sem cookie segue; termos e privacidade abrem com ou sem sessão', () => {
+    expect(decide({ path: '/', hasToken: false, hasSession: false })).toEqual({ action: 'continue' })
+    expect(decide({ path: '/', hasToken: true, hasSession: false })).toEqual({ action: 'hydrate' })
+    expect(decide({ path: '/termos', hasToken: false, hasSession: false })).toEqual({ action: 'continue' })
+    expect(decide({ path: '/privacidade', hasToken: true, hasSession: true })).toEqual({ action: 'continue' })
+    expect(decide({ path: '/vendas', hasToken: false, hasSession: false })).toEqual({ action: 'redirect', to: '/login' })
   })
 })

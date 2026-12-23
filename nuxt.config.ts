@@ -31,7 +31,12 @@ export default defineNuxtConfig({
       // fallback local (API do Lunna em dev).
       apiUrl: 'http://localhost:3100',
       // Radar Mercado Livre no menu (15/12/2026): oculto em produção; NUXT_PUBLIC_SHOW_RADAR=true mostra
-      showRadar: ''
+      showRadar: '',
+      // Página inicial (23/12/2026): WhatsApp do "Agendar demonstração", só dígitos com DDI (ex.: 5551999999999).
+      // NUXT_PUBLIC_WHATSAPP_NUMBER; vazio = o botão abre o WhatsApp sem número, para escolher o contato.
+      whatsappNumber: '5599999999999', // provisório (23/12/2026): trocar pelo número real
+      // endereço público da página inicial, para o canonical e as prévias (NUXT_PUBLIC_SITE_URL)
+      siteUrl: 'https://gestao.lunnashop.com.br'
     }
   },
 

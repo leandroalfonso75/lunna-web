@@ -6,6 +6,8 @@
 
 /** Rotas que existem antes de haver sessão. */
 export const PUBLIC_ROUTES = new Set(['/login', '/cadastro'])
+/** Páginas públicas para todos, com ou sem sessão (23/12/2026): termos e privacidade. */
+export const OPEN_ROUTES = new Set(['/termos', '/privacidade'])
 
 export interface GuardInput {
   /** `to.path` da navegação. */
@@ -36,6 +38,10 @@ export function isPublicRoute(path: string): boolean {
 
 export function decide({ path, hasToken, hasSession }: GuardInput): GuardDecision {
   const route = normalize(path)
+
+  if (OPEN_ROUTES.has(route)) return { action: 'continue' }
+  // "/" sem cookie: a página inicial pública (23/12/2026); com cookie, a Visão geral de sempre
+  if (route === '/' && !hasToken) return { action: 'continue' }
 
   if (PUBLIC_ROUTES.has(route)) {
     // Exigir token E sessão (não só o cookie, que pode estar morto) evita o

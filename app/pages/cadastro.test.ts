@@ -42,6 +42,7 @@ describe('cadastro', () => {
     await wrapper.get('#email').setValue('ana@empresa.com')
     await wrapper.get('#password').setValue('Segredo@123')
     await wrapper.get('#password-confirmation').setValue('Segredo@123')
+    await wrapper.get('[data-test="signup-aceite"] input').setValue(true)
 
     await wrapper.get('form').trigger('submit.prevent')
 
@@ -53,7 +54,8 @@ describe('cadastro', () => {
       passwordConfirmation: 'Segredo@123',
       document: '529.982.247-25',
       phone: '(11) 98765-4321',
-      cycle: 'monthly'
+      cycle: 'monthly',
+      acceptTerms: true
     })
     expect(wrapper.get('[data-test="signup-submit"]').text()).toContain('Começar 14 dias grátis')
   })
@@ -81,6 +83,7 @@ describe('cadastro', () => {
     await wrapper.get('#email').setValue('ana@empresa.com')
     await wrapper.get('#password').setValue('Segredo@123')
     await wrapper.get('#password-confirmation').setValue('Segredo@123')
+    await wrapper.get('[data-test="signup-aceite"] input').setValue(true)
     await wrapper.get('form').trigger('submit.prevent')
     await wrapper.vm.$nextTick()
 
@@ -121,6 +124,7 @@ describe('cadastro', () => {
     await wrapper.get('#email').setValue('ana@empresa.com')
     await wrapper.get('#password').setValue('Segredo@123')
     await wrapper.get('#password-confirmation').setValue('Segredo@123')
+    await wrapper.get('[data-test="signup-aceite"] input').setValue(true)
     await wrapper.get('form').trigger('submit.prevent')
 
     const button = wrapper.get('[data-test="signup-submit"]')
@@ -158,5 +162,14 @@ describe('cadastro', () => {
     }
     await wrapper.vm.$nextTick()
     expect(wrapper.get('[data-test="colar-bloqueado"]').text()).toContain('colar não é permitido')
+  })
+
+  it('sem o aceite do contrato e da privacidade, o botão fica bloqueado (23/12/2026)', async () => {
+    const wrapper = mountCadastro(signupMock)
+    await flushPromises()
+    expect(wrapper.get('[data-test="signup-aceite"]').text()).toContain('Contrato de assinatura')
+    expect(wrapper.get('[data-test="signup-submit"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-test="signup-aceite"] input').setValue(true)
+    expect(wrapper.get('[data-test="signup-submit"]').attributes('disabled')).toBeUndefined()
   })
 })
