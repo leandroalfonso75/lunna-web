@@ -94,37 +94,37 @@ const GROUPS: { id: string; label: string; title: string; lead: string; items: I
   {
     id: 'operacao', label: 'Operação', title: 'Sua conta inteira, do anúncio ao lucro', lead: 'Veja o dia e cada venda com a conta fechada.',
     items: [
-      { title: 'O que precisa de você hoje', line: 'Alertas do dia, do mais urgente ao que pode esperar.', shot: T('op-atencao', 'Lista Precisa da sua atenção na Visão geral do Lunna', 1578, 620) },
-      { title: 'Resumo do período', line: 'Faturamento, pedidos, ticket médio, lucro pós Ads e investimento em Ads.', shot: T('op-resumo', 'Indicadores do período na Visão geral do Lunna', 1600, 754) },
-      { title: 'Lucro por anúncio', line: 'Custo, comissão, frete, imposto e lucro antes e depois de Ads, em cada anúncio.', shot: T('op-anuncios', 'Tabela de anúncios do Lunna com as colunas de custo e lucro', 1600, 592) },
-      { title: 'A conta do lucro das vendas', line: 'Tarifa, frete, imposto, custo do produto e Ads somados no período.', shot: T('op-vendas', 'Resumo das vendas do Lunna com faturamento, tarifas, custos e lucro', 1600, 535) },
+      { title: 'O que precisa de você hoje', line: 'Alertas do dia, do mais urgente ao que pode esperar.', shot: T('op-atencao', 'Lista Precisa da sua atenção na Visão geral do Lunna', 1336, 656) },
+      { title: 'Resumo do período', line: 'Faturamento, pedidos, ticket médio, lucro pós Ads e investimento em Ads.', shot: T('op-resumo', 'Indicadores do período na Visão geral do Lunna', 1336, 1148) },
+      { title: 'Lucro por anúncio', line: 'Custo, comissão, frete, imposto e lucro antes e depois de Ads, em cada anúncio.', shot: T('op-anuncios', 'Tabela de anúncios do Lunna com as colunas de custo e lucro', 819, 692) },
+      { title: 'A conta do lucro das vendas', line: 'Tarifa, frete, imposto, custo do produto e Ads somados no período.', shot: T('op-vendas', 'Resumo das vendas do Lunna com faturamento, tarifas, custos e lucro', 1352, 1238) },
       { title: 'Calculadora de preços', line: 'Informe o custo e veja o preço sugerido no Clássico e no Premium, lado a lado, e qual deixa mais lucro.', shot: T('op-calc', 'Calculadora de Preços do Lunna com Clássico e Premium lado a lado', 1095, 400) }
     ]
   },
   {
     id: 'atendimento', label: 'Atendimento', title: 'Nada fica sem resposta', lead: 'O que espera por você aparece primeiro.',
     items: [
-      { title: 'Reclamações com prazo à vista', line: 'O que atender, o que está aberto e o que dá para contestar, com o prazo de cada uma.', shot: T('at-reclamacoes', 'Tela de Reclamações do Lunna com os cartões A atender, Abertas e Contestar', 1600, 779) },
-      { title: 'Perguntas com resposta sugerida', line: 'A IA lê o anúncio, as fotos e as respostas que você já deu e sugere a resposta. Você revisa e envia.', shot: T('at-perguntas', 'Pergunta de comprador no Lunna com a resposta sugerida pela IA', 1600, 814) },
-      { title: 'Assistente de contestação', line: 'Junta as provas da venda e sugere o texto, com os pontos fracos do caso. Você revisa e envia.', shot: T('at-contestar', 'Assistente de contestação do Lunna com as provas reunidas e o texto sugerido', 1600, 786) },
-      { title: 'Mensagens pós-venda', line: 'Responda pelo Lunna com respostas padrão ou uma sugestão da IA, com anexos.', shot: T('at-mensagem', 'Conversa pós-venda no Lunna com a caixa de resposta e a sugestão por IA', 1578, 820) }
+      { title: 'Reclamações com prazo à vista', line: 'O que atender, o que está aberto e o que dá para contestar, com o prazo de cada uma.', shot: T('at-reclamacoes', 'Tela de Reclamações do Lunna com os cartões A atender, Abertas e Contestar', 1400, 1060) },
+      { title: 'Perguntas com resposta sugerida', line: 'A IA lê o anúncio, as fotos e as respostas que você já deu e sugere a resposta. Você revisa e envia.', shot: T('at-perguntas', 'Pergunta de comprador no Lunna com a resposta sugerida pela IA', 1352, 856) },
+      { title: 'Assistente de contestação', line: 'Junta as provas da venda e sugere o texto, com os pontos fracos do caso. Você revisa e envia.', shot: T('at-contestar', 'Assistente de contestação do Lunna com as provas reunidas e o texto sugerido', 1352, 1150) },
+      { title: 'Mensagens pós-venda', line: 'Responda pelo Lunna com respostas padrão ou uma sugestão da IA, com anexos.', shot: T('at-mensagem', 'Conversa pós-venda no Lunna com a caixa de resposta e a sugestão por IA', 1352, 820) }
     ]
   },
   {
     id: 'crescimento', label: 'Crescimento', title: 'Saiba o que mexer hoje', lead: 'Ads, promoções e anúncios com a margem na frente.',
     items: [
-      { title: 'Ads: o que mexer agora', line: 'Ações ordenadas pelo dinheiro em jogo, com o motivo e o passo a passo.', shot: T('cr-ads', 'Ação de Ads no Lunna com o que está acontecendo e o que fazer', 1510, 860) },
-      { title: 'Promoções pela margem real', line: 'A oferta de hoje com o lucro por unidade, já descontado o Ads.', shot: T('cr-promo', 'Oferta de hoje de um anúncio no Lunna com o lucro real por unidade', 1510, 724) },
-      { title: 'Limites que você define', line: 'Margem mínima e máxima por anúncio ou por SKU. A rotina automática começa desligada.', shot: T('cr-limites', 'Limites de margem de um anúncio no Lunna', 1510, 1044) },
-      { title: 'Curva ABC', line: 'Quem traz o faturamento, com visitas, vendas e conversão de cada anúncio.', shot: T('cr-abc', 'Curva ABC do Lunna com as curvas A, B e C e a lista de anúncios', 1600, 1174) }
+      { title: 'Ads: o que mexer agora', line: 'Ações ordenadas pelo dinheiro em jogo, com o motivo e o passo a passo.', shot: T('cr-ads', 'Ação de Ads no Lunna com o que está acontecendo e o que fazer', 1284, 902) },
+      { title: 'Promoções pela margem real', line: 'A oferta de hoje com o lucro por unidade, já descontado o Ads.', shot: T('cr-promo', 'Oferta de hoje de um anúncio no Lunna com o lucro real por unidade', 1080, 577) },
+      { title: 'Limites que você define', line: 'Margem mínima e máxima por anúncio ou por SKU. A rotina automática começa desligada.', shot: T('cr-limites', 'Limites de margem de um anúncio no Lunna', 1080, 1084) },
+      { title: 'Curva ABC', line: 'Quem traz o faturamento, com visitas, vendas e conversão de cada anúncio.', shot: T('cr-abc', 'Curva ABC do Lunna com as curvas A, B e C e a lista de anúncios', 1400, 1500) }
     ]
   },
   {
     id: 'gestao', label: 'Gestão', title: 'O mês fechado, sem planilha', lead: 'Do faturamento ao resultado.',
     items: [
-      { title: 'Indicadores do mês', line: 'Receita, lucro pós Ads, margens, TACOS e custo do Mercado Livre, comparados ao período anterior.', shot: T('ge-dre', 'Indicadores do Financeiro do Lunna comparados ao período anterior', 1578, 434) },
-      { title: 'DRE e despesas linha a linha', line: 'Cada despesa com o peso na receita e a variação, conferida com o extrato do Mercado Livre.', shot: T('ge-despesas', 'Despesas do período no Financeiro do Lunna', 1578, 1240) },
-      { title: 'Equipe com permissão', line: 'Administradores e membros, com acesso escolhido por seção.', shot: T('ge-usuarios', 'Usuários da empresa no Lunna', 1600, 563) }
+      { title: 'Indicadores do mês', line: 'Receita, lucro pós Ads, margens, TACOS e custo do Mercado Livre, comparados ao período anterior.', shot: T('ge-dre', 'Indicadores do Financeiro do Lunna comparados ao período anterior', 1352, 892) },
+      { title: 'DRE e despesas linha a linha', line: 'Cada despesa com o peso na receita e a variação, conferida com o extrato do Mercado Livre.', shot: T('ge-despesas', 'Despesas do período no Financeiro do Lunna', 1352, 1400) },
+      { title: 'Equipe com permissão', line: 'Administradores e membros, com acesso escolhido por seção.', shot: T('ge-usuarios', 'Usuários da empresa no Lunna', 1400, 1000) }
     ]
   }
 ]
@@ -209,7 +209,7 @@ const year = computed(() => new Date().getFullYear())
       <section id="topo" ref="hero" class="dark-band hero">
         <div class="moon" aria-hidden="true" />
         <svg class="arc" viewBox="0 0 900 900" aria-hidden="true"><defs><linearGradient id="arco" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9d5ff" stop-opacity=".55" /><stop offset=".5" stop-color="#8ea6ff" stop-opacity=".12" /><stop offset="1" stop-color="#b9a3ff" stop-opacity="0" /></linearGradient></defs><circle cx="450" cy="450" r="449" fill="none" stroke="url(#arco)" stroke-width="1" /></svg>
-        <svg class="crescent" viewBox="0 0 200 200" aria-hidden="true"><path d="M150 30a80 80 0 1 0 0 140a64 64 0 1 1 0-140Z" fill="none" stroke="url(#lua)" stroke-width="1.2" /><defs><linearGradient id="lua" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9fb4ff" stop-opacity=".9" /><stop offset="1" stop-color="#a78bfa" stop-opacity=".2" /></linearGradient></defs></svg>
+        
         <div class="wrap relative pt-28 sm:pt-36">
           <div class="mx-auto max-w-5xl text-center">
             <p class="eyebrow-dark">Para quem vende no Mercado Livre</p>
@@ -226,8 +226,8 @@ const year = computed(() => new Date().getFullYear())
             <div class="hero-tilt">
               <ScreenFrame src="/landing/telas/hero.webp" srcset="/landing/telas/hero-800.webp 800w, /landing/telas/hero.webp 1600w" sizes="(max-width: 1100px) 100vw, 1080px" alt="Visão geral do Lunna com os alertas do dia, faturamento, pedidos e lucro pós Ads" :width="1600" :height="1020" eager dark />
             </div>
-            <img src="/landing/telas/card-lucro.webp" alt="Cartão do Lunna: lucro pós Ads do período" width="492" height="330" class="float float-a" loading="eager" decoding="async" />
-            <img src="/landing/telas/card-ads.webp" alt="Cartão do Lunna: ação de Ads com o dinheiro em jogo e o que está acontecendo" width="980" height="208" class="float float-b" loading="lazy" decoding="async" />
+            <img src="/landing/telas/card-lucro.webp" alt="A conta do lucro de uma venda no Lunna: valor da venda, tarifa, frete, imposto, despesas, custo e lucro pós Ads" width="526" height="850" class="float float-a" loading="eager" decoding="async" />
+            <img src="/landing/telas/card-ads.webp" alt="Cartão do Lunna: ação de Ads com o dinheiro em jogo e o que está acontecendo" width="924" height="498" class="float float-b" loading="lazy" decoding="async" />
             <img src="/landing/telas/card-oferta.webp" alt="Cartão do Lunna: oferta de hoje com o lucro real por unidade" width="758" height="278" class="float float-c" loading="eager" decoding="async" />
           </div>
 
@@ -528,7 +528,6 @@ const year = computed(() => new Date().getFullYear())
 .moon { position: absolute; left: 50%; top: 22%; width: 1100px; height: 900px; transform: translateX(-50%); pointer-events: none;
   background: radial-gradient(closest-side, rgba(91, 127, 255, 0.34), rgba(139, 92, 246, 0.14) 55%, transparent 75%); filter: blur(10px); }
 .moon-low { top: 40%; opacity: .7; }
-.crescent { position: absolute; right: max(4vw, 24px); top: 92px; width: clamp(120px, 16vw, 220px); opacity: .45; pointer-events: none; }
 .arc { position: absolute; left: 50%; top: 180px; width: 900px; height: 900px; transform: translateX(-50%); pointer-events: none; }
 .moon-close { top: 55%; opacity: .9; }
 .arc-close { top: 40px; opacity: .8; }
@@ -538,8 +537,8 @@ const year = computed(() => new Date().getFullYear())
 .hero-stage { position: relative; margin: 64px auto 0; max-width: 1080px; perspective: 1800px; }
 .hero-tilt { transform: rotateX(3deg); transform-origin: top center; }
 .float { position: absolute; height: auto; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.6); box-shadow: 0 30px 70px -20px rgba(5, 10, 40, 0.65); background: #fff; }
-.float-a { left: -6%; top: 26%; width: clamp(180px, 22vw, 270px); --r: -2deg; transform: rotate(var(--r)); animation: drift 9s ease-in-out infinite; }
-.float-b { right: -7%; top: 14%; width: clamp(260px, 34vw, 440px); --r: 1.5deg; transform: rotate(var(--r)); animation: drift 11s ease-in-out infinite reverse; }
+.float-a { left: -6%; top: 18%; width: clamp(170px, 19vw, 250px); --r: -2deg; transform: rotate(var(--r)); animation: drift 9s ease-in-out infinite; }
+.float-b { right: -7%; top: 12%; width: clamp(240px, 30vw, 400px); --r: 1.5deg; transform: rotate(var(--r)); animation: drift 11s ease-in-out infinite reverse; }
 .float-c { right: -4%; bottom: -9%; width: clamp(220px, 30vw, 380px); --r: -1deg; transform: rotate(var(--r)); animation: drift 10s ease-in-out 1s infinite; }
 @media (max-width: 767px) { .float-a { left: -1%; top: auto; bottom: -14%; width: 44%; } .float-b { display: none; } .float-c { right: -1%; bottom: -18%; width: 54%; } }
 @keyframes drift { 0%, 100% { transform: rotate(var(--r, 0deg)) translateY(0); } 50% { transform: rotate(var(--r, 0deg)) translateY(-8px); } }
@@ -574,10 +573,9 @@ const year = computed(() => new Date().getFullYear())
 .acc-q { display: flex; width: 100%; min-height: 52px; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 2px; text-align: left; font-size: 16px; font-weight: 600; color: var(--ink); }
 .acc-a { padding: 0 0 18px; }
 .zoom-btn { display: block; width: 100%; text-align: left; cursor: zoom-in; border-radius: 14px; }
-.shot-box { position: relative; aspect-ratio: 16 / 11; border-radius: 18px; padding: 18px; background: linear-gradient(160deg, #f3f6ff, #f7f4ff); border: 1px solid #e3e7f5; display: flex; align-items: center; justify-content: center; overflow: hidden; container-type: size; }
-.shot-box > :deep(.screen) { width: 100%; max-height: 100%; }
-.shot-box > :deep(.screen) { width: auto; max-width: 100%; }
-.shot-box > :deep(.screen img) { width: auto; max-width: 100%; max-height: calc(100cqh - 36px - 28px); object-fit: contain; }
+.shot-box { position: relative; aspect-ratio: 16 / 12; border-radius: 18px; padding: 16px; background: linear-gradient(160deg, #f3f6ff, #f7f4ff); border: 1px solid #e3e7f5; display: block; overflow: hidden; }
+.shot-box > :deep(.screen) { width: 100%; max-height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.shot-box > :deep(.screen img) { width: 100%; height: auto; flex: none; }
 .zoom-hint { position: absolute; left: 28px; bottom: 26px; display: inline-flex; align-items: center; gap: 6px; border-radius: 9999px; padding: 5px 12px; font-size: 12px; font-weight: 600; color: #fff; background: rgba(11, 19, 51, 0.82); opacity: 0; transition: opacity .2s; }
 .shot-box:hover .zoom-hint, .shot-box:focus-visible .zoom-hint { opacity: 1; }
 .swap-enter-active, .swap-leave-active { transition: opacity .18s ease, transform .18s ease; }
