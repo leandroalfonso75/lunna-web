@@ -18,6 +18,7 @@ function mountPage(query: Record<string, string> = {}) {
     if (path === '/api/admin/companies/c1' && opts?.method === 'DELETE') return undefined
     if (path === '/api/admin/companies/c1') return { company: { ...COMPANY, blocked_at: '2026-12-08T00:00:00Z' } }
     if (path === '/api/admin/plan') return { plan: { available: false, name: 'Lunna', monthly_price: null, annual_price: null, trial_days: 14 } }
+    if (path === '/api/admin/plans') return { plans: [{ id: 1, key: 'inicio', name: 'Início', active: true, trial_days: 15, monthly_price: 147, annual_price: 1470, founder_annual_price: 1176, implementation_fee: 497, sales_limit: 500, text_limit: 150, trial_text_limit: 150, subscriptions: 2 }] }
     return {}
   })
   vi.stubGlobal('useNuxtApp', () => ({ $api: api }))
@@ -53,11 +54,14 @@ describe('Painel do Lunna', () => {
     expect((call?.[1] as { body: { blocked: boolean } }).body.blocked).toBe(true)
   })
 
-  it('aba Plano avisa que o cadastro está fechado sem preços', async () => {
+  it('aba Plano mostra os planos com limites, fundador e implantação (23/12/2026)', async () => {
     const { wrapper } = mountPage({ aba: 'plano' })
     await flushPromises()
 
-    expect(wrapper.get('[data-test="form-plano"]').text()).toContain('Cadastro de novas contas fechado')
+    const card = wrapper.get('[data-test="plano-inicio"]')
+    expect(card.text()).toContain('Gerações de texto por mês')
+    expect(card.text()).toContain('Fundador anual')
+    expect(card.text()).toContain('2 assinaturas')
   })
 
   it('exclui a conta do cliente só com o nome exato e a senha', async () => {

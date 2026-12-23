@@ -1,4 +1,4 @@
-import type { Plan, Subscription, SubscriptionStatus } from '../types/api'
+import type { AiTextUsage, Plan, Subscription, SubscriptionStatus } from '../types/api'
 
 type ApiFn = (path: string, options?: Record<string, unknown>) => Promise<any>
 
@@ -13,7 +13,8 @@ export interface AdminCompany {
   users_count: number
   ml_accounts_count: number
   blocked_at: string | null
-  subscription: Subscription & { notes: string | null }
+  subscription: Subscription & { notes: string | null; plan_id?: number | null; implementation?: { status: string | null; url: string | null } | null }
+  ai_text_usage?: AiTextUsage
   users?: { id: string; name: string; email: string; role: string; owner: boolean; created_at: string }[]
 }
 
@@ -23,7 +24,7 @@ export interface AdminCompanyUpdate {
   phone?: string
   blocked?: boolean
   blocked_reason?: string
-  subscription?: { status?: SubscriptionStatus; cycle?: 'monthly' | 'annual'; trial_ends_at?: string; notes?: string }
+  subscription?: { status?: SubscriptionStatus; cycle?: 'monthly' | 'annual'; trial_ends_at?: string; notes?: string; plan_id?: number; founder?: boolean }
 }
 
 /** IA única do Lunna (Painel do Lunna › Inteligência artificial, 10/12/2026). A chave nunca volta da API: só os 4 últimos. */
@@ -73,6 +74,17 @@ export function createAdminClient(api: ApiFn) {
     setOwnerPassword(id: string, password: string): Promise<void> {
       return api(`/api/admin/companies/${id}/owner_password`, { method: 'POST', body: { password } })
     },
+    /** Os 3 planos (23/12/2026). */
+    plans(): Promise<{ plans: AdminPlan[] }> {
+      return api('/api/admin/plans')
+    },
+    updatePlanById(id: number, body: Partial<AdminPlan>): Promise<{ plans: AdminPlan[] }> {
+      return api(`/api/admin/plans/${id}`, { method: 'PATCH', body })
+    },
+    /** Cobrança avulsa da implantação (mensal). */
+    chargeImplementation(companyId: string): Promise<{ company: AdminCompany }> {
+      return api(`/api/admin/companies/${companyId}/implementation`, { method: 'POST' })
+    },
     plan(): Promise<{ plan: Plan }> {
       return api('/api/admin/plan')
     },
@@ -90,3 +102,10 @@ export function createAdminClient(api: ApiFn) {
 }
 
 export type AdminClient = ReturnType<typeof createAdminClient>
+
+/** Plano no Painel do Lunna (23/12/2026). */
+export interface AdminPlan {
+  id: number; key: string | null; name: string; active: boolean; trial_days: number
+  monthly_price: number | null; annual_price: number | null; founder_annual_price: number | null; implementation_fee: number | null
+  sales_limit: number | null; text_limit: number | null; trial_text_limit: number; subscriptions: number
+}

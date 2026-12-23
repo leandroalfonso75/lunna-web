@@ -41,7 +41,14 @@ export interface Subscription {
   payment_method_registered?: boolean
   last_payment_status?: string | null
   last_payment_error?: string | null
+  /** Planos com limites (23/12/2026). */
+  plan?: { key: string | null; name: string; sales_limit: number | null; text_limit: number | null; trial_text_limit: number } | null
+  founder_until?: string | null
+  sales?: { last_month: number | null; over_months: number; notice: boolean } | null
 }
+
+/** Gerações de texto por IA no mês, pelo limite do plano (23/12/2026). */
+export interface AiTextUsage { used: number; limit: number | null; unlimited: boolean; pct?: number; warn: boolean; blocked: boolean; resets_on?: string }
 
 /** Cobrança da assinatura lida do Asaas (GET /api/subscription). */
 export interface SubscriptionPayment {
@@ -121,6 +128,7 @@ export interface Company {
   ai_configured: boolean
   /** Créditos para imagens com IA (22/12/2026): saldo e se a empresa não paga por imagens. */
   image_credits?: { balance: number; free: boolean }
+  ai_text_usage?: AiTextUsage
   /** Marcas da IA em uso, pelos modelos do Painel do Lunna ("claude", "gemini"): logotipo ao lado dos botões. */
   ai_brands?: { text: string[]; image: string[] }
   /** `"…" + últimos 4 caracteres da chave`, ou `null` sem chave. A chave em si nunca vem da API. */

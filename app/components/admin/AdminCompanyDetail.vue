@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useToast } from '../../composables/useToast'
-import type { AdminClient, AdminCompany } from '../../lib/adminClient'
+import type { AdminClient, AdminPlan, AdminCompany } from '../../lib/adminClient'
 import { apiErrorMessage } from '../../lib/apiErrors'
 import { PASSWORD_HINT, passwordProblems } from '../../lib/permissions'
 import { dateBR, formatDocument, formatPhone } from '../../lib/subscription'
@@ -22,7 +22,10 @@ const STATUS_OPTIONS: { value: SubscriptionStatus; label: string }[] = [
 ]
 
 const company = ref<AdminCompany | null>(null)
-const form = ref({ name: '', document: '', phone: '', status: 'trialing' as SubscriptionStatus, cycle: 'monthly' as 'monthly' | 'annual', trialEnds: '', notes: '', blocked: false, blockedReason: '' })
+const form = ref({ name: '', document: '', phone: '', status: 'trialing' as SubscriptionStatus, cycle: 'monthly' as 'monthly' | 'annual', trialEnds: '', notes: '', blocked: false, blockedReason: '', planId: null as number | null, founder: false })
+// planos (23/12/2026)
+const plans = ref<AdminPlan[]>([])
+const charging = ref(false)
 const saving = ref(false)
 const newPassword = ref('')
 const savingPassword = ref(false)
@@ -38,11 +41,21 @@ function fill(c: AdminCompany) {
     trialEnds: c.subscription.trial_ends_at ? c.subscription.trial_ends_at.slice(0, 10) : '',
     notes: c.subscription.notes ?? '',
     blocked: !!c.blocked_at,
-    blockedReason: c.subscription.blocked_reason ?? ''
+    blockedReason: c.subscription.blocked_reason ?? '',
+    planId: c.subscription.plan_id ?? null,
+    founder: !!c.subscription.founder_until
   }
 }
 
-onMounted(async () => fill((await props.admin.company(props.companyId)).company))
+async function chargeImplementation() {
+  charging.value = true
+  try { fill({ ...(await props.admin.chargeImplementation(props.companyId)).company, users: company.value?.users }); toast.success('Cobrança da implantação criada no Asaas.') } catch (err) { toast.error(apiErrorMessage(err, 'Não foi possível criar a cobrança.')) } finally { charging.value = false }
+}
+
+onMounted(async () => {
+  fill((await props.admin.company(props.companyId)).company)
+  try { plans.value = (await props.admin.plans()).plans } catch { /* sem planos */ }
+})
 
 async function save() {
   saving.value = true
@@ -57,6 +70,8 @@ async function save() {
         status: form.value.status,
         cycle: form.value.cycle,
         notes: form.value.notes,
+        ...(form.value.planId ? { plan_id: form.value.planId } : {}),
+        founder: form.value.founder,
         ...(form.value.trialEnds ? { trial_ends_at: `${form.value.trialEnds}T23:59:59-03:00` } : {})
       }
     })
@@ -110,6 +125,26 @@ async function savePassword() {
             <option value="monthly">Mensal</option>
             <option value="annual">Anual</option>
           </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <select v-model="form.planId" aria-label="Plano" data-test="plano-empresa" class="input">
+            <option v-for="p in plans" :key="p.id" :value="p.id">{{ p.name }}</option>
+          </select>
+          <label class="flex items-center gap-2 text-[13px] text-ink-2"><input v-model="form.founder" type="checkbox" data-test="fundador" /> Fundador (anual, preço do 1º ano)</label>
+        </div>
+        <p v-if="company.subscription.founder_until" class="text-[12px] text-ink-3">Preço de fundador até {{ dateBR(company.subscription.founder_until) }}; depois, o anual normal. Ajuste também o valor da assinatura no Asaas.</p>
+        <p v-if="company.ai_text_usage && !company.ai_text_usage.unlimited" class="text-[13px]" :class="company.ai_text_usage.blocked ? 'text-danger' : company.ai_text_usage.warn ? 'text-warning' : 'text-ink-2'" data-test="uso-texto">
+          IA de texto no mês: {{ company.ai_text_usage.used }} de {{ company.ai_text_usage.limit }} gerações
+        </p>
+        <p v-if="company.subscription.sales?.notice" class="rounded-card bg-warning-soft px-3 py-2 text-[13px] text-ink" data-test="aviso-vendas">
+          Passou do limite de vendas do plano há {{ company.subscription.sales.over_months }} meses seguidos ({{ company.subscription.sales.last_month }} vendas no último mês). Avise a mudança de plano com 15 dias de antecedência.
+        </p>
+        <div v-if="form.cycle === 'monthly' && form.status !== 'courtesy'" class="flex flex-wrap items-center gap-2 text-[13px]">
+          <template v-if="company.subscription.implementation">
+            <span class="text-ink-2">Implantação: {{ company.subscription.implementation.status }}</span>
+            <a v-if="company.subscription.implementation.url" :href="company.subscription.implementation.url" target="_blank" rel="noopener" class="btn-link">link de pagamento</a>
+          </template>
+          <button v-else type="button" class="btn-secondary btn-sm" :disabled="charging" data-test="cobrar-implantacao" @click="chargeImplementation">{{ charging ? 'Criando…' : 'Cobrar implantação' }}</button>
         </div>
         <label v-if="form.status === 'trialing'" class="block space-y-1 text-[13px] text-ink-2">
           Teste grátis até

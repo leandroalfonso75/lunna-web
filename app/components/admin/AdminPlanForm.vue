@@ -1,71 +1,73 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useToast } from '../../composables/useToast'
-import type { AdminClient } from '../../lib/adminClient'
+import type { AdminClient, AdminPlan } from '../../lib/adminClient'
 import { apiErrorMessage } from '../../lib/apiErrors'
-import { brl } from '../../lib/subscription'
-import type { Plan } from '../../types/api'
 
-/** Preços do plano (mensal e anual) e dias de teste. Sem os dois preços o cadastro de novas contas fica fechado. */
+/**
+ * Planos do Lunna (23/12/2026): Início, Crescimento e Escala, com as mesmas funções. Por plano: preços, dias de teste,
+ * limite de vendas por mês (só avisa, contrato 3.3), gerações de texto por IA por mês (aviso em 80%, bloqueio em 100%)
+ * e no teste, implantação (cobrada à parte no mensal) e o preço de fundador (anual, só no 1º ano). O preço novo vale
+ * para as próximas assinaturas; quem já assinou mantém o valor contratado. Cortesia não tem limite.
+ */
 const props = defineProps<{ admin: AdminClient }>()
 const toast = useToast()
-
-const plan = ref<Plan | null>(null)
-const monthly = ref<number | null>(null)
-const annual = ref<number | null>(null)
-const trialDays = ref(14)
-const saving = ref(false)
+const plans = ref<AdminPlan[]>([])
+const saving = ref<number | null>(null)
+const error = ref('')
 
 async function load() {
-  plan.value = (await props.admin.plan()).plan
-  monthly.value = plan.value.monthly_price ?? null
-  annual.value = plan.value.annual_price ?? null
-  trialDays.value = plan.value.trial_days ?? 14
+  try { plans.value = (await props.admin.plans()).plans } catch (err) { error.value = apiErrorMessage(err, 'Não foi possível carregar os planos.') }
 }
 onMounted(load)
 
-async function save() {
-  saving.value = true
+async function save(p: AdminPlan) {
+  saving.value = p.id
   try {
-    plan.value = (await props.admin.updatePlan({ monthly_price: monthly.value, annual_price: annual.value, trial_days: trialDays.value })).plan
-    toast.success('Plano salvo.')
+    const { id: _id, key: _key, subscriptions: _subs, ...body } = p
+    plans.value = (await props.admin.updatePlanById(p.id, body)).plans
+    toast.success(`Plano ${p.name} salvo.`)
   } catch (err) {
     toast.error(apiErrorMessage(err, 'Não foi possível salvar o plano.'))
   } finally {
-    saving.value = false
+    saving.value = null
   }
 }
+
+type NumKey = 'monthly_price' | 'annual_price' | 'founder_annual_price' | 'implementation_fee' | 'sales_limit' | 'text_limit' | 'trial_text_limit' | 'trial_days'
+const FIELDS: { key: NumKey; label: string; step?: string; hint?: string }[] = [
+  { key: 'monthly_price', label: 'Mensal (R$)', step: '0.01' },
+  { key: 'annual_price', label: 'Anual (R$)', step: '0.01' },
+  { key: 'founder_annual_price', label: 'Fundador anual (R$)', step: '0.01', hint: 'só no 1º ano' },
+  { key: 'implementation_fee', label: 'Implantação (R$)', step: '0.01', hint: 'cobrada no mensal' },
+  { key: 'sales_limit', label: 'Vendas por mês', hint: 'só avisa' },
+  { key: 'text_limit', label: 'Gerações de texto por mês' },
+  { key: 'trial_text_limit', label: 'Gerações no teste' },
+  { key: 'trial_days', label: 'Dias de teste' }
+]
 </script>
 
 <template>
-  <form class="card max-w-xl space-y-4 p-6" data-test="form-plano" @submit.prevent="save">
-    <div>
-      <p class="section-title">{{ plan?.name ?? 'Lunna' }}</p>
-      <p class="text-[14px] text-ink-2">Plano único, sem limites. O preço novo vale para as próximas assinaturas; quem já assinou mantém o valor contratado.
-        Mínimo de R$ 5,00 por cobrança (limite do Asaas para cartão).</p>
+  <div class="space-y-4" data-test="form-plano">
+    <p class="max-w-3xl text-[14px] text-ink-2">Todas as funções em todos os planos; muda só o volume. O primeiro plano é o do Criar conta. O preço novo vale para as próximas assinaturas. Mínimo de R$ 5,00 por cobrança (limite do Asaas). Contas de cortesia não têm limite.</p>
+    <p v-if="error" class="text-danger">{{ error }}</p>
+    <div class="grid gap-4 xl:grid-cols-3">
+      <form v-for="p in plans" :key="p.id" class="card space-y-4 p-5" :data-test="`plano-${p.key}`" @submit.prevent="save(p)">
+        <div class="flex items-center justify-between gap-2">
+          <input v-model="p.name" class="input max-w-[200px] font-semibold" aria-label="Nome do plano" />
+          <span class="text-[12px] text-ink-3">{{ p.subscriptions }} {{ p.subscriptions === 1 ? 'assinatura' : 'assinaturas' }}</span>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <label v-for="f in FIELDS" :key="f.key" class="space-y-1">
+            <span class="field-label">{{ f.label }}<span v-if="f.hint" class="font-normal text-ink-3"> · {{ f.hint }}</span></span>
+            <input v-model.number="p[f.key]" type="number" min="0" :step="f.step ?? '1'" class="input" />
+          </label>
+        </div>
+        <label class="flex items-center gap-2 text-[13px] text-ink-2"><input v-model="p.active" type="checkbox" /> Ativo (aparece para novas assinaturas)</label>
+        <div class="flex justify-end">
+          <button type="submit" class="btn-primary" :disabled="saving === p.id">{{ saving === p.id ? 'Salvando...' : 'Salvar' }}</button>
+        </div>
+      </form>
     </div>
-    <div class="grid gap-4 sm:grid-cols-3">
-      <div class="space-y-1">
-        <label for="preco-mensal" class="field-label">Mensal (R$)</label>
-        <input id="preco-mensal" v-model.number="monthly" data-test="preco-mensal" type="number" min="5" step="0.01" class="input" />
-      </div>
-      <div class="space-y-1">
-        <label for="preco-anual" class="field-label">Anual (R$)</label>
-        <input id="preco-anual" v-model.number="annual" data-test="preco-anual" type="number" min="5" step="0.01" class="input" />
-      </div>
-      <div class="space-y-1">
-        <label for="dias-teste" class="field-label">Dias de teste</label>
-        <input id="dias-teste" v-model.number="trialDays" type="number" min="0" max="90" class="input" />
-      </div>
-    </div>
-    <p v-if="monthly && annual" class="text-[13px] text-ink-3">
-      No anual o cliente economiza {{ brl(Math.max(monthly * 12 - annual, 0)) }} por ano frente a 12 mensalidades.
-    </p>
-    <p v-if="plan && !plan.available" class="rounded-card bg-warning-soft px-3 py-2 text-[13px] text-warning">
-      Cadastro de novas contas fechado até os dois preços serem preenchidos.
-    </p>
-    <div class="flex justify-end">
-      <button type="submit" class="btn-primary" :disabled="saving">{{ saving ? 'Salvando...' : 'Salvar plano' }}</button>
-    </div>
-  </form>
+  </div>
 </template>
