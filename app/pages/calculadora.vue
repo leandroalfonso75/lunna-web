@@ -303,7 +303,7 @@ function clearAll() {
           <article v-for="a in ctx?.channels ?? []" :key="a.account_id" class="panel p-4 2xl:col-span-2" data-test="calc-canal">
             <header class="flex flex-wrap items-start justify-between gap-2">
               <div class="flex items-center gap-2">
-                <img src="/logistica/ml-oval.png" alt="" class="h-6 w-auto" />
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-[11px] font-extrabold" style="background:#FFE600;color:#2D3277" aria-hidden="true" data-test="calc-canal-selo">ML</span>
                 <div><p class="text-[15px] font-bold text-ink">Mercado Livre · {{ a.nickname }}</p>
                   <p v-if="firstQuote(a.account_id)" class="text-[12px] text-ink-3">imposto {{ pct(firstQuote(a.account_id)!.rates.tax) }} · despesas {{ pct(firstQuote(a.account_id)!.rates.fixed) }} · margem desejada {{ pct(firstQuote(a.account_id)!.rates.target) }}</p></div>
               </div>
@@ -326,14 +326,14 @@ function clearAll() {
                 </div>
                 <template v-for="q in (quoteFor(a.account_id, c.listing_type) ? [quoteFor(a.account_id, c.listing_type)!] : [])" :key="q.listing_type">
                   <div class="mt-2 grid grid-cols-2 gap-2">
-                    <div class="rounded-[10px] bg-primary-soft px-3 py-2" data-test="calc-sugerido">
+                    <div class="min-w-0 rounded-[10px] bg-primary-soft px-3 py-2" data-test="calc-sugerido">
                       <p class="text-[12px] font-semibold text-primary">Preço sugerido</p>
-                      <p class="text-[20px] font-bold leading-tight text-ink" data-numeric>{{ q.suggested_rounded !== null ? brl(q.suggested_rounded) : '—' }}</p>
+                      <p class="whitespace-nowrap text-[18px] font-bold leading-tight text-ink tabular-nums" data-numeric>{{ q.suggested_rounded !== null ? brl(q.suggested_rounded) : '—' }}</p>
                       <p class="text-[11px] text-ink-3">para {{ pct(q.rates.target) }} pós Ads<template v-if="q.suggested_price !== null && q.suggested_rounded !== q.suggested_price"> · exato {{ brl(q.suggested_price) }}</template></p>
                     </div>
-                    <label class="block rounded-[10px] border border-line px-3 py-2">
+                    <label class="block min-w-0 rounded-[10px] border border-line px-2 py-2">
                       <span class="text-[12px] font-semibold text-ink-2">Preço de venda</span>
-                      <input v-model="c.price" type="text" inputmode="decimal" class="input mt-1 h-9 w-full text-right text-[15px] font-bold" :placeholder="q.suggested_rounded !== null ? brl(q.suggested_rounded) : 'R$'" data-test="calc-preco" />
+                      <input v-model="c.price" type="text" inputmode="decimal" class="input mt-1 h-9 w-full min-w-0 !px-2 text-right text-[14px] font-bold tabular-nums" :placeholder="q.suggested_rounded !== null ? brl(q.suggested_rounded) : 'R$'" data-test="calc-preco" />
                       <button v-if="c.price" type="button" class="btn-link mt-1 text-[12px]" @click="useSuggested(c)">Usar o sugerido</button>
                     </label>
                   </div>

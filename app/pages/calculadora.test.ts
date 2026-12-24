@@ -54,6 +54,9 @@ describe('calculadora.vue', () => {
     const body = api.mock.calls.find(([u]) => u === '/api/price_calculator/quote')?.[1]?.body
     // Clássico e Premium lado a lado, cada um com o seu preço
     expect(body).toMatchObject({ cost: '40', channels: [{ account_id: 'acc', listing_type: 'gold_special', shipping: 'auto' }, { account_id: 'acc', listing_type: 'gold_pro', shipping: 'auto' }] })
+    // cartão do canal com o selo de texto "ML", sem o logotipo do Mercado Livre (23/12/2026)
+    expect(w.find('img[src*="ml-oval"]').exists()).toBe(false)
+    expect(w.get('[data-test="calc-canal-selo"]').text()).toBe('ML')
     const classic = w.get('[data-test="calc-coluna-gold_special"]')
     const premium = w.get('[data-test="calc-coluna-gold_pro"]')
     expect(classic.get('[data-test="calc-sugerido"]').text()).toContain('130,90')
