@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import LegalPage from '../components/landing/LegalPage.vue'
-import '@fontsource-variable/bricolage-grotesque'
+import '@fontsource-variable/plus-jakarta-sans'
 
 /**
  * Termos de uso (23/12/2026): rascunho público a partir da minuta do "Contrato de licença de uso e prestação de serviços
