@@ -8,13 +8,17 @@ import '@fontsource-variable/plus-jakarta-sans'
  * Login e Criar conta (23/12/2026, mesma identidade da página inicial): painel marinho com o luar à esquerda (≥ 1024px)
  * e o formulário claro à direita; no celular, o formulário vem primeiro e os benefícios embaixo.
  */
-const BENEFITS = [
+const AI_LOGOS: Record<string, { name: string; src: string }[]> = {
+  text: [{ name: 'Claude', src: '/brands/claude.svg' }],
+  image: [{ name: 'Claude', src: '/brands/claude.svg' }, { name: 'Gemini', src: '/brands/gemini.svg' }]
+}
+const BENEFITS: { icon: unknown; text: string; ai?: 'text' | 'image' }[] = [
   { icon: MegaphoneIcon, text: 'Análise de Ads: o que mexer agora' },
   { icon: ArrowTrendingUpIcon, text: 'Promoções pela sua margem real, também no automático' },
-  { icon: PencilSquareIcon, text: 'Anúncios criados e melhorados com IA' },
-  { icon: ChatBubbleLeftRightIcon, text: 'Reclamações, perguntas e mensagens com resposta e contestação sugeridas pela IA' },
+  { icon: PencilSquareIcon, text: 'Anúncios criados e melhorados com IA', ai: 'image' },
+  { icon: ChatBubbleLeftRightIcon, text: 'Reclamações, perguntas e mensagens com resposta e contestação sugeridas pela IA', ai: 'text' },
   { icon: BanknotesIcon, text: 'Lucro de cada venda e repasses do Mercado Pago conferidos' },
-  { icon: SparklesIcon, text: 'IA do Claude e do Gemini já incluída' }
+  { icon: SparklesIcon, text: 'IA do Claude e do Gemini já incluída', ai: 'image' }
 ]
 </script>
 
@@ -29,7 +33,7 @@ const BENEFITS = [
         <ul class="space-y-3.5">
           <li v-for="b in BENEFITS" :key="b.text" class="flex items-start gap-3 text-[15px] leading-snug text-white/80">
             <component :is="b.icon" class="mt-0.5 h-5 w-5 shrink-0 text-[#9fb4ff]" aria-hidden="true" />
-            <span>{{ b.text }}</span>
+            <span>{{ b.text }}<span v-if="b.ai" class="ml-2 inline-flex gap-1 align-middle" :title="`Usa ${AI_LOGOS[b.ai]!.map((l) => l.name).join(' e ')}`"><img v-for="l in AI_LOGOS[b.ai]" :key="l.name" :src="l.src" :alt="l.name" width="16" height="16" class="h-4 w-4" /></span></span>
           </li>
         </ul>
         <p class="text-[12px] leading-relaxed text-white/60">O Lunna é um produto independente. Não pertence ao Mercado Livre, ao Mercado Pago ou à Olist, nem é operado ou endossado por eles.</p>
