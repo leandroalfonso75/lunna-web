@@ -31,7 +31,12 @@ useHead({
     { property: 'og:description', content: 'Análise de Ads, promoções no automático, anúncios com IA e atendimento com resposta sugerida, com o lucro de cada decisão. Para quem vende no Mercado Livre, com Olist ou sem ERP.' },
     { property: 'og:url', content: `${siteUrl}/` },
     { property: 'og:image', content: `${siteUrl}/landing/og.png` },
-    { name: 'twitter:card', content: 'summary_large_image' }
+    { property: 'og:image:width', content: '1200' },
+    { property: 'og:image:height', content: '630' },
+    { property: 'og:image:alt', content: 'Lunna: Ads, promoções, anúncios e atendimento do Mercado Livre num só lugar' },
+    { property: 'og:locale', content: 'pt_BR' },
+    { name: 'twitter:card', content: 'summary_large_image' },
+    { name: 'twitter:image', content: `${siteUrl}/landing/og.png` }
   ]
 })
 
