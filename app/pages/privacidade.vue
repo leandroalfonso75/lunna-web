@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import LegalPage from '../components/landing/LegalPage.vue'
-import '@fontsource-variable/bricolage-grotesque'
+import '@fontsource-variable/plus-jakarta-sans'
 
 /**
  * Política de Privacidade (23/12/2026): rascunho público a partir do Anexo I (tratamento de dados pessoais) e da
