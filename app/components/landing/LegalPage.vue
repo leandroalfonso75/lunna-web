@@ -25,7 +25,8 @@ defineProps<{ title: string; version: string }>()
 </template>
 
 <style scoped>
-.legal-title { font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif; font-size: clamp(30px, 4vw, 42px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.legal-title { font-family: 'Plus Jakarta Sans Variable', system-ui, sans-serif; font-size: clamp(30px, 4vw, 42px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.legal, .legal-title { word-spacing: 0.05em; font-family: 'Plus Jakarta Sans Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
 .legal :deep(h2) { margin-top: 32px; font-size: 20px; font-weight: 700; }
 .legal :deep(p), .legal :deep(li) { margin-top: 10px; font-size: 15px; line-height: 1.7; color: #2b3050; }
 .legal :deep(ol), .legal :deep(ul) { padding-left: 20px; }

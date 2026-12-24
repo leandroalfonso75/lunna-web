@@ -2,7 +2,7 @@
 import {
   ArrowLeftIcon, ArrowTrendingUpIcon, BanknotesIcon, ChatBubbleLeftRightIcon, MegaphoneIcon, PencilSquareIcon, SparklesIcon
 } from '@heroicons/vue/24/outline'
-import '@fontsource-variable/bricolage-grotesque'
+import '@fontsource-variable/plus-jakarta-sans'
 
 /**
  * Login e Criar conta (23/12/2026, mesma identidade da página inicial): painel marinho com o luar à esquerda (≥ 1024px)
@@ -51,9 +51,9 @@ const BENEFITS = [
 </template>
 
 <style scoped>
-.brand { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; background: linear-gradient(180deg, #070b1f 0%, #0b1333 100%); }
+.brand { word-spacing: 0.06em; font-family: 'Plus Jakarta Sans Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; background: linear-gradient(180deg, #070b1f 0%, #0b1333 100%); }
 .moon { position: absolute; left: 50%; top: 40%; width: 820px; height: 720px; transform: translate(-50%, -50%); pointer-events: none;
   background: radial-gradient(closest-side, rgba(91, 127, 255, 0.32), rgba(139, 92, 246, 0.12) 55%, transparent 75%); filter: blur(8px); }
 .arc { position: absolute; left: 50%; top: 50%; width: 900px; height: 900px; transform: translate(-50%, -38%); pointer-events: none; }
-.brand-title { font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif; font-size: clamp(28px, 3vw, 38px); font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; color: #fff; }
+.brand-title { font-family: 'Plus Jakarta Sans Variable', system-ui, sans-serif; font-size: clamp(26px, 2.3vw, 33px); font-weight: 800; line-height: 1.12; letter-spacing: -0.015em; color: #fff; }
 </style>
