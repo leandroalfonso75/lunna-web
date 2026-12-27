@@ -18,6 +18,12 @@ const props = defineProps<{
   spark?: number[]
   to?: string
   loading?: boolean
+  /** Classe de cor do valor (ex.: text-success / text-danger); sem ela, a cor padrão. */
+  tone?: string
+  /** Linha logo abaixo do valor (ex.: o valor em R$ quando o principal é %). */
+  sub?: string | null
+  /** Nota em letra pequena (ex.: a fórmula do cálculo). */
+  note?: string | null
 }>()
 
 const linkComponent = resolveComponent('NuxtLink')
@@ -44,7 +50,8 @@ const deltaText = computed(() => {
       <span v-if="icon" class="flex h-8 w-8 items-center justify-center rounded-card bg-primary-soft text-primary"><component :is="icon" class="h-[18px] w-[18px]" aria-hidden="true" /></span>
     </div>
     <div v-if="loading" class="h-8 w-32 animate-pulse rounded bg-surface-2" />
-    <p v-else class="kpi-value" data-test="kpi-valor">{{ value }}</p>
+    <p v-else class="kpi-value" :class="tone" data-test="kpi-valor">{{ value }}</p>
+    <p v-if="sub && !loading" class="-mt-1 text-[15px] font-semibold text-ink-2" :class="tone" data-numeric data-test="kpi-sub">{{ sub }}</p>
     <div class="flex min-h-[22px] items-center gap-2">
       <span v-if="delta && !loading" :class="deltaClass" data-test="kpi-variacao">
         <ArrowUpRightIcon v-if="delta.trend === 'up'" class="h-3.5 w-3.5" aria-hidden="true" />
@@ -54,6 +61,7 @@ const deltaText = computed(() => {
       </span>
       <span v-if="hint" class="line-clamp-2 text-[13px] text-ink-3" :title="hint">{{ hint }}</span>
     </div>
+    <p v-if="note" class="text-[11px] leading-snug text-ink-3" data-test="kpi-nota">{{ note }}</p>
     <svg v-if="sparkPath && !loading" viewBox="0 0 100 30" preserveAspectRatio="none" class="h-8 w-full" aria-hidden="true">
       <path :d="sparkPath" fill="none" stroke="var(--chart-1)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round" />
     </svg>

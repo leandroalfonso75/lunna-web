@@ -58,6 +58,11 @@ export interface SaleEconomics {
   ads_lines: { item_id: string; period_cost: number; period_units: number; cost: number }[]
   net_profit_after_ads: number | null
   net_profit_after_ads_pct: number | null
+  contribution_margin?: number | null
+  contribution_margin_pct?: number | null
+  /** Rebate da tarifa da venda (null = ainda não lido) e a tarifa cheia, antes do rebate. */
+  fee_rebate?: number | null
+  fee_gross?: number | null
 }
 
 export interface SaleRow {
@@ -169,6 +174,14 @@ export interface SalesSummary {
   ads_unsold: number | null
   net_profit_after_ads: number
   net_profit_after_ads_pct: number | null
+  /** Margem de contribuição: receita − custos variáveis (custo, tarifa, frete, cupom, imposto, Ads); sem as despesas operacionais. */
+  contribution_margin?: number
+  contribution_margin_pct?: number | null
+  /** Rebate da tarifa do ML (desconto na comissão) das vendas não canceladas; a tarifa usada no lucro já vem líquida. */
+  fee_rebate?: number
+  fee_rebate_orders?: number
+  /** Vendas cujo rebate ainda não foi lido do faturamento do ML. */
+  orders_without_rebate?: number
   orders_ads_pending: number
   orders_without_cost: number
 }
