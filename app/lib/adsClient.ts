@@ -1,4 +1,4 @@
-import type { AdsAnalysis, AdsDecision, AdsDiagnosis, AdsItemsFilters, AdsItemsResponse, AdsRange, AdsResponse } from '../types/ads'
+import type { AdsAnalysis, AdsDecision, AdsDiagnosis, AdsItemsFilters, AdsItemsResponse, AdsRange, AdsResponse, AdsWeekly } from '../types/ads'
 
 type ApiFn = (path: string, options?: Record<string, unknown>) => Promise<any>
 
@@ -26,7 +26,10 @@ export function createAdsClient(api: ApiFn) {
     items(params: Record<string, string>, options: { signal?: AbortSignal } = {}): Promise<AdsItemsResponse> {
       return api('/api/ads/items', { query: params, signal: options.signal })
     },
-    /** Lê de novo campanhas e métricas no Mercado Livre. Só administradores. */
+    /** Evolução semanal de uma campanha (4 semanas de 7 dias até hoje), lida ao abrir a campanha. */
+    weekly(accountId: string, campaignId: number, options: { signal?: AbortSignal } = {}): Promise<AdsWeekly> {
+      return api(`/api/ads/campaigns/${campaignId}/weekly`, { query: { account_id: accountId }, signal: options.signal })
+    },
     /** Aba Análise: saúde, famílias com sinais, leilão e fila de decisões dos últimos 7 dias fechados. */
     analysis(accountId: string): Promise<AdsAnalysis> {
       return api('/api/ads/analysis', { query: { account_id: accountId } })
@@ -45,6 +48,7 @@ export function createAdsClient(api: ApiFn) {
     undecide(accountId: string, id: number): Promise<unknown> {
       return api(`/api/ads/decisions/${id}`, { method: 'DELETE', query: { account_id: accountId } })
     },
+    /** Lê de novo campanhas e métricas no Mercado Livre. Só administradores. */
     sync(accountId: string): Promise<{ queued: boolean }> {
       return api('/api/ads/sync', { method: 'POST', query: { account_id: accountId } })
     }

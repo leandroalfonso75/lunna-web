@@ -45,6 +45,9 @@ describe('createAdsClient', () => {
     await client.items({ account_id: 'acc1' })
     expect(api).toHaveBeenLastCalledWith('/api/ads/items', { query: { account_id: 'acc1' }, signal: undefined })
 
+    await client.weekly('acc1', 8049110)
+    expect(api).toHaveBeenLastCalledWith('/api/ads/campaigns/8049110/weekly', { query: { account_id: 'acc1' }, signal: undefined })
+
     await client.sync('acc1')
     expect(api).toHaveBeenLastCalledWith('/api/ads/sync', { method: 'POST', query: { account_id: 'acc1' } })
   })
