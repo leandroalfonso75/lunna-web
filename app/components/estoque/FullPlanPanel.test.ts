@@ -8,7 +8,9 @@ const row = (sku: string, over = {}) => ({ item_id: `MLB-${sku}`, group: 'Stick'
   sales_period: 3, sales_30d: 3, sales_60d: 3, per_day: 0.1, full_stock: 0, in_transit: 0, available: 10, suggested: 3, send: 3, missing: 0, unit_cost: 10, tags: ['enviar'], ...over })
 const inbound = { id: 'in1', reference: 'Envio 77', status: 'a_caminho', sent_at: '2026-12-20T12:00:00-03:00', checked_at: null, units: 12, received: 2, in_transit: 10, lines: [] }
 const api = vi.fn(async (url: string, _opts: Record<string, unknown>) => (url === '/api/full_plan/candidates'
-  ? { candidates: [{ item_id: 'MLB-S', family_id: 'F1', title: 'Stick', sku: null, thumbnail: null, variations: 50, sales_period: 65, full_stock: 0, in_transit: 10, available: 900, suggested: 44, missing: 30 }] }
+  ? { candidates: [{ item_id: 'MLB-S', family_id: 'F1', title: 'Stick', sku: null, thumbnail: null, variations: 50, sales_period: 65, full_stock: 0, in_transit: 10, available: 900, suggested: 44, missing: 30, full_status: 'nunca', catalog: null },
+      { item_id: 'MLB-E', family_id: 'F9', title: 'Escova', sku: null, thumbnail: null, variations: 1, sales_period: 34, full_stock: 11, in_transit: 0, available: 128, suggested: 23, missing: 0, full_status: 'full', catalog_and_traditional: true,
+        catalog: { item_id: 'MLB-EC', status: 'perdendo', price: 329.8, price_to_win: 248, winner_price: 251.9 } }] }
   : url === '/api/full_inbounds'
   ? (_opts?.method === 'POST' ? inbound : { inbounds: [inbound] })
   : url === '/api/full_inbounds/parse'
@@ -20,7 +22,7 @@ const api = vi.fn(async (url: string, _opts: Record<string, unknown>) => (url ==
   : url === '/api/full_plan/search'
   ? { results: [{ item_id: 'MLB-X', family_id: 'F2', title: 'Escova', sku: null, thumbnail: null, variations: 3 }] }
   : url === '/api/full_plan'
-  ? { stock_source: 'erp', summary: {}, rows: [row('A', { in_transit: 4, tags: ['enviar', 'a_caminho'] }), row('B', { suggested: 2, send: 2, missing: 4, available: 2, tags: ['enviar', 'falta'] }), row('C', { sales_period: 0, suggested: 0, send: 0, tags: ['sem_venda'] })] }
+  ? { stock_source: 'erp', summary: {}, rows: [row('A', { in_transit: 4, tags: ['enviar', 'a_caminho'], full_status: 'ja_esteve', listings: [{ item_id: 'MLB-A', title: 'Stick A', catalog: false }, { item_id: 'MLB-AC', title: 'Stick A cat', catalog: true }] }), row('B', { suggested: 2, send: 2, missing: 4, available: 2, tags: ['enviar', 'falta'] }), row('C', { sales_period: 0, suggested: 0, send: 0, tags: ['sem_venda'] })] }
   : new Blob(['x'])))
 vi.stubGlobal('useNuxtApp', () => ({ $api: api }))
 vi.mock('../../composables/useToast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
@@ -138,5 +140,23 @@ describe('FullPlanPanel', () => {
     expect(posts).toHaveLength(1)
     expect(posts[0]![1]).toMatchObject({ body: { reference: '85194775', expected_at: '2027-01-04', lines: [{ item_id: 'MLB-S', inventory_id: 'DMDQ80149', quantity: 60 }] } })
     expect(w.find('[data-test="envio-full-passo1"]').exists()).toBe(true)
+  })
+
+  it('selos: ícone do Full ou "Sem envio Full", catálogo ganhando/perdendo com preço para ganhar, tradicional + catálogo', async () => {
+    const w = mount(FullPlanPanel, { props: { itemIds: [], accountId: 'acc' } })
+    await flushPromises()
+    await w.get('[data-test="envio-full-caminho-nao"]').trigger('click')
+    expect(w.get('[data-test="envio-full-candidato-MLB-S"]').find('[data-test="selo-sem-full"]').text()).toBe('Sem envio Full')
+    const esc = w.get('[data-test="envio-full-candidato-MLB-E"]')
+    expect(esc.find('[data-test="selo-full"]').attributes('title')).toBe('No Full hoje')
+    expect(esc.get('[data-test="selo-catalogo"]').text()).toMatch(/Perdendo catálogo · preço para ganhar R\$\s?248,00/)
+    expect(esc.text()).toContain('tradicional + catálogo')
+
+    await w.get('[data-test="envio-full-candidato-MLB-S"]').trigger('click')
+    await w.get('[data-test="envio-full-avancar"]').trigger('click')
+    await flushPromises()
+    const a = w.get('[data-test="envio-full-linha-A"]')
+    expect(a.find('[data-test="selo-full"]').attributes('title')).toBe('Já teve envio, hoje fora do Full')
+    expect(a.text()).toContain('tradicional + catálogo (MLB-AC)')
   })
 })
