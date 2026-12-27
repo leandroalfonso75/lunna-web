@@ -5,6 +5,7 @@ import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
 import { brl } from '../../lib/format'
 import { useSessionStore } from '../../stores/session'
+import FullStatusBadges, { type CatalogInfo } from './FullStatusBadges.vue'
 
 /**
  * "Montar envio Full" (16/12/2026, pedido do dono) — 1ª etapa: painel por cima da tela (sem trocar de página) com a
@@ -24,6 +25,7 @@ interface Row {
   item_id: string; family_id?: string | null; group: string; title: string; sku: string | null; thumbnail: string | null; status: string; logistic_type: string | null
   sales_period: number; sales_30d: number; sales_60d: number; per_day: number; full_stock: number; in_transit: number; available: number | null
   suggested: number; send: number; missing: number; unit_cost: number | null; tags: string[]
+  full_status?: 'full' | 'ja_esteve' | 'nunca'; catalog?: CatalogInfo | null; inventory_id?: string | null; listings?: { item_id: string; title: string; catalog: boolean }[]
 }
 interface Plan { rows: Row[]; stock_source: 'erp' | 'lunna'; summary: Record<string, number> }
 
@@ -65,7 +67,10 @@ watch(query, (q) => {
   }, 300)
 })
 // passo 1 (16/12/2026, pedido do dono): os anúncios da conta com sugestão de envio, para marcar; depois "Avançar"
-interface Candidate extends Pick { sales_period: number; full_stock: number; in_transit: number; available: number; suggested: number; missing: number }
+interface Candidate extends Pick {
+  sales_period: number; full_stock: number; in_transit: number; available: number; suggested: number; missing: number
+  full_status?: 'full' | 'ja_esteve' | 'nunca'; catalog?: CatalogInfo | null; catalog_and_traditional?: boolean
+}
 const step = ref<'caminho' | 'escolher' | 'plano'>(props.itemIds.length ? 'plano' : 'caminho')
 const candidates = ref<Candidate[]>([])
 const extras = ref<Pick[]>([])
@@ -482,7 +487,8 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
                   <div class="flex items-center gap-2">
                     <img v-if="c.thumbnail" :src="c.thumbnail" alt="" class="h-9 w-9 rounded object-contain" loading="lazy" />
                     <PhotoIcon v-else class="h-9 w-9 text-ink-3" aria-hidden="true" />
-                    <span class="min-w-0"><span class="block max-w-[380px] truncate text-ink" :title="c.title">{{ c.title }}</span><span class="block text-[11px] text-ink-3">{{ c.family_id ? `grupo ${c.family_id}` : c.item_id }}<template v-if="!('suggested' in c)"> · adicionado</template></span></span>
+                    <span class="min-w-0"><span class="block max-w-[380px] truncate text-ink" :title="c.title">{{ c.title }}</span><span class="block text-[11px] text-ink-3">{{ c.family_id ? `grupo ${c.family_id}` : c.item_id }}<template v-if="!('suggested' in c)"> · adicionado</template><template v-if="'catalog_and_traditional' in c && c.catalog_and_traditional"> · tradicional + catálogo</template></span></span>
+                    <FullStatusBadges v-if="'full_status' in c" class="ml-2" :full-status="c.full_status" :catalog="c.catalog" />
                   </div>
                 </td>
                 <td class="text-right" data-numeric>{{ c.variations }}</td>
@@ -589,7 +595,9 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
                     <div class="flex items-center gap-2">
                       <img v-if="r.thumbnail" :src="r.thumbnail" alt="" class="h-9 w-9 rounded object-contain" loading="lazy" />
                       <PhotoIcon v-else class="h-9 w-9 text-ink-3" aria-hidden="true" />
-                      <span class="min-w-0"><span class="block max-w-[240px] truncate text-ink" :title="r.title">{{ variationLabel(r) }}</span><span class="block text-[11px] text-ink-3">{{ r.item_id }}</span></span>
+                      <span class="min-w-0"><span class="block max-w-[240px] truncate text-ink" :title="r.title">{{ variationLabel(r) }}</span>
+                        <span class="block text-[11px] text-ink-3" :title="(r.listings ?? []).map((l) => `${l.item_id} ${l.catalog ? '(catálogo)' : '(tradicional)'}: ${l.title}`).join('\n')">{{ r.item_id }}<template v-if="(r.listings ?? []).length > 1"> · tradicional + catálogo ({{ r.listings!.filter((l) => l.item_id !== r.item_id).map((l) => l.item_id).join(', ') }}): mesmo estoque do Full, envio por este anúncio</template></span></span>
+                      <FullStatusBadges :full-status="r.full_status" :catalog="r.catalog" />
                     </div>
                   </td>
                   <td class="font-mono text-[12px] text-ink-2">{{ r.sku ?? '—' }}</td>
@@ -616,7 +624,7 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
           </div>
         </div>
         <p class="text-[12px] text-ink-3">
-          Cálculo: ritmo de vendas de cada variação ({{ opts.base_days === 60 ? 'com mais peso nos últimos 30 dias' : 'últimos 30 dias' }}) × {{ opts.cover_days }} dias, menos o que já está no Full e o que está a caminho,
+          Cálculo: ritmo de vendas de cada variação ({{ opts.base_days === 60 ? 'com mais peso nos últimos 30 dias' : 'últimos 30 dias' }}) × {{ opts.cover_days }} dias (anúncio de catálogo perdendo: o ritmo dos últimos 7 dias, se for menor), menos o que já está no Full e o que está a caminho; o anúncio tradicional e o de catálogo do mesmo produto contam juntos, com o estoque do Full uma vez só,
           limitado ao estoque disponível. Nada é enviado ao Mercado Livre: baixe a planilha para montar o envio lá e depois registre-o aqui em "Registrar envio a caminho".
         </p>
       </div>
