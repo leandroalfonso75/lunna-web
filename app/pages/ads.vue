@@ -22,7 +22,7 @@ import { useSessionStore } from '../stores/session'
  */
 const session = useSessionStore()
 const ads = useAds()
-const { range, tab, overview, itemsResponse, itemsLoading, loading, loadError, stale, syncing, syncMessage, filters, analysis, analysisLoading, analysisError, diagnosis, diagnosisLoading, diagnosisError } = ads
+const { weekly, range, tab, overview, itemsResponse, itemsLoading, loading, loadError, stale, syncing, syncMessage, filters, analysis, analysisLoading, analysisError, diagnosis, diagnosisLoading, diagnosisError } = ads
 
 const header = usePageHeader()
 watchEffect(() => {
@@ -152,7 +152,7 @@ const TABS = [
       </div>
 
       <p v-if="range.period === 'custom' && (!range.from || !range.to)" class="text-[13px] text-ink-3">Escolha a data inicial e a final para ver o período.</p>
-      <CampaignsTable v-if="tab === 'campanhas' && overview" :campaigns="overview.campaigns" @show-items="ads.showCampaignItems" />
+      <CampaignsTable v-if="tab === 'campanhas' && overview" :campaigns="overview.campaigns" :weekly="weekly" @show-items="ads.showCampaignItems" @expand="ads.loadWeekly" />
       <AdsAnalysisPanel v-if="tab === 'analise'" :data="analysis" :loading="analysisLoading" :error="analysisError" :is-admin="session.isAdmin"
         :diagnosis="diagnosis" :diagnosis-loading="diagnosisLoading" :diagnosis-error="diagnosisError"
         @diagnose="ads.diagnose" @decide="ads.decide" @review="ads.review" @undecide="ads.undecide" @refresh="ads.loadAnalysis" />

@@ -42,4 +42,46 @@ describe('AdsItemsTable', () => {
     expect(w.get('[data-test="item-vendas-reais"]').text()).toBe('0')
     expect(w.get('[data-test="item-ads-por-venda-real"]').text()).toBe('—')
   })
+
+  describe('anúncio pai (27/12/2026)', () => {
+    function variation(id: string, cost: number) {
+      return { item_id: id, title: `Base ${id}`, thumbnail: null, permalink: null, price: 39.9, status: 'active', status_label: 'Ativo',
+        campaign: { id: 1, name: 'Maquiagens', status: 'active' }, listing_type: null, logistic_type: null, catalog: false,
+        buy_box_winner: null, recommended: null, has_discount: false, metrics: metrics({ cost }), flag: null, skus: [`SKU-${id}`] }
+    }
+    function parent(over: Record<string, unknown> = {}) {
+      return { ...variation('x', 50), key: 'F1:1', item_id: null, group: true, title: 'Base Stick Multifuncional', price: 39.9, price_max: 49.9,
+        variations_count: 2, variations: [variation('MLB11', 30), variation('MLB12', 20)], skus: ['SKU-MLB11', 'SKU-MLB12'], ...over }
+    }
+
+    it('mostra uma linha por pai com a quantidade de variações e abre a lista de variações', async () => {
+      const r = response({ total: 1, ads_total: 2, items: [parent()] as never })
+      const w = mount(AdsItemsTable, { props: { response: r, loading: false, filters, campaigns: [] } })
+
+      expect(w.findAll('[data-test="ad-parent-row"]')).toHaveLength(1)
+      expect(w.get('[data-test="ad-parent-row"]').text()).toContain('Base Stick Multifuncional')
+      expect(w.get('[data-test="ad-parent-count"]').text()).toBe('2 variações')
+      expect(w.findAll('[data-test="ad-variation-row"]')).toHaveLength(0)
+      expect(w.text()).toContain('1 linhas (2 anúncios, variações agrupadas pelo anúncio pai)')
+
+      await w.get('[data-test="ad-parent-toggle"]').trigger('click')
+      const rows = w.findAll('[data-test="ad-variation-row"]')
+      expect(rows).toHaveLength(2)
+      expect(rows[0]!.text()).toContain('MLB11')
+      expect(rows[0]!.text()).toContain('SKU SKU-MLB11')
+
+      await w.get('[data-test="ad-parent-toggle"]').trigger('click')
+      expect(w.findAll('[data-test="ad-variation-row"]')).toHaveLength(0)
+    })
+
+    it('na busca, o pai já vem aberto e a variação encontrada fica destacada', () => {
+      const r = response({ items: [parent({ matched_item_ids: ['MLB12'] })] as never })
+      const w = mount(AdsItemsTable, { props: { response: r, loading: false, filters, campaigns: [] } })
+
+      const rows = w.findAll('[data-test="ad-variation-row"]')
+      expect(rows).toHaveLength(2)
+      expect(rows[1]!.classes()).toContain('bg-primary-soft')
+      expect(rows[0]!.classes()).not.toContain('bg-primary-soft')
+    })
+  })
 })

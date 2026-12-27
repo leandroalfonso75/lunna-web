@@ -83,6 +83,69 @@ export interface AdsItem {
   has_discount: boolean | null
   metrics: AdsMetrics
   flag: AdsItemFlag | null
+  /** Linha da lista: `item_id` no anúncio simples, `família:campanha` no anúncio pai. */
+  key?: string
+  family_id?: string | null
+  /** SKUs completos do anúncio (no pai, de todas as variações). */
+  skus?: string[]
+}
+
+/**
+ * Linha da lista de anúncios (27/12/2026): anúncio simples ou anúncio pai (família) com as variações.
+ * No pai, `item_id` é null e as métricas são a soma das variações, com ACOS/ROAS recalculados pela API.
+ */
+export interface AdsItemRow extends Omit<AdsItem, 'item_id'> {
+  key: string
+  item_id: string | null
+  group: boolean
+  variations_count: number
+  variations: AdsItem[]
+  /** maior preço entre as variações (pai) */
+  price_max?: number | null
+  /** busca: variações encontradas (a tela já abre o pai nelas) */
+  matched_item_ids?: string[]
+}
+
+/** Uma célula da evolução semanal (semana ou total de 28 dias). */
+export interface AdsWeeklyCell {
+  cost: number
+  total_amount: number
+  units: number
+  /** faturamento real (Ads + orgânico) dos anúncios na semana, base do TACOS */
+  revenue: number
+  acos: number | null
+  roas: number | null
+  tacos: number | null
+  /** investimento contra a semana anterior */
+  trend?: 'up' | 'down' | null
+}
+
+export interface AdsWeeklyRow {
+  key: string
+  group: boolean
+  item_id: string | null
+  family_id: string | null
+  title: string | null
+  thumbnail: string | null
+  permalink: string | null
+  skus: string[]
+  in_campaign: boolean
+  variations_count: number
+  variations: AdsWeeklyRow[]
+  weeks: AdsWeeklyCell[]
+  total: AdsWeeklyCell
+}
+
+/** `GET /api/ads/campaigns/:id/weekly`: 4 semanas de 7 dias até hoje e o total de 28 dias. */
+export interface AdsWeekly {
+  campaign: { id: number; name: string }
+  account: string
+  weeks: { label: string; from: string; to: string }[]
+  total: { label: string; from: string; to: string }
+  days_missing: number
+  tacos_available: boolean
+  summary: { weeks: AdsWeeklyCell[]; total: AdsWeeklyCell }
+  rows: AdsWeeklyRow[]
 }
 
 /** Período escolhido: atalho (today, yesterday, 7d…) ou datas (period = 'custom'). */
@@ -99,8 +162,12 @@ export interface AdsItemsResponse {
   live_error: boolean
   /** true quando investimento, cliques, impressões e vendas atribuídas vêm das linhas diárias (as mesmas de Vendas). */
   daily?: boolean
-  items: AdsItem[]
+  /** uma linha por anúncio pai (ou anúncio simples) */
+  items: AdsItemRow[]
+  /** linhas (pais e simples) que passam no filtro */
   total: number
+  /** anúncios dentro dessas linhas (contando cada variação) */
+  ads_total?: number
   page: number
   per_page: number
   sort: string

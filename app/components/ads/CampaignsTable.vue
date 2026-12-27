@@ -1,12 +1,24 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { brl, dateTimeShort, int, num, pct } from '../../lib/format'
-import type { AdsCampaign } from '../../types/ads'
+import type { AdsCampaign, AdsWeekly } from '../../types/ads'
+import AdsWeeklyEvolution from './AdsWeeklyEvolution.vue'
 
-defineProps<{ campaigns: AdsCampaign[] }>()
-const emit = defineEmits<{ (e: 'show-items', id: number): void }>()
+export type WeeklyState = { data: AdsWeekly | null; loading: boolean; error: string }
+
+const props = defineProps<{ campaigns: AdsCampaign[]; weekly?: Record<number, WeeklyState> }>()
+const emit = defineEmits<{ (e: 'show-items' | 'expand', id: number): void }>()
 
 const expanded = ref<number | null>(null)
+
+// A evolução semanal só é pedida à API quando a campanha é aberta (27/12/2026).
+function toggle(id: number) {
+  expanded.value = expanded.value === id ? null : id
+  if (expanded.value !== null) emit('expand', id)
+}
+function weeklyOf(id: number): WeeklyState {
+  return props.weekly?.[id] ?? { data: null, loading: true, error: '' }
+}
 
 function tone(t: string): string {
   return { ok: 'pill-success', warn: 'pill-warning', bad: 'pill-danger', neutral: 'pill-neutral' }[t] ?? 'pill-neutral'
@@ -53,7 +65,7 @@ function dayLabel(date: string): string {
           <td colspan="12" class="px-3 py-10 text-center text-ink-3">Nenhuma campanha de publicidade encontrada.</td>
         </tr>
         <template v-for="c in campaigns" :key="c.id">
-          <tr class="cursor-pointer border-b border-line hover:bg-surface-2" data-test="campaign-row" @click="expanded = expanded === c.id ? null : c.id">
+          <tr class="cursor-pointer border-b border-line hover:bg-surface-2" data-test="campaign-row" @click="toggle(c.id)">
             <td class="px-2 py-2.5">
               <p class="truncate font-medium text-ink" :title="c.name">{{ c.name }}</p>
               <p class="text-[11px] text-ink-3">
@@ -120,6 +132,7 @@ function dayLabel(date: string): string {
                   <p class="mt-1 text-[11px] text-ink-3">Azul: vendas por Ads · amarelo: investimento</p>
                 </div>
               </div>
+              <AdsWeeklyEvolution :data="weeklyOf(c.id).data" :loading="weeklyOf(c.id).loading" :error="weeklyOf(c.id).error" />
             </td>
           </tr>
         </template>

@@ -4,7 +4,7 @@ import { apiErrorMessage } from '../lib/apiErrors'
 import { withTransientRetry } from '../lib/transientRetry'
 import { useSessionStore } from '../stores/session'
 import { useToast } from './useToast'
-import type { AdsAnalysis, AdsDiagnosis, AdsItemsFilters, AdsItemsResponse, AdsRange, AdsResponse } from '../types/ads'
+import type { AdsAnalysis, AdsDiagnosis, AdsItemsFilters, AdsItemsResponse, AdsRange, AdsResponse, AdsWeekly } from '../types/ads'
 import { usePolling } from './usePolling'
 
 const DEBOUNCE_MS = 300
@@ -87,6 +87,22 @@ export function useAds() {
     timer = null
     if (debounced) timer = setTimeout(loadItems, DEBOUNCE_MS)
     else loadItems()
+  }
+
+  // Evolução semanal por campanha (27/12/2026): lida ao abrir a campanha, guardada até trocar de conta ou atualizar.
+  const weekly = ref<Record<number, { data: AdsWeekly | null; loading: boolean; error: string }>>({})
+  async function loadWeekly(campaignId: number, force = false) {
+    const accountId = session.selectedAccountId
+    if (!accountId) return
+    const current = weekly.value[campaignId]
+    if (!force && current && (current.loading || current.data)) return
+    weekly.value = { ...weekly.value, [campaignId]: { data: current?.data ?? null, loading: true, error: '' } }
+    try {
+      const data = await withTransientRetry(() => client.weekly(accountId, campaignId))
+      weekly.value = { ...weekly.value, [campaignId]: { data, loading: false, error: '' } }
+    } catch (err) {
+      weekly.value = { ...weekly.value, [campaignId]: { data: null, loading: false, error: apiErrorMessage(err, 'Não foi possível carregar a evolução semanal agora.') } }
+    }
   }
 
   const analysis = ref<AdsAnalysis | null>(null)
@@ -239,6 +255,7 @@ export function useAds() {
     () => {
       overview.value = null
       itemsResponse.value = null
+      weekly.value = {}
       filters.campaignId = ''
       filters.page = 1
       polling.refreshNow()
@@ -247,7 +264,7 @@ export function useAds() {
 
   return {
     range, tab, overview, itemsResponse, loading, itemsLoading, loadError, stale, syncing, syncMessage, filters,
-    analysis, analysisLoading, analysisError, loadAnalysis, diagnosis, diagnosisLoading, diagnosisError, diagnose, decide, review, undecide,
+    weekly, loadWeekly, analysis, analysisLoading, analysisError, loadAnalysis, diagnosis, diagnosisLoading, diagnosisError, diagnose, decide, review, undecide,
     setPeriod, setCustomRange, changeFilters, sortBy, setPage, showCampaignItems, syncNow, ...polling
   }
 }
