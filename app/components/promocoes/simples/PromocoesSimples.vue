@@ -17,7 +17,7 @@ import { useSessionStore } from '../../../stores/session'
 import type { PromotionGroupRow, PromotionItemRow, PromotionOverview } from '../../../types/promotions'
 
 /**
- * `/promocoes` com a regra nova (09/12/2026, pedido do usuário: "mais soluções do que problemas"). Três guias:
+ * `/promocoes` (09/12/2026, pedido do usuário: "mais soluções do que problemas"). Três guias:
  * - Resumo: o que o Lunna resolveu sozinho, o que só você resolve e as últimas mudanças;
  * - Anúncios: uma linha por produto e uma situação só; o detalhe completo (ofertas, custos, limites) abre ao clicar;
  * - Histórico: cada mudança e as rodadas da rotina.
@@ -244,7 +244,7 @@ function toggle(row: PromotionItemRow) {
   if (selected.value === row.item_id) promos.close()
   else promos.open(row.item_id)
 }
-/** Situação do produto: a mais urgente entre as variações, na língua da regra nova. */
+/** Situação do produto: a mais urgente entre as variações, na língua da regra de escolha. */
 function groupState(g: PromotionGroupRow) {
   const order = ['needs_you', 'no_cost', 'next_run', 'scheduled', 'manual', 'unreachable', 'dismissed', 'full_price', 'ok'] as const
   const states = g.children.map((c) => simpleState(c))

@@ -55,7 +55,6 @@ watch(() => props.detail, (d) => {
 }, { immediate: true })
 const skuCount = computed(() => props.detail?.variation_sku_total ?? otherSkus.value.length)
 const otherSkus = computed(() => [...new Set((props.detail?.variation_items ?? []).map((v) => v.sku).filter((s): s is string => !!s))])
-const simpleRule = computed(() => session.accountSettings.promo_engine === 'nova')
 /** O card da oferta está na tela (o botão dela vai dentro dele; senão fica na linha de ações). */
 const hasCol = (tone: 'ok' | 'blocked' | 'fit') => !!today.value && cols.value.some((c) => c.tone === tone)
 
@@ -91,11 +90,8 @@ const retry = computed(() => {
   return { done: false, pct: Math.round((elapsed / total) * 100), next: `${m}:${String(s).padStart(2, '0')}` }
 })
 
-/** "Baixar preço até o alvo": o botão não sugere ganho (o lucro por unidade cai, dentro da tolerância). */
+/** "Baixar preço até o alvo": o botão não sugere ganho (o lucro por unidade cai). */
 const lowering = computed(() => props.detail?.status.key === 'baixar_alvo' && (props.detail?.gain ?? 0) < 0)
-const REF_SOURCE: Record<string, string> = { inicial: 'implantação', automacao: 'antes da 1ª redução da automação', manual: 'sua última decisão' }
-const pp = (v: number) => `${v.toFixed(1).replace('.', ',')} p.p.`
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
 const COLUMN_STYLE: Record<string, string> = { ok: 'border-primary', blocked: 'border-danger', fit: 'border-success' }
 const name = (o: { name: string | null; label: string }) => o.name || o.label
 </script>
@@ -125,13 +121,6 @@ const name = (o: { name: string | null; label: string }) => o.name || o.label
               Preço cheio {{ brl(detail.full_price) }} · custo {{ detail.cost === null ? 'sem custo' : brl(detail.cost) }} · Ads nos últimos {{ detail.ads.days }} dias:
               <template v-if="detail.ads.spend > 0">{{ brl(detail.ads.spend) }} ÷ {{ detail.ads.units }} {{ detail.ads.units === 1 ? 'unidade' : 'unidades' }} = {{ brl(detail.ads.unit) }}/un.<template v-if="detail.ads.units === 0"> (gastou sem vender; fica zero na conta)</template></template>
               <template v-else>sem gasto (zero na conta)</template>
-            </p>
-            <p v-if="detail.drop_ref" class="mt-1 text-[13px] text-ink-2" data-test="referencia-reducao">
-              <span class="font-semibold text-ink">Referência da redução:</span> {{ pct(detail.drop_ref.ref_pct) }}
-              <template v-if="detail.drop_ref.set_at"> em {{ shortDate(detail.drop_ref.set_at) }} ({{ REF_SOURCE[detail.drop_ref.source ?? ''] ?? detail.drop_ref.source }})</template>
-              <template v-else> (margem de hoje{{ detail.drop_ref.renewed ? ', renovada' : '' }})</template>
-              · tolerância usada {{ pp(detail.drop_ref.used_pp) }} de {{ pp(detail.drop_ref.tolerance_pp) }}
-              · não desce abaixo de {{ pct(detail.drop_ref.floor_pct) }}
             </p>
           </div>
           <a v-if="detail.permalink" :href="detail.permalink" target="_blank" rel="noopener" class="nbtn-ghost nbtn-sm">Ver no Mercado Livre ↗</a>
@@ -490,13 +479,7 @@ const name = (o: { name: string | null; label: string }) => o.name || o.label
             <p class="mt-1 text-[12px] text-ink-3">Até essa data valem estes limites; no dia seguinte o Lunna volta sozinho aos limites de sempre (acima).</p>
           </template>
         </div>
-        <!-- regra simples (09/12/2026): o texto livre saiu (a rotina não lê texto); o "Limite com data" faz esse papel -->
-        <label v-if="!simpleRule" class="block">
-          <span class="field-label">Regras específicas deste anúncio{{ groupMode ? ' (todas as variações)' : '' }} · texto livre</span>
-          <textarea v-model="form.rules_note" rows="3" class="input h-auto py-2 text-[14px]" maxlength="2000" :disabled="!isAdmin"
-            placeholder="Ex.: nunca entrar em oferta relâmpago; manter abaixo de um preço na Black Friday" />
-          <span class="mt-1 block text-[12px] text-ink-3">Fica guardado com o anúncio e aparece na lista; a rotina automática não mexe em anúncio com regra própria.</span>
-        </label>
+        <!-- 09/12/2026: o texto livre saiu (a rotina não lê texto); o "Limite com data" faz esse papel -->
         <!-- onde vale, escolhido ao salvar (22/12/2026, pedido do dono: o limite tinha ido para todas as cores sem ele pedir) -->
         <fieldset v-if="!groupMode && (detail.sku_items.length || detail.variation_items.length)" class="space-y-1.5" data-test="limites-onde">
           <legend class="field-label">Onde estes limites valem</legend>

@@ -7,7 +7,7 @@ import { promotionValidity } from '../../../lib/promotionValidity'
 import type { PromotionItemRow } from '../../../types/promotions'
 
 /**
- * Linha enxuta de um anúncio na guia Anúncios (regra nova, 09/12/2026): o anúncio, a promoção de hoje e uma situação
+ * Linha enxuta de um anúncio na guia Anúncios (09/12/2026): o anúncio, a promoção de hoje e uma situação
  * só, com uma frase do que o Lunna vai fazer. Tudo o mais (ofertas, custos, limites, escolher outra) fica no detalhe,
  * que abre ao clicar.
  */

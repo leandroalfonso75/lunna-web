@@ -45,7 +45,7 @@ interface RowLike {
 
 /**
  * Mesma condição do botão "Aplicar a melhor oferta" do painel: quando a troca melhora, a atual está fora das regras ou,
- * em "Baixar preço até o alvo", a redução cabe na tolerância configurada (com confirmação dizendo que o lucro cai).
+ * em "Baixar preço até o alvo" (com confirmação dizendo que o lucro cai).
  */
 export function canApplyBest(row: RowLike): boolean {
   return !!row.best && row.best.action !== 'manter' && (!row.current || !row.current.valid || (row.gain ?? 0) > 0 || row.status.key === 'baixar_alvo')
@@ -61,7 +61,7 @@ export function rowAction(row: RowLike, isAdmin: boolean): RowAction {
 }
 
 /**
- * Regra nova (09/12/2026): o que acontece com o anúncio, numa frase, para a linha enxuta. A rotina diária resolve sozinha;
+ * 09/12/2026: o que acontece com o anúncio, numa frase, para a linha enxuta. A rotina diária resolve sozinha;
  * só "Para revisar", "Sem custo" e prejuízo em qualquer oferta pedem o usuário.
  */
 export type SimpleState = 'ok' | 'next_run' | 'scheduled' | 'full_price' | 'needs_you' | 'no_cost' | 'manual' | 'unreachable' | 'dismissed'

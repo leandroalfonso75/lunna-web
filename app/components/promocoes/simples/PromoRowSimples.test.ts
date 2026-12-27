@@ -4,7 +4,7 @@ import PromoRowSimples from './PromoRowSimples.vue'
 import { simpleState } from '../../../lib/promotionStatus'
 import type { PromotionItemRow } from '../../../types/promotions'
 
-/** Linha enxuta da regra nova (09/12/2026): uma situação só, com a frase do que o Lunna vai fazer. */
+/** Linha enxuta (09/12/2026): uma situação só, com a frase do que o Lunna vai fazer. */
 function makeRow(over: Partial<PromotionItemRow> = {}): PromotionItemRow {
   const offer = { promotion_id: 'P1', type: 'DEAL', label: 'Evento do ML', name: '12.12', status: 'candidate', price: 39.04, margin_pct: 25, profit: 9.76, profit_before_ads: 11, margin_before_ads_pct: 28, meli_amount: 0, valid: true, reason: null, start_date: null, finish_date: null, action: 'aderir' as const }
   return {
@@ -33,7 +33,7 @@ describe('PromoRowSimples', () => {
     expect(w.text()).toContain('até 20/12')
   })
 
-  it('situações da regra nova: preço cheio, programado, sem custo e precisa de você', () => {
+  it('situações: preço cheio, programado, sem custo e precisa de você', () => {
     expect(simpleState(makeRow({ status: { key: 'preco_cheio', label: 'Fica no preço cheio', tone: 'ok' } }))).toBe('full_price')
     expect(simpleState(makeRow({ status: { key: 'programado', label: 'Programado', tone: 'ok' } }))).toBe('scheduled')
     expect(simpleState(makeRow({ status: { key: 'sem_custo', label: 'Sem custo', tone: 'neutral' } }))).toBe('no_cost')

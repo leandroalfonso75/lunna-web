@@ -92,9 +92,6 @@ export interface Company {
   /** Rotina automática da seção Promoções: ligada e em que modo (simulation = só registra; apply = aplica no ML). */
   promo_routine_enabled?: boolean
   promo_routine_mode?: 'simulation' | 'apply'
-  /** Promoções: permitir reduzir a margem ao buscar a mínima, até a tolerância (pontos percentuais). */
-  promo_allow_margin_drop?: boolean
-  promo_margin_drop_tolerance?: number | null
   /** Promoções: anúncios de catálogo entram na automação (com conferência de 1 em 1 hora). */
   promo_include_catalog?: boolean
   promo_schedule_hour?: number
@@ -105,13 +102,10 @@ export interface Company {
   promo_schedule_days?: number[]
   promo_margin_basis?: 'after_ads' | 'before_ads'
   promo_price_target?: 'min' | 'max'
-  promo_allow_price_increase?: boolean
   promo_allow_lightning?: boolean
-  /** Regra de escolha das promoções (09/12/2026): "atual" ou "nova" (lucro em R$, menor preço, sem trava de lucro). */
-  promo_engine?: 'atual' | 'nova'
   /** Limites do produto valem para todas as variações e anúncios do SKU (padrão ligado). */
   promo_limits_follow_product?: boolean
-  /** Renovar o desconto próprio quando ele vence (regra nova). */
+  /** Renovar o desconto próprio quando ele vence. */
   promo_renew_own_discount?: boolean
   /** Teto de desconto sobre o preço cheio (%); null = sem teto. */
   promo_max_discount_pct?: number | null
@@ -159,9 +153,9 @@ export interface SyncRun {
 export type MlAccountStatus = 'active' | 'reauth_required'
 
 export type AccountSettings = Pick<Company, 'tax_pct' | 'fixed_expenses_pct' | 'min_margin_pct' | 'max_margin_pct' | 'ads_cost_days' | 'ads_daily_budget_max' |
-  'promo_routine_enabled' | 'promo_routine_mode' | 'promo_allow_margin_drop' | 'promo_margin_drop_tolerance' | 'promo_include_catalog' |
-  'promo_schedule_hour' | 'promo_schedule_days' | 'promo_margin_basis' | 'promo_price_target' | 'promo_allow_price_increase' |
-  'promo_allow_lightning' | 'promo_engine' | 'promo_limits_follow_product' | 'promo_renew_own_discount' | 'promo_max_discount_pct'>
+  'promo_routine_enabled' | 'promo_routine_mode' | 'promo_include_catalog' |
+  'promo_schedule_hour' | 'promo_schedule_days' | 'promo_margin_basis' | 'promo_price_target' |
+  'promo_allow_lightning' | 'promo_limits_follow_product' | 'promo_renew_own_discount' | 'promo_max_discount_pct'>
 
 export interface MlAccount {
   id: string

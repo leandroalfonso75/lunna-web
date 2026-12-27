@@ -83,20 +83,6 @@ export interface PromotionTempLimit {
   active: boolean
 }
 
-/** Referência da redução de margem do anúncio ("travar a escada", 27/11/2026). */
-export interface PromotionDropRefInfo {
-  ref_pct: number
-  today_pct: number
-  tolerance_pp: number
-  used_pp: number
-  floor_pct: number
-  /** De quando é a referência gravada (null = não há; vale a margem de hoje). */
-  set_at: string | null
-  source: 'inicial' | 'automacao' | 'manual' | null
-  /** Havia referência, mas configurações/custo mudaram (ou decisão manual): vale a margem de hoje. */
-  renewed: boolean
-}
-
 export interface PromotionItemRow {
   item_id: string
   title: string
@@ -144,7 +130,7 @@ export interface PromotionItemRow {
     label: string
     /** A melhor oferta entre as barradas (maior margem), com o que faltou para caber. */
     blocked_best: (PromotionOfferShort & { shortfall: string }) | null
-    /** A oferta que cabe nos limites (outra campanha ou o desconto próprio); soft_reason = trava de lucro ou aumento que ela feriria. */
+    /** A oferta que cabe nos limites (outra campanha ou o desconto próprio); soft_reason = a regra de aumento que ela feriria. */
     fitting: (PromotionOfferShort & { soft_reason: string | null }) | null
     /** O que mudar nos limites para a melhor barrada caber (null quando não há saída). */
     suggestion: string | null
@@ -156,7 +142,6 @@ export interface PromotionItemRow {
   manual: boolean
   /** "Ciente, nada a ser feito": fora da guia "Para revisar" (fica na guia "Ciente") enquanto seguir em revisão. */
   review_dismissed?: boolean
-  drop_ref?: PromotionDropRefInfo | null
   /** Guia "Sem promoção" (16/12/2026): só nos anúncios sem promoção de preço hoje. */
   no_promo?: PromotionNoPromo | null
 }
@@ -245,15 +230,8 @@ export interface PromotionAutomation {
   margin_basis: 'after_ads' | 'before_ads'
   /** O preço final busca a margem mínima ou a máxima (a outra é barreira). */
   price_target: 'min' | 'max'
-  /** Pode subir o preço final para entrar em outra promoção (dentro da máxima). */
-  allow_price_increase: boolean
-  allow_margin_drop: boolean
-  /** Pontos percentuais que a margem pode cair (com allow_margin_drop). */
-  margin_drop_tolerance: number | null
   allow_lightning: boolean
   include_catalog: boolean
-  /** Regra de escolha (09/12/2026). */
-  engine?: 'atual' | 'nova'
   limits_follow_product?: boolean
   renew_own_discount?: boolean
   max_discount_pct?: number | null
@@ -264,7 +242,6 @@ export interface PromotionAutomation {
 
 /** Aba Resumo (GET /api/promotions/overview, 09/12/2026). */
 export interface PromotionOverview {
-  engine: 'atual' | 'nova'
   /** Este ambiente não grava promoções no Mercado Livre (só simula). */
   writes_blocked: boolean
   routine: {
@@ -304,7 +281,7 @@ export interface PromotionsResponse {
     scheduled?: number
     unreachable?: number
     without_cost: number
-    /** Regra nova: nenhuma oferta cabe, mas o preço cheio cabe (nada a fazer). */
+    /** Nenhuma oferta cabe, mas o preço cheio cabe (nada a fazer). */
     full_price?: number
     /** O que só o usuário resolve (aba Resumo). */
     needs_you?: { total?: number; no_cost: number; review: number; loss: number; text_rules?: number; catalog?: number }

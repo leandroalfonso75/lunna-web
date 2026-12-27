@@ -38,7 +38,7 @@ export function usePromotionPanel(props: PromotionPanelProps, emit: PromotionPan
 
   const canApplyBest = computed(() => {
     const d = props.detail
-    // "Baixar preço até o alvo" (27/11/2026): a redução cabe na tolerância; a confirmação diz quanto o lucro cai
+    // "Baixar preço até o alvo" (27/11/2026): a confirmação diz quanto o lucro cai
     return !!d?.best && d.best.action !== 'manter' && (!d.current || !d.current.valid || (d.gain ?? 0) > 0 || d.status.key === 'baixar_alvo')
   })
 
@@ -54,7 +54,7 @@ export function usePromotionPanel(props: PromotionPanelProps, emit: PromotionPan
     spread.alsoSku = false
     spread.alsoVariations = false
     const loss = d.current && d.gain !== null && d.gain < 0
-      ? ` O lucro por unidade CAI ${brl(Math.abs(d.gain))} (de ${brl(d.current.profit)} para ${brl(d.best.profit)}), para vender mais barato; fica dentro da tolerância de redução.`
+      ? ` O lucro por unidade CAI ${brl(Math.abs(d.gain))} (de ${brl(d.current.profit)} para ${brl(d.best.profit)}), para vender mais barato.`
       : ''
     pending.value = { text: `${from}${describe(d.best)}.${loss} O preço muda no Mercado Livre na hora.`, run: (goNext) => emit('apply', undefined, { ...spread }, goNext), spreadable: true }
   }
@@ -221,7 +221,7 @@ export function usePromotionPanel(props: PromotionPanelProps, emit: PromotionPan
   })
   const COL_TONE: Record<CostColumn['tone'], string> = { ok: '', blocked: 'text-danger', fit: 'text-success' }
 
-  /** Aplica a oferta cabível (pode ferir a trava de lucro ou a regra de aumento: fica no Histórico). */
+  /** Aplica a oferta cabível (pode ferir a regra de aumento: fica no Histórico). */
   function askFitting() {
     const f = props.detail?.review?.fitting
     if (!f) return

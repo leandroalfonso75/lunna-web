@@ -11,9 +11,9 @@ import { useAccountSettings } from '../../composables/useAccountSettings'
 import AccountSettingsBar from './AccountSettingsBar.vue'
 
 /**
- * Aba Promoções de Configurações: as regras da automação da seção Promoções (rotina, horário e dias, base da margem,
- * alvo do preço, aumento, redução, relâmpago e catálogo). Os valores vêm da empresa da sessão e cada mudança é salva
- * na hora por `PATCH /api/company`.
+ * Aba Promoções de Configurações: as regras da automação da seção Promoções (margens, alvo do preço, rotina, horário e
+ * dias, limites por SKU, renovação e teto do desconto próprio, relâmpago, catálogo e base da margem). Os valores vêm da
+ * conta em edição e cada mudança é salva na hora. Há uma regra de escolha só desde 27/12/2026 (a anterior saiu).
  */
 defineProps<{ settingsApi: SettingsClient }>()
 const toast = useToast()
@@ -32,12 +32,8 @@ const automation = computed<PromotionAutomation | null>(() => {
     schedule_days: c.promo_schedule_days ?? [0, 1, 2, 3, 4, 5, 6],
     margin_basis: c.promo_margin_basis ?? 'after_ads',
     price_target: c.promo_price_target ?? 'min',
-    allow_price_increase: c.promo_allow_price_increase ?? false,
-    allow_margin_drop: c.promo_allow_margin_drop ?? false,
-    margin_drop_tolerance: c.promo_margin_drop_tolerance ?? null,
     allow_lightning: c.promo_allow_lightning ?? false,
     include_catalog: c.promo_include_catalog ?? false,
-    engine: c.promo_engine ?? 'atual',
     limits_follow_product: c.promo_limits_follow_product ?? true,
     renew_own_discount: c.promo_renew_own_discount ?? true,
     max_discount_pct: c.promo_max_discount_pct ?? null,
@@ -49,9 +45,8 @@ const automation = computed<PromotionAutomation | null>(() => {
 const KEYS: Record<keyof PromotionAutomation, keyof CompanyUpdatePayload> = {
   routine_enabled: 'promo_routine_enabled', routine_mode: 'promo_routine_mode', schedule_hour: 'promo_schedule_hour',
   schedule_days: 'promo_schedule_days', margin_basis: 'promo_margin_basis', price_target: 'promo_price_target',
-  allow_price_increase: 'promo_allow_price_increase', allow_margin_drop: 'promo_allow_margin_drop',
-  margin_drop_tolerance: 'promo_margin_drop_tolerance', allow_lightning: 'promo_allow_lightning', include_catalog: 'promo_include_catalog',
-  engine: 'promo_engine', limits_follow_product: 'promo_limits_follow_product', renew_own_discount: 'promo_renew_own_discount',
+  allow_lightning: 'promo_allow_lightning', include_catalog: 'promo_include_catalog',
+  limits_follow_product: 'promo_limits_follow_product', renew_own_discount: 'promo_renew_own_discount',
   max_discount_pct: 'promo_max_discount_pct', min_margin_pct: 'min_margin_pct', max_margin_pct: 'max_margin_pct'
 }
 

@@ -3,10 +3,12 @@ import { computed, reactive, ref, watch } from 'vue'
 import type { PromotionAutomation } from '../../types/promotions'
 
 /**
- * Regras da automação de Promoções, logo abaixo dos cards: a rotina automática (liga/desliga, modo, horário e dias da
- * semana), qual lucro vale para a margem (antes ou pós Ads), o alvo do preço (mínima ou máxima), se pode subir o preço
- * final, se pode reduzir a margem (com tolerância), a oferta relâmpago e os anúncios de catálogo. Só administradores
- * mudam; cada mudança é salva na hora.
+ * Regras da automação de Promoções (Configurações › Promoções): margens e alvo do preço, a rotina automática
+ * (liga/desliga, modo, horário e dias da semana), limites por SKU, renovação do desconto próprio, teto de desconto, a
+ * oferta relâmpago, os anúncios de catálogo e, no Avançado, qual lucro vale para a margem (antes ou pós Ads). Só
+ * administradores mudam; cada mudança é salva na hora. Desde 27/12/2026 há uma regra de escolha só: saíram a escolha
+ * entre regras, a permissão de reduzir a margem (com tolerância) e a de aumentar o preço (regra anterior, recuperável
+ * pelo git).
  */
 const props = defineProps<{ automation: PromotionAutomation; isAdmin: boolean; saving: boolean }>()
 const emit = defineEmits<{ save: [patch: Partial<PromotionAutomation>] }>()
@@ -20,9 +22,8 @@ const DAYS = [
 
 const form = reactive({
   enabled: false, mode: 'simulation' as 'simulation' | 'apply', hour: 3, days: [] as number[],
-  basis: 'after_ads' as 'after_ads' | 'before_ads', target: 'min' as 'min' | 'max', allowIncrease: false,
-  allowDrop: false, tolerance: '' as string | number, allowLightning: false, includeCatalog: false,
-  engine: 'atual' as 'atual' | 'nova', follow: true, renew: true, maxDiscount: '' as string | number,
+  basis: 'after_ads' as 'after_ads' | 'before_ads', target: 'min' as 'min' | 'max',
+  allowLightning: false, includeCatalog: false, follow: true, renew: true, maxDiscount: '' as string | number,
   minMargin: '' as string | number, maxMargin: '' as string | number
 })
 const error = ref('')
@@ -33,12 +34,8 @@ watch(() => props.automation, (a) => {
   form.days = [...a.schedule_days]
   form.basis = a.margin_basis
   form.target = a.price_target
-  form.allowIncrease = a.allow_price_increase
-  form.allowDrop = a.allow_margin_drop
-  form.tolerance = a.margin_drop_tolerance === null ? '' : String(a.margin_drop_tolerance)
   form.allowLightning = a.allow_lightning
   form.includeCatalog = a.include_catalog
-  form.engine = a.engine ?? 'atual'
   form.follow = a.limits_follow_product ?? true
   form.renew = a.renew_own_discount ?? true
   form.maxDiscount = a.max_discount_pct === null || a.max_discount_pct === undefined ? '' : String(a.max_discount_pct)
@@ -46,7 +43,6 @@ watch(() => props.automation, (a) => {
   form.maxMargin = a.max_margin_pct === null || a.max_margin_pct === undefined ? '' : String(a.max_margin_pct)
 }, { immediate: true })
 
-const nova = computed(() => form.engine === 'nova')
 const num = (v: string | number) => (String(v).trim() === '' ? null : Number(String(v).replace(',', '.')))
 
 function saveMargins() {
@@ -76,17 +72,6 @@ function toggleDay(day: number, on: boolean) {
   emit('save', { schedule_days: [...form.days] })
 }
 
-function saveDrop() {
-  error.value = ''
-  if (!form.allowDrop) return emit('save', { allow_margin_drop: false })
-  const tol = Number(String(form.tolerance).replace(',', '.'))
-  if (!(tol > 0) || tol > 50) {
-    error.value = 'Informe a tolerância em pontos percentuais (entre 0,1 e 50).'
-    return
-  }
-  emit('save', { allow_margin_drop: true, margin_drop_tolerance: tol })
-}
-
 const scheduleText = computed(() => {
   const hour = HOURS[form.hour]?.label ?? '--:--'
   if (!form.days.length) return 'nenhum dia escolhido: a rotina não roda'
@@ -97,7 +82,7 @@ const scheduleText = computed(() => {
 
 <template>
   <div class="card automation space-y-5 p-5 text-[13px]" data-test="automacao">
-    <!-- regra principal (09/12/2026): margens, alvo e a regra de escolha, no topo -->
+    <!-- regra principal (09/12/2026): margens, alvo e como a promoção é escolhida, no topo -->
     <section class="space-y-3 rounded-card border border-line p-4" data-test="regra-principal">
       <div class="flex flex-wrap items-end gap-x-6 gap-y-3">
         <div class="flex flex-wrap items-end gap-2">
@@ -120,18 +105,10 @@ const scheduleText = computed(() => {
         </fieldset>
       </div>
       <p class="text-[12px] text-ink-3">Valem para todos os anúncios; cada produto pode ter limites próprios no detalhe dele em Promoções. A outra margem continua valendo como barreira.</p>
-      <fieldset>
-        <legend class="font-semibold text-ink">Regra de escolha da promoção</legend>
-        <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-          <label class="flex items-center gap-1.5"><input v-model="form.engine" type="radio" value="nova" :disabled="locked" data-test="regra-nova" @change="emit('save', { engine: 'nova' })" /> Simples (recomendada)</label>
-          <label class="flex items-center gap-1.5"><input v-model="form.engine" type="radio" value="atual" :disabled="locked" data-test="regra-anterior" @change="emit('save', { engine: 'atual' })" /> Anterior</label>
-        </div>
-        <p v-if="nova" class="mt-1 text-[12px] text-ink-3">
-          Escolhe a promoção mais perto do alvo pelo lucro por unidade em reais (sem os centavos); no empate, o menor preço. Enquanto a promoção atual vale, só
-          troca se baixar o preço dentro dos limites. O desconto próprio só entra quando nenhuma promoção do Mercado Livre cabe. Sem trava de lucro.
-        </p>
-        <p v-else class="mt-1 text-[12px] text-ink-3">A regra anterior, com trava de lucro e tolerância de redução. A tela de Promoções continua a de antes.</p>
-      </fieldset>
+      <p class="text-[12px] text-ink-3" data-test="como-escolhe">
+        O Lunna escolhe a promoção mais perto do alvo pelo lucro por unidade em reais (sem os centavos); no empate, o menor preço. Enquanto a promoção atual
+        vale, só troca se baixar o preço dentro dos limites. O desconto próprio só entra quando nenhuma promoção do Mercado Livre cabe.
+      </p>
       <p v-if="error" class="text-[11px] text-danger" role="alert">{{ error }}</p>
     </section>
 
@@ -156,9 +133,7 @@ const scheduleText = computed(() => {
           </div>
         </div>
         <p class="text-[12px] text-ink-3">
-          <template v-if="nova">Uma vez por dia, a rotina relê a Central do Mercado Livre e aplica a regra de escolha em todos os anúncios. Em modo de teste, só registra o que faria.</template>
-          <template v-else>A rotina relê a Central do Mercado Livre e só faz duas coisas: entra numa promoção se o anúncio ficou sem nenhuma, e troca quando surge uma campanha
-          do Mercado Livre mais atraente que a atual. Em simulação, só registra o que faria.</template>
+          Uma vez por dia, a rotina relê a Central do Mercado Livre e aplica a regra de escolha em todos os anúncios. Em modo de teste, só registra o que faria.
         </p>
         <div class="flex flex-wrap items-end gap-x-4 gap-y-2">
           <label class="block">
@@ -186,68 +161,33 @@ const scheduleText = computed(() => {
 
       <!-- regras de margem e preço -->
       <section class="space-y-3" data-test="regras">
-        <fieldset v-if="!nova">
-          <legend class="font-semibold text-ink">Margem mínima e máxima calculadas sobre</legend>
-          <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-            <label class="flex items-center gap-1.5"><input v-model="form.basis" type="radio" value="after_ads" :disabled="locked" data-test="base-pos-ads" @change="emit('save', { margin_basis: 'after_ads' })" /> Lucro pós Ads</label>
-            <label class="flex items-center gap-1.5"><input v-model="form.basis" type="radio" value="before_ads" :disabled="locked" @change="emit('save', { margin_basis: 'before_ads' })" /> Lucro antes do Ads</label>
-          </div>
-          <p class="text-[12px] text-ink-3">Os dois lucros aparecem na lista; esta escolha define qual vale para os limites.</p>
-        </fieldset>
-        <template v-if="nova">
-          <label class="flex items-start gap-2">
-            <input v-model="form.follow" type="checkbox" class="mt-0.5" :disabled="locked" data-test="limites-produto" @change="emit('save', { limits_follow_product: form.follow })" />
-            <span>
-              <span class="font-semibold text-ink">Ao salvar limites, já vir marcado "todos os anúncios do mesmo SKU"</span>
-              <span class="block text-[12px] text-ink-3">Desligado, vem marcado "só neste anúncio". As outras variações do produto (outros SKUs) só recebem os limites quando você escolhe essa opção ao salvar.</span>
-            </span>
-          </label>
-          <label class="flex items-start gap-2">
-            <input v-model="form.renew" type="checkbox" class="mt-0.5" :disabled="locked" data-test="renovar-desconto" @change="emit('save', { renew_own_discount: form.renew })" />
-            <span>
-              <span class="font-semibold text-ink">Renovar o desconto próprio quando ele vencer</span>
-              <span class="block text-[12px] text-ink-3">O anúncio não cai no preço cheio: logo depois do fim, o Lunna escolhe de novo a melhor promoção (ou renova o desconto).</span>
-            </span>
-          </label>
-          <div>
-            <span class="font-semibold text-ink">Teto de desconto sobre o preço cheio</span>
-            <div class="mt-1 flex flex-wrap items-end gap-2">
-              <input v-model="form.maxDiscount" type="number" step="1" min="1" max="95" class="input h-8 w-[110px] text-[12px]" :disabled="locked" placeholder="sem teto" data-test="teto-desconto" />
-              <span class="text-[12px] text-ink-3">%</span>
-              <button v-if="isAdmin" type="button" class="btn-primary h-8 px-3 text-[12px]" :disabled="saving" data-test="salvar-teto" @click="saveMaxDiscount">Salvar</button>
-            </div>
-            <span class="block text-[12px] text-ink-3">Barreira de segurança além da margem: nenhuma promoção passa deste desconto (ex.: 40).</span>
-          </div>
-        </template>
-        <label v-else class="flex items-start gap-2">
-          <input v-model="form.allowIncrease" type="checkbox" class="mt-0.5" :disabled="locked" data-test="permitir-aumento" @change="emit('save', { allow_price_increase: form.allowIncrease })" />
+        <label class="flex items-start gap-2">
+          <input v-model="form.follow" type="checkbox" class="mt-0.5" :disabled="locked" data-test="limites-produto" @change="emit('save', { limits_follow_product: form.follow })" />
           <span>
-            <span class="font-semibold text-ink">Permitir o aumento do preço para adesão de nova promoção, desde que respeitada a margem máxima</span>
-            <span class="block text-[12px] text-ink-3">Se não permitir, o Lunna não irá aumentar o valor do preço final enquanto a promoção atual não finalizar.</span>
+            <span class="font-semibold text-ink">Ao salvar limites, já vir marcado "todos os anúncios do mesmo SKU"</span>
+            <span class="block text-[12px] text-ink-3">Desligado, vem marcado "só neste anúncio". As outras variações do produto (outros SKUs) só recebem os limites quando você escolhe essa opção ao salvar.</span>
           </span>
         </label>
+        <label class="flex items-start gap-2">
+          <input v-model="form.renew" type="checkbox" class="mt-0.5" :disabled="locked" data-test="renovar-desconto" @change="emit('save', { renew_own_discount: form.renew })" />
+          <span>
+            <span class="font-semibold text-ink">Renovar o desconto próprio quando ele vencer</span>
+            <span class="block text-[12px] text-ink-3">O anúncio não cai no preço cheio: logo depois do fim, o Lunna escolhe de novo a melhor promoção (ou renova o desconto).</span>
+          </span>
+        </label>
+        <div>
+          <span class="font-semibold text-ink">Teto de desconto sobre o preço cheio</span>
+          <div class="mt-1 flex flex-wrap items-end gap-2">
+            <input v-model="form.maxDiscount" type="number" step="1" min="1" max="95" class="input h-8 w-[110px] text-[12px]" :disabled="locked" placeholder="sem teto" data-test="teto-desconto" />
+            <span class="text-[12px] text-ink-3">%</span>
+            <button v-if="isAdmin" type="button" class="btn-primary h-8 px-3 text-[12px]" :disabled="saving" data-test="salvar-teto" @click="saveMaxDiscount">Salvar</button>
+          </div>
+          <span class="block text-[12px] text-ink-3">Barreira de segurança além da margem: nenhuma promoção passa deste desconto (ex.: 40).</span>
+        </div>
       </section>
     </div>
 
     <div class="automation-bottom border-t border-line pt-5">
-      <div v-if="!nova">
-        <label class="flex items-start gap-2">
-          <input v-model="form.allowDrop" type="checkbox" class="mt-0.5" :disabled="locked" data-test="permitir-reducao" @change="!form.allowDrop && saveDrop()" />
-          <span>
-            <span class="font-semibold text-ink">Permitir reduzir o preço mesmo com redução da margem</span>
-            <span class="block text-[12px] text-ink-3">Sem esta opção, a automação não troca de oferta quando isso reduz o lucro por unidade.</span>
-          </span>
-        </label>
-        <div v-if="form.allowDrop" class="mt-2 flex flex-wrap items-end gap-2 pl-6">
-          <label class="block">
-            <span class="block text-[11px] text-ink-3">Redução máxima da margem (pontos percentuais)</span>
-            <input v-model="form.tolerance" type="number" step="0.1" min="0" class="input h-8 w-[120px] text-[12px]" :disabled="locked" placeholder="ex.: 3" data-test="tolerancia" />
-          </label>
-          <button v-if="isAdmin" type="button" class="btn-primary h-8 px-3 text-[12px]" :disabled="saving" @click="saveDrop">Salvar</button>
-          <p class="w-full text-[11px] text-ink-3">Ex.: com 3, uma margem de 20% pode ir até 17% (sem passar da mínima).</p>
-          <p v-if="error" class="w-full text-[11px] text-danger" role="alert">{{ error }}</p>
-        </div>
-      </div>
       <label class="flex items-start gap-2">
         <input v-model="form.allowLightning" type="checkbox" class="mt-0.5" :disabled="locked" data-test="autorizar-relampago" @change="emit('save', { allow_lightning: form.allowLightning })" />
         <span>
@@ -268,7 +208,7 @@ const scheduleText = computed(() => {
       </label>
     </div>
 
-    <details v-if="nova" class="border-t border-line pt-4" data-test="avancado">
+    <details class="border-t border-line pt-4" data-test="avancado">
       <summary class="cursor-pointer font-semibold text-ink">Avançado</summary>
       <fieldset class="mt-2">
         <legend class="font-semibold text-ink">Margem mínima e máxima calculadas sobre</legend>
