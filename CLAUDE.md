@@ -12,8 +12,9 @@ Front-end do Lunna, painel para vendedores do Mercado Livre. A API fica em `lunn
   `anuncios`, `vendas`, `reclamacoes`, `ads`, `promocoes`, `curva-abc`, `financeiro`, `radar-ml`, `configuracoes/`,
   `assinatura`, `cadastro` (Criar conta) e `admin/` (Painel do Lunna)).
 - `components/`: por seção (`painel/`, `produtos/`, `vendas/`, `reclamacoes/`, `ads/`, `promocoes/`, `abc/`, `financeiro/`, `settings/`,
-  `admin/` = Painel do Lunna). Em `promocoes/`: `simples/` é a tela da regra simples (Resumo, Anúncios, Histórico; usada
-  quando a empresa tem `promo_engine = nova`), `novo/` e os da raiz são a tela da regra anterior (layouts novo e clássico).
+  `admin/` = Painel do Lunna). Em `promocoes/`: `simples/` é a tela da seção (Resumo, Anúncios, Histórico), com o painel
+  do anúncio em `novo/PromoPanelNovo.vue`. Há uma regra de escolha só desde 27/12/2026: as telas da regra anterior
+  saíram (recuperáveis pelo git).
 - `composables/`: estado e chamadas de cada tela (`usePainel`, `useItemsTable`, `useOlistProducts`, `useAbc`…).
 - `lib/`: clientes da API (`*Client.ts`), formatação (`format.ts`) e lógica pura (`radar.ts`, `itemsQuery.ts`).
 - `layouts/default.vue`: menu lateral. `stores/`, `middleware/`, `plugins/`, `types/`.
