@@ -9,14 +9,20 @@ import { useSessionStore } from '../../stores/session'
 /**
  * "Montar envio Full" (16/12/2026, pedido do dono) — 1ª etapa: painel por cima da tela (sem trocar de página) com a
  * sugestão de envio ao Fulfillment por variação, para um ou mais anúncios da conta escolhida. Os ajustes recalculam na
- * hora; a coluna "Enviar" é editável; baixa a planilha do envio e a lista do que falta comprar. Nada é gravado.
+ * hora; a coluna "Enviar" é editável; baixa a planilha do envio e a lista do que falta comprar.
+ * "A caminho" (26/12/2026, pedido do dono): o que já foi mandado ao Full e ainda não chegou é descontado da sugestão. A API
+ * do Mercado Livre não lista os envios; o envio é registrado aqui ("Registrar envio a caminho") e o Lunna confere a
+ * chegada nas operações de estoque do Full.
+ * Ao abrir sem anúncios (26/12/2026, pedido do dono), antes do passo 1: "Você tem envio a caminho?" — Sim abre o anexo do
+ * PDF dos produtos gerado pelo Mercado Livre na página do envio (um ou mais, um por envio); a prévia mostra o que foi
+ * reconhecido e o envio é registrado com o número e a entrada prevista. Envio já registrado não entra de novo.
  */
 const props = defineProps<{ itemIds: string[]; accountId?: string | null }>()
 const emit = defineEmits<{ close: [] }>()
 
 interface Row {
   item_id: string; family_id?: string | null; group: string; title: string; sku: string | null; thumbnail: string | null; status: string; logistic_type: string | null
-  sales_period: number; sales_30d: number; sales_60d: number; per_day: number; full_stock: number; available: number | null
+  sales_period: number; sales_30d: number; sales_60d: number; per_day: number; full_stock: number; in_transit: number; available: number | null
   suggested: number; send: number; missing: number; unit_cost: number | null; tags: string[]
 }
 interface Plan { rows: Row[]; stock_source: 'erp' | 'lunna'; summary: Record<string, number> }
@@ -59,8 +65,8 @@ watch(query, (q) => {
   }, 300)
 })
 // passo 1 (16/12/2026, pedido do dono): os anúncios da conta com sugestão de envio, para marcar; depois "Avançar"
-interface Candidate extends Pick { sales_period: number; full_stock: number; available: number; suggested: number; missing: number }
-const step = ref<'escolher' | 'plano'>(props.itemIds.length ? 'plano' : 'escolher')
+interface Candidate extends Pick { sales_period: number; full_stock: number; in_transit: number; available: number; suggested: number; missing: number }
+const step = ref<'caminho' | 'escolher' | 'plano'>(props.itemIds.length ? 'plano' : 'caminho')
 const candidates = ref<Candidate[]>([])
 const extras = ref<Pick[]>([])
 const chosen = ref<string[]>([])
@@ -77,7 +83,99 @@ async function loadCandidates() {
     loadingCands.value = false
   }
 }
-if (step.value === 'escolher') void loadCandidates()
+// a lista do passo 1 já vai sendo calculada enquanto a pergunta do envio a caminho está na tela
+if (step.value !== 'plano') void loadCandidates()
+
+// envios ao Full a caminho (26/12/2026): registrados aqui; descontados da sugestão até chegarem
+interface InboundLine { item_id: string; sku: string | null; title: string; quantity: number; received: number }
+interface Inbound { id: string; reference: string | null; status: 'a_caminho' | 'recebido' | 'cancelado' | 'expirado'; sent_at: string; expected_at: string | null; checked_at: string | null; units: number; received: number; in_transit: number; lines: InboundLine[] }
+const inbounds = ref<Inbound[]>([])
+const openInbounds = computed(() => inbounds.value.filter((i) => i.status === 'a_caminho'))
+const inboundsOpen = ref(false)
+const checking = ref(false)
+async function loadInbounds() {
+  try {
+    inbounds.value = (await $api<{ inbounds: Inbound[] }>('/api/full_inbounds', { query: { account_id: accountId.value } })).inbounds
+  } catch {
+    inbounds.value = []
+  }
+}
+void loadInbounds()
+async function reloadAll() {
+  await loadInbounds()
+  if (step.value === 'plano') await load()
+  else await loadCandidates()
+}
+
+// pergunta antes do passo 1: envio a caminho? anexar o PDF dos produtos gerado pelo ML
+interface PdfLine { inventory_id: string; sku: string | null; title: string; quantity: number | null; item_id: string | null; item_title: string | null }
+interface PdfPreview { name: string; error?: string; reference?: string; total?: number | null; sum?: number; total_ok?: boolean; already?: Inbound | null; lines?: PdfLine[]; expected?: string }
+const hasInbound = ref<boolean | null>(null)
+const previews = ref<PdfPreview[]>([])
+const reading = ref(false)
+const saving = ref(false)
+async function readPdfs(list: FileList | null) {
+  if (!list?.length) return
+  const form = new FormData()
+  Array.from(list).forEach((f) => form.append('files[]', f))
+  reading.value = true
+  try {
+    const res = await $api<{ files: PdfPreview[] }>('/api/full_inbounds/parse', { method: 'POST', query: { account_id: accountId.value }, body: form })
+    const known = new Set(previews.value.map((p) => p.reference).filter(Boolean))
+    previews.value = [...previews.value, ...res.files.filter((f) => !f.reference || !known.has(f.reference)).map((f) => ({ ...f, expected: '' }))]
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível ler o arquivo.'))
+  } finally {
+    reading.value = false
+  }
+}
+const importable = computed(() => previews.value.filter((p) => !p.error && !p.already && (p.lines ?? []).some((l) => l.item_id && l.quantity)))
+const matchedUnits = (p: PdfPreview) => (p.lines ?? []).filter((l) => l.item_id).reduce((s, l) => s + (l.quantity ?? 0), 0)
+async function saveImports() {
+  if (saving.value) return
+  saving.value = true
+  try {
+    for (const p of importable.value) {
+      const lines = (p.lines ?? []).filter((l) => l.item_id && l.quantity).map((l) => ({ item_id: l.item_id, inventory_id: l.inventory_id, quantity: l.quantity }))
+      await $api('/api/full_inbounds', { method: 'POST', query: { account_id: accountId.value }, body: { reference: p.reference, expected_at: p.expected || null, lines } })
+    }
+    toast.success(importable.value.length === 1 ? `Envio #${importable.value[0]!.reference} registrado como "a caminho".` : `${importable.value.length} envios registrados como "a caminho".`)
+    previews.value = []
+    await loadInbounds()
+    await loadCandidates()
+    step.value = 'escolher'
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível registrar o envio.'))
+    await loadInbounds()
+  } finally {
+    saving.value = false
+  }
+}
+function skipInbound() {
+  step.value = 'escolher'
+}
+async function closeInbound(i: Inbound, status: 'recebido' | 'cancelado') {
+  try {
+    await $api(`/api/full_inbounds/${i.id}`, { method: 'PATCH', query: { account_id: accountId.value }, body: { status } })
+    toast.success(status === 'recebido' ? 'Envio marcado como recebido.' : 'Envio cancelado.')
+    await reloadAll()
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível atualizar o envio.'))
+  }
+}
+async function checkArrivals() {
+  if (checking.value) return
+  checking.value = true
+  try {
+    await $api('/api/full_inbounds/refresh', { method: 'POST', query: { account_id: accountId.value } })
+    await reloadAll()
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível conferir no Mercado Livre agora.'))
+  } finally {
+    checking.value = false
+  }
+}
+const day = (iso: string) => new Date(iso).toLocaleDateString('pt-BR')
 const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 const listed = computed(() => {
   const q = norm(candFilter.value.trim())
@@ -216,15 +314,39 @@ const TAGS: Record<string, { label: (r: Row) => string; cls: string }> = {
   falta: { label: (r) => `falta comprar ${missingOf(r)}`, cls: 'bg-warning-soft text-warning' },
   sem_venda: { label: () => 'sem venda', cls: 'bg-surface-2 text-ink-3' },
   negativo: { label: () => 'estoque negativo: confira', cls: 'bg-danger-soft text-danger' },
-  sem_sku: { label: () => 'sem SKU', cls: 'bg-danger-soft text-danger' }
+  sem_sku: { label: () => 'sem SKU', cls: 'bg-danger-soft text-danger' },
+  a_caminho: { label: (r) => `${r.in_transit} a caminho`, cls: 'bg-info-soft text-info' }
 }
 function tagsOf(r: Row) {
   const t: string[] = []
   if (sendOf(r) > 0) t.push('enviar')
   if (missingOf(r) > 0) t.push('falta')
-  for (const x of ['sem_venda', 'negativo', 'sem_sku']) if (r.tags.includes(x)) t.push(x)
+  for (const x of ['a_caminho', 'sem_venda', 'negativo', 'sem_sku']) if (r.tags.includes(x)) t.push(x)
   return t
 }
+// registrar o envio montado (as quantidades da coluna "Enviar") como "a caminho"
+const registerOpen = ref(false)
+const registerRef = ref('')
+const registerDate = ref(new Date().toISOString().slice(0, 10))
+const registering = ref(false)
+async function registerInbound() {
+  if (registering.value) return
+  const lines = rows.value.filter((r) => sendOf(r) > 0).map((r) => ({ item_id: r.item_id, quantity: sendOf(r) }))
+  if (!lines.length) return
+  registering.value = true
+  try {
+    await $api('/api/full_inbounds', { method: 'POST', query: { account_id: accountId.value }, body: { reference: registerRef.value, sent_at: `${registerDate.value}T12:00:00-03:00`, lines } })
+    toast.success('Envio registrado: essas unidades contam como "a caminho" até chegarem ao Full.')
+    registerOpen.value = false
+    registerRef.value = ''
+    await reloadAll()
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Não foi possível registrar o envio.'))
+  } finally {
+    registering.value = false
+  }
+}
+
 const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-surface text-ink-2 border-line hover:border-primary hover:text-ink')
 </script>
 
@@ -236,16 +358,93 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
         <TruckIcon class="h-6 w-6 text-primary" aria-hidden="true" />
         <div class="min-w-0 flex-1">
           <p class="text-[17px] font-semibold text-ink">Montar envio Full</p>
-          <p class="truncate text-[12px] text-ink-3">{{ accountName }} · <template v-if="step === 'escolher'">passo 1 de 2: escolher os anúncios</template><template v-else>passo 2 de 2: {{ picked.length }} {{ picked.length === 1 ? 'anúncio' : 'anúncios' }} (as variações entram sozinhas)</template> · estoque {{ plan?.stock_source === 'lunna' ? 'do Lunna' : 'do ERP' }}</p>
+          <p class="truncate text-[12px] text-ink-3">{{ accountName }} · <template v-if="step === 'caminho'">antes de começar: envios a caminho</template><template v-else-if="step === 'escolher'">passo 1 de 2: escolher os anúncios</template><template v-else>passo 2 de 2: {{ picked.length }} {{ picked.length === 1 ? 'anúncio' : 'anúncios' }} (as variações entram sozinhas)</template> · estoque {{ plan?.stock_source === 'lunna' ? 'do Lunna' : 'do ERP' }}</p>
         </div>
         <button type="button" class="rounded-card p-2 text-ink-2 hover:bg-surface-2" aria-label="Fechar" data-test="envio-full-fechar" @click="emit('close')"><XMarkIcon class="h-5 w-5" /></button>
+      </div>
+
+      <!-- antes do passo 1: tem envio a caminho? (anexar o PDF dos produtos gerado pelo ML) -->
+      <div v-if="step === 'caminho'" class="flex-1 space-y-4 overflow-y-auto p-5" data-test="envio-full-caminho">
+        <div>
+          <p class="text-[15px] font-semibold text-ink">Você tem envio a caminho? Se sim, anexe o arquivo dos produtos gerado pelo Mercado Livre</p>
+          <p class="text-[12px] text-ink-3">É o PDF "instruções de preparação" da página do envio no Mercado Livre. As unidades dele são descontadas da sugestão até chegarem ao Full.</p>
+        </div>
+        <div v-if="openInbounds.length" class="card p-3 text-[13px]" data-test="envio-full-caminho-registrados">
+          <p class="mb-1 font-semibold text-ink">Envios já registrados (não precisa anexar de novo)</p>
+          <ul class="space-y-0.5">
+            <li v-for="i in openInbounds" :key="i.id" class="text-ink-2">
+              {{ i.reference ? `Envio #${i.reference}` : 'Envio sem número' }} · {{ i.in_transit }} un. a caminho<template v-if="i.expected_at"> · entrada prevista {{ day(`${i.expected_at}T12:00:00`) }}</template>
+            </li>
+          </ul>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" class="h-9 rounded-full border px-5 font-medium" :class="seg(hasInbound === true)" data-test="envio-full-caminho-sim" @click="hasInbound = true">Sim</button>
+          <button type="button" class="h-9 rounded-full border px-5 font-medium" :class="seg(hasInbound === false)" data-test="envio-full-caminho-nao" @click="skipInbound">Não</button>
+        </div>
+        <div v-if="hasInbound" class="space-y-3">
+          <label class="flex cursor-pointer flex-col items-center gap-1 rounded-card border-2 border-dashed border-line bg-surface p-5 text-center text-[13px] text-ink-2 hover:border-primary">
+            <span class="font-semibold text-ink">{{ reading ? 'Lendo…' : 'Anexar PDF do envio' }}</span>
+            <span class="text-[12px] text-ink-3">Um arquivo por envio; pode escolher vários de uma vez.</span>
+            <input type="file" accept="application/pdf,.pdf" multiple class="sr-only" data-test="envio-full-caminho-arquivo" @change="readPdfs(($event.target as HTMLInputElement).files); ($event.target as HTMLInputElement).value = ''" />
+          </label>
+          <div v-for="(p, idx) in previews" :key="`${p.name}-${idx}`" class="card p-3 text-[13px]" :data-test="`envio-full-previa-${p.reference ?? idx}`">
+            <p v-if="p.error" class="text-danger">{{ p.name }}: {{ p.error }}</p>
+            <template v-else>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-semibold text-ink">Envio #{{ p.reference }}</span>
+                <span class="text-ink-3">{{ p.lines?.length }} produtos · {{ p.sum }} unidades</span>
+                <span v-if="p.already" class="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-ink-3">já registrado: não será importado de novo</span>
+                <span v-else-if="!p.total_ok" class="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning">o arquivo diz {{ p.total }} unidades e o Lunna leu {{ p.sum }}: confira</span>
+                <label v-if="!p.already" class="ml-auto flex items-center gap-1.5 text-ink-3">Entrada prevista
+                  <input v-model="p.expected" type="date" class="input h-8 w-40" data-test="envio-full-previa-data" />
+                </label>
+              </div>
+              <table v-if="!p.already" class="mt-2 w-full text-[12px]">
+                <thead><tr class="text-left text-[11px] uppercase tracking-wide text-ink-3"><th class="font-semibold">Código ML</th><th class="font-semibold">SKU</th><th class="font-semibold">Anúncio nesta conta</th><th class="text-right font-semibold">Unidades</th></tr></thead>
+                <tbody>
+                  <tr v-for="l in p.lines" :key="l.inventory_id" class="border-t border-line">
+                    <td class="py-1 font-mono">{{ l.inventory_id }}</td><td class="font-mono">{{ l.sku ?? '—' }}</td>
+                    <td><span v-if="l.item_id" class="text-ink">{{ l.item_title }} <span class="text-ink-3">{{ l.item_id }}</span></span><span v-else class="text-warning">não encontrado nesta conta (fica de fora)</span></td>
+                    <td class="text-right" data-numeric>{{ l.quantity ?? '?' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p v-if="!p.already" class="mt-1 text-[12px] text-ink-3">{{ matchedUnits(p) }} unidades reconhecidas serão registradas como "a caminho".</p>
+            </template>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" class="btn-primary h-9" :disabled="!importable.length || saving" data-test="envio-full-caminho-registrar" @click="saveImports">{{ saving ? 'Registrando…' : `Registrar ${importable.length === 1 ? 'envio' : `${importable.length} envios`} e continuar` }}</button>
+            <button type="button" class="btn-link text-[13px]" data-test="envio-full-caminho-pular" @click="skipInbound">continuar sem registrar</button>
+          </div>
+        </div>
       </div>
 
       <!-- passo 1: escolher os anúncios (os com sugestão de envio; "adicionar" para os que não estão na lista) -->
       <div v-if="step === 'escolher'" class="flex-1 space-y-3 overflow-y-auto p-5" data-test="envio-full-passo1">
         <div>
           <p class="text-[15px] font-semibold text-ink">1. Escolha os anúncios do envio</p>
-          <p class="text-[12px] text-ink-3">Anúncios desta conta com sugestão de envio para 30 dias de vendas (o que falta no Full, até o estoque disponível). Marque os que quer e clique em Avançar.</p>
+          <p class="text-[12px] text-ink-3">Anúncios desta conta com sugestão de envio para 30 dias de vendas (o que falta no Full, descontado o que já está a caminho, até o estoque disponível). Marque os que quer e clique em Avançar.</p>
+        </div>
+        <!-- envios a caminho -->
+        <div class="card p-3 text-[13px]" data-test="envio-full-a-caminho">
+          <div class="flex flex-wrap items-center gap-2">
+            <TruckIcon class="h-4 w-4 text-info" aria-hidden="true" />
+            <span class="text-ink"><template v-if="openInbounds.length"><strong>{{ openInbounds.reduce((s, i) => s + i.in_transit, 0) }}</strong> unidades a caminho do Full em {{ openInbounds.length }} {{ openInbounds.length === 1 ? 'envio' : 'envios' }} (já descontadas da sugestão)</template><template v-else>Nenhum envio a caminho registrado</template></span>
+            <button v-if="inbounds.length" type="button" class="btn-link text-[12px]" data-test="envio-full-a-caminho-ver" @click="inboundsOpen = !inboundsOpen">{{ inboundsOpen ? 'esconder' : 'ver envios' }}</button>
+            <button v-if="openInbounds.length" type="button" class="btn-secondary ml-auto h-8 text-[12px]" :disabled="checking" data-test="envio-full-conferir" @click="checkArrivals">{{ checking ? 'Conferindo…' : 'Conferir chegada no Mercado Livre' }}</button>
+          </div>
+          <p class="mt-1 text-[11px] text-ink-3">O Mercado Livre não informa os envios ao Full pela API. Registre cada envio uma vez: anexando o PDF do envio ao abrir o "Montar envio Full" ou, no passo 2, em "Registrar envio a caminho". O Lunna confere a chegada sozinho e tira do "a caminho" o que for recebido.</p>
+          <ul v-if="inboundsOpen" class="mt-2 divide-y divide-line">
+            <li v-for="i in inbounds" :key="i.id" class="flex flex-wrap items-center gap-2 py-1.5" :data-test="`envio-full-inbound-${i.id}`">
+              <span class="text-ink">{{ i.reference || 'Envio sem número' }}</span>
+              <span class="text-[12px] text-ink-3">registrado em {{ day(i.sent_at) }}<template v-if="i.expected_at"> · entrada prevista {{ day(`${i.expected_at}T12:00:00`) }}</template> · {{ i.units }} un. · recebidas {{ i.received }}<template v-if="i.status === 'a_caminho'"> · a caminho {{ i.in_transit }}</template></span>
+              <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="i.status === 'a_caminho' ? 'bg-info-soft text-info' : 'bg-surface-2 text-ink-3'">{{ { a_caminho: 'a caminho', recebido: 'recebido', cancelado: 'cancelado', expirado: 'expirado (60 dias)' }[i.status] }}</span>
+              <template v-if="i.status === 'a_caminho'">
+                <button type="button" class="btn-link ml-auto text-[12px]" @click="closeInbound(i, 'recebido')">já chegou</button>
+                <button type="button" class="btn-link text-[12px] text-danger" @click="closeInbound(i, 'cancelado')">cancelar</button>
+              </template>
+            </li>
+          </ul>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <div class="relative min-w-[240px] flex-1">
@@ -273,7 +472,7 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
               <tr class="text-left text-[11px] uppercase tracking-wide text-ink-3">
                 <th class="w-10 py-2 pl-4"><input type="checkbox" class="h-4 w-4" :checked="allChosen" aria-label="Selecionar todos" data-test="envio-full-todos" @change="toggleAll(($event.target as HTMLInputElement).checked)" /></th>
                 <th class="font-semibold">Anúncio</th><th class="text-right font-semibold">Variações</th><th class="text-right font-semibold">Vendas 30d</th>
-                <th class="text-right font-semibold">No Full</th><th class="text-right font-semibold">Estoque</th><th class="pr-4 text-right font-semibold">Sugestão</th>
+                <th class="text-right font-semibold">No Full</th><th class="text-right font-semibold">A caminho</th><th class="text-right font-semibold">Estoque</th><th class="pr-4 text-right font-semibold">Sugestão</th>
               </tr>
             </thead>
             <tbody>
@@ -289,6 +488,7 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
                 <td class="text-right" data-numeric>{{ c.variations }}</td>
                 <td class="text-right" data-numeric>{{ 'sales_period' in c ? c.sales_period : '—' }}</td>
                 <td class="text-right" data-numeric>{{ 'full_stock' in c ? c.full_stock : '—' }}</td>
+                <td class="text-right" :class="'in_transit' in c && c.in_transit ? 'text-info' : ''" data-numeric>{{ 'in_transit' in c ? c.in_transit : '—' }}</td>
                 <td class="text-right" data-numeric>{{ 'available' in c ? c.available : '—' }}</td>
                 <td class="pr-4 text-right font-semibold text-ink" data-numeric>{{ 'suggested' in c ? c.suggested : '—' }}</td>
               </tr>
@@ -379,7 +579,7 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
                 <tr class="text-left text-[11px] uppercase tracking-wide text-ink-3">
                   <th class="py-2 pl-4 font-semibold">Variação</th><th class="font-semibold">SKU</th>
                   <th class="text-right font-semibold">Vendas {{ opts.base_days }}d</th><th class="text-right font-semibold">Por dia</th>
-                  <th class="text-right font-semibold">No Full</th><th class="text-right font-semibold">{{ plan?.stock_source === 'lunna' ? 'Lunna' : 'ERP' }}</th>
+                  <th class="text-right font-semibold">No Full</th><th class="text-right font-semibold">A caminho</th><th class="text-right font-semibold">{{ plan?.stock_source === 'lunna' ? 'Lunna' : 'ERP' }}</th>
                   <th class="text-right font-semibold">Sugestão</th><th class="w-24 pr-2 text-right font-semibold">Enviar</th><th class="pr-4 font-semibold">Situação</th>
                 </tr>
               </thead>
@@ -396,6 +596,7 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
                   <td class="text-right" data-numeric>{{ r.sales_period }}</td>
                   <td class="text-right text-ink-2" data-numeric>{{ r.per_day.toFixed(2).replace('.', ',') }}</td>
                   <td class="text-right" data-numeric>{{ r.full_stock }}</td>
+                  <td class="text-right" :class="r.in_transit ? 'text-info' : ''" data-numeric>{{ r.in_transit }}</td>
                   <td class="text-right" :class="(r.available ?? 0) < 0 ? 'text-danger' : ''" data-numeric>{{ r.available ?? '—' }}</td>
                   <td class="text-right text-ink-2" data-numeric>{{ r.suggested }}</td>
                   <td class="pr-2 text-right">
@@ -415,8 +616,8 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
           </div>
         </div>
         <p class="text-[12px] text-ink-3">
-          Cálculo: ritmo de vendas de cada variação ({{ opts.base_days === 60 ? 'com mais peso nos últimos 30 dias' : 'últimos 30 dias' }}) × {{ opts.cover_days }} dias, menos o que já está no Full,
-          limitado ao estoque disponível. Nada é enviado nem gravado: baixe a planilha para montar o envio no Mercado Livre.
+          Cálculo: ritmo de vendas de cada variação ({{ opts.base_days === 60 ? 'com mais peso nos últimos 30 dias' : 'últimos 30 dias' }}) × {{ opts.cover_days }} dias, menos o que já está no Full e o que está a caminho,
+          limitado ao estoque disponível. Nada é enviado ao Mercado Livre: baixe a planilha para montar o envio lá e depois registre-o aqui em "Registrar envio a caminho".
         </p>
       </div>
 
@@ -429,7 +630,17 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
       <!-- rodapé -->
       <div v-if="step === 'plano'" class="flex flex-wrap items-center gap-2 border-t border-line bg-surface px-5 py-3">
         <span class="text-[13px] text-ink-2"><strong class="text-ink">{{ summary.units }}</strong> unidades em <strong class="text-ink">{{ summary.variations }}</strong> variações</span>
-        <button type="button" class="btn-secondary ml-auto h-9 gap-1" :disabled="!summary.missing || !!downloading" data-test="envio-full-compra" @click="download('compra')">
+        <div v-if="registerOpen" class="flex w-full flex-wrap items-center gap-2 rounded-card border border-line bg-surface-2 p-2 text-[13px]" data-test="envio-full-registrar-form">
+          <span class="text-ink-2">Registrar estas {{ summary.units }} unidades como envio a caminho do Full:</span>
+          <input v-model="registerRef" type="text" maxlength="60" class="input h-8 w-48" placeholder="Nº do envio no ML (opcional)" aria-label="Número do envio no Mercado Livre" data-test="envio-full-registrar-numero" />
+          <input v-model="registerDate" type="date" class="input h-8 w-40" aria-label="Data do envio" data-test="envio-full-registrar-data" />
+          <button type="button" class="btn-primary h-8" :disabled="registering || !summary.units" data-test="envio-full-registrar-confirmar" @click="registerInbound">{{ registering ? 'Registrando…' : 'Registrar' }}</button>
+          <button type="button" class="btn-link text-[12px]" @click="registerOpen = false">cancelar</button>
+        </div>
+        <button type="button" class="btn-secondary ml-auto h-9 gap-1" :disabled="!summary.units || registerOpen" data-test="envio-full-registrar" @click="registerOpen = true">
+          <TruckIcon class="h-4 w-4" aria-hidden="true" /> Registrar envio a caminho
+        </button>
+        <button type="button" class="btn-secondary h-9 gap-1" :disabled="!summary.missing || !!downloading" data-test="envio-full-compra" @click="download('compra')">
           <ArrowDownTrayIcon class="h-4 w-4" aria-hidden="true" /> {{ downloading === 'compra' ? 'Gerando…' : 'Baixar lista de compra' }}
         </button>
         <button type="button" class="btn-primary h-9 gap-1" :disabled="!summary.units || !!downloading" data-test="envio-full-planilha" @click="download('envio')">
