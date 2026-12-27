@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ChevronDownIcon, ChevronUpIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
-import { computed } from 'vue'
+import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
+import { computed, ref, watch } from 'vue'
 import { brl, int, num, pct } from '../../lib/format'
-import type { AdsCampaign, AdsItemsFilters, AdsItemsResponse } from '../../types/ads'
+import type { AdsCampaign, AdsItem, AdsItemRow, AdsItemsFilters, AdsItemsResponse } from '../../types/ads'
 
 const props = defineProps<{
   response: AdsItemsResponse | null
@@ -56,6 +56,37 @@ function tone(t: string): string {
   return { ok: 'pill-success', warn: 'pill-warning', bad: 'pill-danger', neutral: 'pill-neutral' }[t] ?? 'pill-neutral'
 }
 
+// Anúncio pai (27/12/2026): no ML a campanha leva o anúncio pai inteiro, com todas as variações. A API manda uma linha
+// por pai com as métricas somadas; aqui só se abre/fecha a lista de variações. Na busca, o pai já vem aberto nas
+// variações encontradas (matched_item_ids).
+const opened = ref<Record<string, boolean>>({})
+watch(() => props.response, () => { opened.value = {} })
+
+function isOpen(row: AdsItemRow): boolean {
+  return opened.value[row.key] ?? !!row.matched_item_ids?.length
+}
+function toggle(row: AdsItemRow) {
+  opened.value = { ...opened.value, [row.key]: !isOpen(row) }
+}
+
+type Line = { row: AdsItemRow | AdsItem; key: string; child: boolean; parent?: AdsItemRow }
+const lines = computed<Line[]>(() => (props.response?.items ?? []).flatMap((row) => {
+  const own: Line = { row, key: row.key ?? row.item_id ?? '', child: false }
+  if (!row.group || !isOpen(row)) return [own]
+  return [own, ...row.variations.map((v) => ({ row: v, key: `${row.key}/${v.item_id}`, child: true, parent: row }))]
+}))
+
+function isGroup(line: Line): line is Line & { row: AdsItemRow } {
+  return !line.child && 'group' in line.row && line.row.group
+}
+function matched(line: Line): boolean {
+  return !!line.child && !!line.parent?.matched_item_ids?.includes(line.row.item_id ?? '')
+}
+function priceText(row: AdsItemRow | AdsItem): string {
+  const max = 'price_max' in row ? row.price_max : null
+  return max && row.price !== null && max !== row.price ? `${brl(row.price)} a ${brl(max)}` : brl(row.price)
+}
+
 function flagCount(key?: string): string {
   if (!key || !props.response) return ''
   const n = props.response.flags[key]
@@ -72,7 +103,7 @@ function flagCount(key?: string): string {
           :value="filters.q"
           type="search"
           class="input h-10 w-full pl-9"
-          placeholder="Buscar por título ou código do anúncio"
+          placeholder="Buscar por título, código (MLB) ou SKU"
           aria-label="Buscar anúncios"
           @input="emit('change', { q: ($event.target as HTMLInputElement).value }, true)"
         />
@@ -110,6 +141,7 @@ function flagCount(key?: string): string {
     <p class="text-[12px] text-ink-3" data-test="ads-dica-atribuidas">
       <strong class="font-semibold text-ink-2">Vendas atribuídas (ML)</strong> são as que o Mercado Livre credita ao anúncio patrocinado e podem incluir outros anúncios da mesma família, pedidos cancelados e compras indiretas de outros produtos.
       <strong class="font-semibold text-ink-2">Vendas reais</strong> e <strong class="font-semibold text-ink-2">Ads por venda real</strong> usam só o que o anúncio vendeu de fato, como na seção Vendas.
+      As variações do mesmo anúncio pai ficam numa linha só, com os números somados (no Mercado Livre a campanha leva o anúncio pai inteiro); clique na seta para ver cada variação.
       <template v-if="response?.daily">O investimento é a soma dos dias do período, o mesmo usado em Vendas.</template>
     </p>
     <div class="card overflow-hidden">
@@ -143,39 +175,63 @@ function flagCount(key?: string): string {
           <tr v-else-if="!response?.items.length">
             <td :colspan="COLUMNS.length" class="px-3 py-10 text-center text-ink-3">Nenhum anúncio encontrado com esses filtros.</td>
           </tr>
-          <tr v-for="item in response?.items ?? []" :key="item.item_id" class="border-b border-line hover:bg-surface-2" data-test="ad-row">
+          <tr
+            v-for="line in lines"
+            :key="line.key"
+            class="border-b border-line"
+            :class="[line.child ? 'bg-surface-2/60' : 'hover:bg-surface-2', matched(line) ? 'bg-primary-soft' : '']"
+            :data-test="line.child ? 'ad-variation-row' : isGroup(line) ? 'ad-parent-row' : 'ad-row'"
+          >
             <td class="px-2 py-2 align-top">
-              <div class="flex items-start gap-2">
-                <img v-if="item.thumbnail" :src="item.thumbnail" alt="" class="h-12 w-12 shrink-0 rounded object-cover" loading="lazy" />
+              <div class="flex items-start gap-2" :class="line.child ? 'pl-7' : ''">
+                <button
+                  v-if="isGroup(line)"
+                  type="button"
+                  class="mt-3 shrink-0 rounded p-0.5 text-ink-2 hover:bg-surface-2 hover:text-ink"
+                  :aria-expanded="isOpen(line.row)"
+                  :aria-label="isOpen(line.row) ? 'Fechar as variações' : 'Ver as variações'"
+                  data-test="ad-parent-toggle"
+                  @click="toggle(line.row)"
+                >
+                  <ChevronDownIcon v-if="isOpen(line.row)" class="h-4 w-4" aria-hidden="true" />
+                  <ChevronRightIcon v-else class="h-4 w-4" aria-hidden="true" />
+                </button>
+                <img v-if="line.row.thumbnail" :src="line.row.thumbnail" alt="" class="shrink-0 rounded object-cover" :class="line.child ? 'h-9 w-9' : 'h-12 w-12'" loading="lazy" />
                 <div class="min-w-0">
-                  <a :href="item.permalink ?? '#'" target="_blank" rel="noopener" class="block truncate text-[13px] font-medium text-ink hover:underline" :title="item.title ?? ''">{{ item.title }}</a>
-                  <p class="truncate text-[12px] text-ink-3">
-                    {{ item.item_id }} · {{ brl(item.price) }} · {{ item.campaign.name }}
-                    <span v-if="item.status !== 'active'" class="ml-1 pill-warning">{{ item.status_label }}</span>
+                  <a :href="line.row.permalink ?? '#'" target="_blank" rel="noopener" class="block truncate text-[13px] font-medium text-ink hover:underline" :title="line.row.title ?? ''">{{ line.row.title }}</a>
+                  <p v-if="isGroup(line)" class="truncate text-[12px] text-ink-3">
+                    <button type="button" class="font-semibold text-primary hover:underline" data-test="ad-parent-count" @click="toggle(line.row)">{{ int(line.row.variations_count) }} variações</button>
+                    · {{ priceText(line.row) }} · {{ line.row.campaign.name }}
+                    <span v-if="line.row.status !== 'active'" class="ml-1 pill-warning">{{ line.row.status_label }}</span>
+                  </p>
+                  <p v-else class="truncate text-[12px] text-ink-3" :title="line.row.skus?.join(', ')">
+                    {{ line.row.item_id }}<template v-if="line.row.skus?.length"> · SKU {{ line.row.skus.join(', ') }}</template> · {{ priceText(line.row) }}<template v-if="!line.child"> · {{ line.row.campaign.name }}</template>
+                    <span v-if="line.row.status !== 'active'" class="ml-1 pill-warning">{{ line.row.status_label }}</span>
                   </p>
                 </div>
               </div>
             </td>
-            <td class="px-2 py-2 text-right align-top" data-numeric>{{ brl(item.metrics.cost) }}</td>
-            <td class="px-2 py-2 text-right align-top" data-numeric data-test="item-qtde-com-ads">{{ int(item.metrics.units) }}</td>
-            <td class="px-2 py-2 text-right align-top" data-numeric data-test="item-vendas-reais">{{ int(item.metrics.real_units ?? 0) }}</td>
-            <td class="px-2 py-2 text-right align-top" data-numeric data-test="item-ads-por-venda-real">{{ item.metrics.cost_per_real_sale === null || item.metrics.cost_per_real_sale === undefined ? '—' : brl(item.metrics.cost_per_real_sale) }}</td>
-            <td class="px-2 py-2 text-right align-top" data-numeric>{{ brl(item.metrics.total_amount) }}</td>
-            <td class="px-2 py-2 text-right align-top" data-numeric data-test="item-qtde-sem-ads">{{ int(item.metrics.organic_units) }}</td>
-            <td class="px-2 py-2 text-right align-top" data-numeric>
-              <span :class="item.flag?.tone === 'ok' ? 'font-semibold text-success' : item.flag?.tone === 'bad' ? 'font-semibold text-danger' : item.flag?.tone === 'warn' ? 'font-semibold text-warning' : ''">{{ pct(item.metrics.acos) }}</span>
+            <td class="px-2 py-2 text-right align-top" data-numeric>{{ brl(line.row.metrics.cost) }}</td>
+            <td class="px-2 py-2 text-right align-top" data-numeric data-test="item-qtde-com-ads">{{ int(line.row.metrics.units) }}</td>
+            <td class="px-2 py-2 text-right align-top" data-numeric data-test="item-vendas-reais">{{ int(line.row.metrics.real_units ?? 0) }}</td>
+            <td class="px-2 py-2 text-right align-top" data-numeric data-test="item-ads-por-venda-real">{{ line.row.metrics.cost_per_real_sale === null || line.row.metrics.cost_per_real_sale === undefined ? '—' : brl(line.row.metrics.cost_per_real_sale) }}</td>
+            <td class="px-2 py-2 text-right align-top" data-numeric>{{ brl(line.row.metrics.total_amount) }}</td>
+            <td class="px-2 py-2 text-right align-top" data-numeric data-test="item-qtde-sem-ads">{{ int(line.row.metrics.organic_units) }}</td>
+            <td class="px-2 py-2 text-right align-top" data-numeric data-test="item-acos">
+              <span :class="line.row.flag?.tone === 'ok' ? 'font-semibold text-success' : line.row.flag?.tone === 'bad' ? 'font-semibold text-danger' : line.row.flag?.tone === 'warn' ? 'font-semibold text-warning' : ''">{{ pct(line.row.metrics.acos) }}</span>
             </td>
-            <td class="px-2 py-2 text-right align-top" data-numeric>{{ item.metrics.roas === null ? '—' : `${num(item.metrics.roas, 2)}x` }}</td>
-            <td class="px-2 py-2 text-right align-top max-xl:hidden" data-numeric>{{ int(item.metrics.clicks) }}</td>
-            <td class="px-2 py-2 text-right align-top max-xl:hidden" data-numeric>{{ int(item.metrics.prints) }}</td>
-            <td class="px-2 py-2 align-top"><span v-if="item.flag" :class="tone(item.flag.tone)">{{ item.flag.label }}</span><span v-else class="text-ink-3">—</span></td>
+            <td class="px-2 py-2 text-right align-top" data-numeric>{{ line.row.metrics.roas === null ? '—' : `${num(line.row.metrics.roas, 2)}x` }}</td>
+            <td class="px-2 py-2 text-right align-top max-xl:hidden" data-numeric>{{ int(line.row.metrics.clicks) }}</td>
+            <td class="px-2 py-2 text-right align-top max-xl:hidden" data-numeric>{{ int(line.row.metrics.prints) }}</td>
+            <td class="px-2 py-2 align-top"><span v-if="line.row.flag" :class="tone(line.row.flag.tone)">{{ line.row.flag.label }}</span><span v-else class="text-ink-3">—</span></td>
           </tr>
         </tbody>
       </table>
 
       <div v-if="response && response.total > 0" class="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-[12px] text-ink-2">
         <span>
-          {{ int(response.total) }} anúncios · página {{ response.page }} de {{ pages }} ·
+          <template v-if="response.ads_total !== undefined && response.ads_total !== response.total">{{ int(response.total) }} linhas ({{ int(response.ads_total) }} anúncios, variações agrupadas pelo anúncio pai)</template>
+          <template v-else>{{ int(response.total) }} anúncios</template> · página {{ response.page }} de {{ pages }} ·
           total filtrado: investimento {{ brl(response.totals.cost) }}, vendas {{ brl(response.totals.total_amount) }}, ACOS {{ pct(response.totals.acos) }}<template v-if="response.totals.real_units !== undefined">, vendas reais {{ int(response.totals.real_units) }}</template>
         </span>
         <div class="flex gap-2">
