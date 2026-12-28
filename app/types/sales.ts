@@ -38,7 +38,7 @@ export interface SaleShipping {
 }
 
 /** Aba da venda pela situação de agora no ML (28/12/2026); null = fora das abas (ex.: aguardando pagamento). */
-export type SaleStageKey = 'open' | 'approved' | 'invoiced' | 'shipped' | 'cancelled'
+export type SaleStageKey = 'open' | 'approved' | 'invoiced' | 'preparing' | 'shipped' | 'cancelled'
 
 export interface SaleStage {
   key: SaleStageKey | null
@@ -58,6 +58,8 @@ export interface SaleStage {
   dce_deadline?: string | null
   /** DC-e emitida pelo Lunna para o envio da venda. */
   dce?: DceEmission | null
+  /** Etiqueta de envio: ready = gerar (Faturado/Declarado); reprint = já gerada (reimpressão); null = sem etiqueta a gerar. */
+  label_state?: 'ready' | 'reprint' | null
   /** Página da venda (do carrinho) no ML. */
   ml_url: string
 }
@@ -286,6 +288,16 @@ export interface ContentDeclarationResult {
   ok: boolean
   carts: { order_ids: number[]; emission: DceEmission | null }[]
   blocked: { order_id: number; reason: string }[]
+}
+
+/** "Gerar etiquetas" (POST /api/sales/shipping_labels/preview): uma etiqueta por envio; alguma venda sem etiqueta recusa tudo. */
+export type LabelFormat = 'pdf' | 'zpl'
+export interface ShippingLabelsPreview {
+  ok: boolean
+  carts: { shipping_id: number; pack_id: number | null; order_ids: number[]; reprint: boolean }[]
+  blocked: { order_id: number; reason: string }[]
+  /** Último formato escolhido nesta conta. */
+  format: LabelFormat | null
 }
 
 /** Nota fiscal no ERP a partir da venda (POST /api/sales/erp_invoices). */

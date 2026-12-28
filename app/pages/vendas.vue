@@ -14,6 +14,7 @@ import SalesSummary from '../components/vendas/SalesSummary.vue'
 import ErpInvoiceDialog from '../components/vendas/ErpInvoiceDialog.vue'
 import ContentDeclarationDialog from '../components/vendas/ContentDeclarationDialog.vue'
 import DceFiles from '../components/vendas/DceFiles.vue'
+import ShippingLabelsDialog from '../components/vendas/ShippingLabelsDialog.vue'
 import { canEdit } from '../lib/permissions'
 import { usePageHeader } from '../composables/usePageHeader'
 import { useSales } from '../composables/useSales'
@@ -72,8 +73,9 @@ const STAGE_TABS: { value: SalesFilters['stage']; label: string; hint: string }[
   { value: '', label: 'Todos', hint: 'Todas as vendas do período, de qualquer situação.' },
   { value: 'open', label: 'Em aberto', hint: 'Pagas, mas o Mercado Livre ainda não liberou o envio: não saem hoje.' },
   { value: 'approved', label: 'Aprovado', hint: 'Para postar hoje: falta emitir a NF-e (conta CNPJ) ou a DC-e (conta CPF).' },
-  { value: 'invoiced', label: 'Faturado/Preparando envio', hint: 'Nota ou DC-e emitida, aguardando a postagem. Full fica aqui até o ML despachar.' },
-  { value: 'shipped', label: 'Enviado', hint: 'Já postadas: a caminho ou entregues.' },
+  { value: 'invoiced', label: 'Faturado/Declarado', hint: 'NF-e ou DC-e emitida, falta gerar a etiqueta de envio.' },
+  { value: 'preparing', label: 'Preparando envio', hint: 'Etiqueta gerada, aguardando a postagem. Full fica aqui até o ML despachar.' },
+  { value: 'shipped', label: 'Enviado', hint: '"A caminho" no Mercado Livre; as entregues também ficam aqui.' },
   { value: 'cancelled', label: 'Canceladas', hint: 'Vendas ou envios cancelados.' }
 ]
 
@@ -159,6 +161,19 @@ function closeDce(changed: boolean) {
   if (changed) { setPicked([]); sales.refreshNow() }
 }
 watch(() => filters.stage, () => setPicked([]))
+
+// ---- etiquetas (28/12/2026): só libera se todas as marcadas tiverem etiqueta a gerar (ou reimprimir) ----
+const labelsOpen = ref(false)
+const showLabels = computed(() => pickedList.value.some((r) => r.stage?.key === 'invoiced' || !!r.stage?.label_state))
+const labelsBlocked = computed(() => pickedList.value.filter((r) => !r.stage?.label_state).length)
+const labelsReprint = computed(() => pickedList.value.filter((r) => r.stage?.label_state === 'reprint').length)
+const labelsHint = computed(() => labelsBlocked.value
+  ? `${int(labelsBlocked.value)} ${labelsBlocked.value === 1 ? 'venda marcada não tem' : 'vendas marcadas não têm'} etiqueta a gerar (só as da aba Faturado/Declarado; Full é com o ML).`
+  : labelsReprint.value ? `${int(labelsReprint.value)} já ${labelsReprint.value === 1 ? 'teve' : 'tiveram'} a etiqueta gerada: será reimpressão.` : '')
+function closeLabels(changed: boolean) {
+  labelsOpen.value = false
+  if (changed) { setPicked([]); sales.refreshNow() }
+}
 const accountName = computed(() => session.selectedAccount?.nickname ?? 'conta da venda')
 function closeInvoice(changed: boolean) {
   invoiceOpen.value = false
@@ -361,8 +376,12 @@ function onDate(which: 'from' | 'to', event: Event) {
         <span v-if="showDce" class="inline-flex" :title="dceHint || 'Emite no Mercado Livre a Declaração de Conteúdo das vendas marcadas'">
           <button type="button" class="nbtn-primary nbtn-sm" :disabled="dceBlocked > 0" data-test="dce-abrir" @click="dceOpen = true">Emitir DC-e</button>
         </span>
+        <span v-if="showLabels" class="inline-flex" :title="labelsHint || 'Gera no Mercado Livre as etiquetas de envio das vendas marcadas'">
+          <button type="button" class="nbtn-primary nbtn-sm" :disabled="labelsBlocked > 0" data-test="etiquetas-abrir" @click="labelsOpen = true">Gerar etiquetas</button>
+        </span>
         <button type="button" class="btn-link" @click="setPicked([])">Desmarcar</button>
         <p v-if="showDce && dceBlocked" class="basis-full text-[13px] text-warning" role="status" data-test="dce-aviso">{{ dceHint }}</p>
+        <p v-if="showLabels && labelsHint" class="basis-full text-[13px] text-warning" role="status" data-test="etiquetas-aviso">{{ labelsHint }}</p>
       </div>
 
       <!-- tabela -->
@@ -545,6 +564,7 @@ function onDate(which: 'from' | 'to', event: Event) {
         </div>
       </div>
     </template>
+    <ShippingLabelsDialog v-if="labelsOpen && session.selectedAccountId" :client="sales.client" :account-id="session.selectedAccountId" :order-ids="picked" @close="closeLabels" />
     <ContentDeclarationDialog v-if="dceOpen && session.selectedAccountId" :client="sales.client" :account-id="session.selectedAccountId" :rows="pickedList" @close="closeDce" />
     <ErpInvoiceDialog v-if="invoiceOpen && session.selectedAccountId" :client="sales.client" :account-id="session.selectedAccountId" :account-name="accountName" :order-ids="picked" @close="closeInvoice" />
   </div>

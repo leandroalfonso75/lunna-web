@@ -1,4 +1,4 @@
-import type { ContentDeclarationResult, DceEmission, ErpInvoiceMode, ErpInvoicePreview, ErpInvoiceResult, SaleDetail, SalesFilters, SalesResponse } from '../types/sales'
+import type { ContentDeclarationResult, DceEmission, ErpInvoiceMode, LabelFormat, ShippingLabelsPreview, ErpInvoicePreview, ErpInvoiceResult, SaleDetail, SalesFilters, SalesResponse } from '../types/sales'
 
 type ApiFn = (path: string, options?: Record<string, unknown>) => Promise<any>
 
@@ -40,6 +40,14 @@ export function createSalesClient(api: ApiFn) {
     /** "Emitir DC-e" (conta CPF): emite no ML, uma por envio, em segundo plano. Recusa (422) com o motivo de cada venda não apta. */
     contentDeclarations(accountId: string, orderIds: number[]): Promise<ContentDeclarationResult> {
       return api('/api/sales/content_declarations', { method: 'POST', query: { account_id: accountId }, body: { order_ids: orderIds } })
+    },
+    /** "Gerar etiquetas": relê os envios no ML e diz o que sai (uma etiqueta por envio) e o que não sai, com o motivo. */
+    shippingLabelsPreview(accountId: string, orderIds: number[]): Promise<ShippingLabelsPreview> {
+      return api('/api/sales/shipping_labels/preview', { method: 'POST', query: { account_id: accountId }, body: { order_ids: orderIds } })
+    },
+    /** Arquivo com todas as etiquetas (PDF, ou ZPL num .zip). O ML passa os envios para "etiqueta gerada". */
+    shippingLabels(accountId: string, orderIds: number[], format: LabelFormat): Promise<Blob> {
+      return api('/api/sales/shipping_labels', { method: 'POST', query: { account_id: accountId }, body: { order_ids: orderIds, label_format: format }, responseType: 'blob' })
     },
     /** Situação das emissões de DC-e das vendas (acompanhar até terminar). */
     contentDeclarationStatus(accountId: string, orderIds: number[]): Promise<{ emissions: DceEmission[] }> {
