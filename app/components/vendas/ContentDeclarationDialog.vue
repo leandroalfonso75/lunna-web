@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { CheckCircleIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/vue/24/outline'
-import { computed, onBeforeUnmount, ref } from 'vue'
-import { apiErrorMessage } from '../../lib/apiErrors'
+import { computed } from 'vue'
+import { useDceEmission } from '../../composables/useDceEmission'
 import { dateTimeShort, int } from '../../lib/format'
 import type { SalesClient } from '../../lib/salesClient'
-import type { ContentDeclarationResult, DceEmission, SaleRow } from '../../types/sales'
+import type { SaleRow } from '../../types/sales'
 import DceFiles from './DceFiles.vue'
 
 /**
@@ -15,9 +15,6 @@ import DceFiles from './DceFiles.vue'
 const props = defineProps<{ client: SalesClient; accountId: string; rows: SaleRow[] }>()
 /** updated: alguma emissão terminou (a lista se atualiza na hora, sem esperar fechar a janela). */
 const emit = defineEmits<{ close: [changed: boolean]; updated: [] }>()
-
-const POLL_MS = 3000
-const MAX_POLLS = 220 // ~11 minutos (o servidor desiste em ~10)
 
 /** Envios (carrinhos) das vendas marcadas. */
 const carts = computed(() => {
@@ -30,55 +27,9 @@ const carts = computed(() => {
 })
 const firstDeadline = computed(() => props.rows.map((r) => r.stage?.dce_deadline).filter((d): d is string => !!d).sort()[0] ?? null)
 
-const sending = ref(false)
-const sendError = ref('')
-const blocked = ref<ContentDeclarationResult['blocked']>([])
-const emissions = ref<DceEmission[] | null>(null)
-let timer: ReturnType<typeof setTimeout> | null = null
-let polls = 0
-
-const pending = computed(() => (emissions.value ?? []).filter((e) => e.status === 'processando').length)
-const okCount = computed(() => (emissions.value ?? []).filter((e) => e.status === 'emitida').length)
+const { sending, sendError, blocked, emissions, pending, okCount, send: sendDce } = useDceEmission(() => props.client, () => props.accountId, () => emit('updated'))
 const orderIds = computed(() => props.rows.map((r) => r.order_id))
-
-async function send() {
-  sending.value = true
-  sendError.value = ''
-  try {
-    const res = await props.client.contentDeclarations(props.accountId, orderIds.value)
-    emissions.value = res.carts.map((c) => c.emission).filter((e): e is DceEmission => !!e)
-    blocked.value = res.blocked
-    schedule()
-  } catch (err) {
-    const data = (err as { data?: Partial<ContentDeclarationResult> })?.data
-    if (data && Array.isArray(data.blocked) && data.blocked.length) blocked.value = data.blocked
-    else sendError.value = apiErrorMessage(err, 'Não foi possível pedir a emissão agora.')
-  } finally {
-    sending.value = false
-  }
-}
-
-function schedule() {
-  if (timer) clearTimeout(timer)
-  if (!pending.value || polls >= MAX_POLLS) return
-  timer = setTimeout(poll, POLL_MS)
-}
-
-async function poll() {
-  polls += 1
-  try {
-    const { emissions: list } = await props.client.contentDeclarationStatus(props.accountId, orderIds.value)
-    const mine = new Set((emissions.value ?? []).map((e) => e.id))
-    const before = (emissions.value ?? []).filter((e) => e.status !== 'processando').length
-    emissions.value = list.filter((e) => mine.has(e.id))
-    if (emissions.value.filter((e) => e.status !== 'processando').length > before) emit('updated')
-  } catch {
-    // tenta de novo na próxima volta
-  }
-  schedule()
-}
-
-onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
+const send = () => sendDce(orderIds.value)
 
 function close() {
   if (sending.value) return

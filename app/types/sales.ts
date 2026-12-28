@@ -60,8 +60,12 @@ export interface SaleStage {
   dce?: DceEmission | null
   /** Etiqueta de envio: ready = gerar (Faturado/Declarado); reprint = já gerada (reimpressão); null = sem etiqueta a gerar. */
   label_state?: 'ready' | 'reprint' | null
-  /** DC-e confirmada e o ML ainda gerando o CT-e: em Faturado/Declarado, sem etiqueta até o ML liberar (segundos). */
+  /** Documento emitido e o ML ainda não liberou a etiqueta: em Faturado/Declarado, sem etiqueta até liberar. */
   waiting_ml?: boolean
+  /** Por que espera (ex.: "Falta a DC-e para o ML liberar a etiqueta"). */
+  waiting_reason?: string | null
+  /** O que já foi emitido e o que falta: dce (só conta com DC-e) e nota no ERP. */
+  docs?: { dce: 'emitida' | 'processando' | 'pendente' | null; nfe: 'emitida' | 'pendente' }
   /** Página da venda (do carrinho) no ML. */
   ml_url: string
 }
