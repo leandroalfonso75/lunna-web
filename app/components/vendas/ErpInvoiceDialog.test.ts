@@ -47,4 +47,22 @@ describe('ErpInvoiceDialog', () => {
     expect(w.get('[data-test="nf-resumo"]').text()).toBe('1 de 1 nota emitida')
     expect(w.get('[data-test="nf-resultado"]').text()).toContain('Abrir DANFE e XML')
   })
+  it('carrinho: mostra que será 1 nota com os produtos das vendas do carrinho', async () => {
+    const cart = { natures: [{ id: 55, name: 'Venda' }], nature_id: 55, nature_error: null, mode: 'venda' as const,
+      sales: [{ order_id: 9001, order_ids: [9001, 9003], pack_id: 555, date: '2026-12-16T10:00:00Z', total: 85, ready: true, invoice: null, problems: [],
+        buyer: { name: 'Ana', doc: '1', doc_type: 'CPF', address: { street: 'Rua A', number: '1', complement: null, district: null, city: 'X', uf: 'SP', cep: '1' } },
+        items: [{ key: '9001:MLB1', order_id: 9001, item_id: 'MLB1', sku: 'SKU-1', title: 'Stick BR33', quantity: 1, sale_unit: 30, cost_unit: 15, unit: 30 },
+          { key: '9003:MLB1', order_id: 9003, item_id: 'MLB1', sku: 'SKU-2', title: 'Stick BR49', quantity: 1, sale_unit: 25, cost_unit: 10, unit: 25 }] }] }
+    const client = { erpInvoicePreview: vi.fn(() => Promise.resolve(cart)), erpInvoiceEmit: vi.fn() }
+    const w = mount(ErpInvoiceDialog, { props: { client: client as never, accountId: 'acc', accountName: 'LOJA', orderIds: [9003] } })
+    await flushPromises()
+
+    expect(w.get('[data-test="nf-carrinho"]').text()).toBe('Carrinho com 2 vendas: será emitida 1 nota com 2 produtos')
+    expect(w.get('[data-test="nf-venda"]').text()).toContain('Carrinho #555 · vendas 9001, 9003')
+    expect(w.get('[data-test="nf-emitir"]').text()).toBe('Emitir 1 nota')
+
+    await w.get('[data-test="nf-modo-outro"]').setValue(true)
+    await flushPromises()
+    expect(w.findAll('[data-test="nf-valor-item"]').map((i) => (i.element as HTMLInputElement).value)).toEqual(['30,00', '25,00'])
+  })
 })
