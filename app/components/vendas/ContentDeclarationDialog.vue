@@ -82,9 +82,17 @@ function close() {
   emit('close', emissions.value !== null)
 }
 
+/** Vendas do carrinho inteiro (as não marcadas vão junto: a DC-e é do envio). */
+const cartSizeOf = (list: SaleRow[]) => Math.max(list.length, list[0]?.cart?.size ?? 1)
 function cartLabel(list: SaleRow[]) {
   const r = list[0]!
-  return list.length > 1 || r.pack_id ? `Carrinho #${r.pack_id ?? r.order_id} · ${list.length} ${list.length === 1 ? 'venda' : 'vendas'}` : `Venda #${r.order_id}`
+  const n = cartSizeOf(list)
+  return n > 1 || r.cart ? `Carrinho #${r.pack_id ?? r.order_id} com ${n} vendas: será emitida 1 DC-e para as ${n}` : `Venda #${r.order_id}`
+}
+function resultLabel(list: SaleRow[]) {
+  const r = list[0]!
+  const n = cartSizeOf(list)
+  return n > 1 || r.cart ? `Carrinho #${r.pack_id ?? r.order_id} · ${n} vendas` : `Venda #${r.order_id}`
 }
 const emissionFor = (list: SaleRow[]) => (emissions.value ?? []).find((e) => list.some((r) => e.order_ids.includes(r.order_id)))
 </script>
@@ -110,6 +118,9 @@ const emissionFor = (list: SaleRow[]) => (emissions.value ?? []).find((e) => lis
         <ul class="mt-3 space-y-1 text-[13px] text-ink-2">
           <li v-for="(list, i) in carts" :key="i" data-test="dce-envio">{{ cartLabel(list) }}</li>
         </ul>
+        <p v-if="carts.some((l) => cartSizeOf(l) > l.length)" class="mt-2 text-[12px] text-ink-3" data-test="dce-carrinho-junto">
+          As outras vendas do mesmo carrinho vão juntas, mesmo sem estarem marcadas.
+        </p>
         <div v-if="blocked.length" class="mt-3 rounded-[10px] border border-warning bg-warning-soft px-3 py-2 text-[13px]" data-test="dce-bloqueado">
           <p class="flex items-center gap-1.5 font-semibold text-ink"><ExclamationTriangleIcon class="h-4 w-4 text-warning" aria-hidden="true" />Nada foi emitido. Há vendas sem DC-e a emitir agora:</p>
           <p v-for="b in blocked" :key="b.order_id" class="text-ink-2" data-test="dce-motivo">Venda #{{ b.order_id }}: {{ b.reason }}</p>
@@ -135,7 +146,7 @@ const emissionFor = (list: SaleRow[]) => (emissions.value ?? []).find((e) => lis
             <p class="flex items-center gap-1.5 font-semibold text-ink">
               <CheckCircleIcon v-if="emissionFor(list)?.status === 'emitida'" class="h-4 w-4 text-success" aria-hidden="true" />
               <ExclamationTriangleIcon v-else-if="emissionFor(list)?.status === 'erro'" class="h-4 w-4 text-danger" aria-hidden="true" />
-              {{ cartLabel(list) }}
+              {{ resultLabel(list) }}
             </p>
             <p v-if="!emissionFor(list)" class="text-ink-2">Não emitida (já havia emissão em andamento).</p>
             <p v-else-if="emissionFor(list)!.status === 'processando'" class="text-ink-2">Emitindo no Mercado Livre…</p>

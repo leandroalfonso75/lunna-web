@@ -319,11 +319,15 @@ export interface ErpInvoiceSummary {
 export type ErpInvoiceMode = 'venda' | 'custo' | 'outro'
 
 export interface ErpInvoicePreviewSale {
+  /** Venda principal da nota (a de menor número do carrinho). */
   order_id: number
+  /** Todas as vendas da nota: o carrinho vai junto numa nota só (28/12/2026). */
+  order_ids?: number[]
   pack_id: number | null
   date: string
   buyer: { name: string | null; doc: string | null; doc_type: string | null; address: { street: string | null; number: string | null; complement: string | null; district: string | null; city: string | null; uf: string | null; cep: string | null } }
-  items: { item_id: string; sku: string | null; title: string; quantity: number; sale_unit: number; cost_unit: number | null; unit: number | null }[]
+  /** key = venda + anúncio (o carrinho pode ter o mesmo anúncio em duas vendas). */
+  items: { key?: string; order_id?: number; item_id: string; sku: string | null; title: string; quantity: number; sale_unit: number; cost_unit: number | null; unit: number | null }[]
   total: number
   problems: string[]
   ready: boolean
@@ -338,4 +342,4 @@ export interface ErpInvoicePreview {
   sales: ErpInvoicePreviewSale[]
 }
 
-export interface ErpInvoiceResult { order_id: number; ok: boolean; message: string; invoice: ErpInvoiceSummary | null }
+export interface ErpInvoiceResult { order_id: number; order_ids?: number[]; ok: boolean; message: string; invoice: ErpInvoiceSummary | null }

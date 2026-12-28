@@ -3,8 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import ContentDeclarationDialog from './ContentDeclarationDialog.vue'
 import type { DceEmission, SaleRow } from '../../types/sales'
 
-function row(id: number, shippingId: number, packId: number | null = null): SaleRow {
-  return { order_id: id, pack_id: packId, shipping: { id: shippingId, status: 'ready_to_ship', label: '', tone: 'warn', loaded: true },
+function row(id: number, shippingId: number, packId: number | null = null, cartSize = 0): SaleRow {
+  return { order_id: id, pack_id: packId, cart: cartSize ? { pack_id: packId, size: cartSize, position: 1, order_ids: [] } : null, shipping: { id: shippingId, status: 'ready_to_ship', label: '', tone: 'warn', loaded: true },
     stage: { key: 'approved', label: 'Aprovado', document: 'dce', late: false, post_deadline: null, release_date: null, dce_ready: true,
       dce_deadline: '2026-12-31T10:00:00-03:00', ml_url: '' } } as unknown as SaleRow
 }
@@ -24,10 +24,11 @@ describe('ContentDeclarationDialog', () => {
         emission('e1', [20, 21], 'emitida', { dce_key: '69895886', files: [{ document: 'DCE', key: '69895886', format: 'pdf' }] }),
         emission('e2', [2], 'erro', { error: 'Erro fiscal no Mercado Livre (500): x' })] }))
     }
-    const w = mount(ContentDeclarationDialog, { props: { client: client as never, accountId: 'acc', rows: [row(20, 9000, 555), row(21, 9000, 555), row(2, 1002)] } })
+    const w = mount(ContentDeclarationDialog, { props: { client: client as never, accountId: 'acc', rows: [row(20, 9000, 555, 2), row(21, 9000, 555, 2), row(2, 1002)] } })
 
     expect(w.get('[data-test="dce-confirma"]').text()).toContain('2 DC-e')
-    expect(w.findAll('[data-test="dce-envio"]').map((e) => e.text())).toEqual(['Carrinho #555 · 2 vendas', 'Venda #2'])
+    expect(w.findAll('[data-test="dce-envio"]').map((e) => e.text())).toEqual(['Carrinho #555 com 2 vendas: será emitida 1 DC-e para as 2', 'Venda #2'])
+    expect(w.find('[data-test="dce-carrinho-junto"]').exists()).toBe(false)
     expect(client.contentDeclarations).not.toHaveBeenCalled()
 
     await w.get('[data-test="dce-emitir"]').trigger('click')
@@ -62,5 +63,12 @@ describe('ContentDeclarationDialog', () => {
     expect(client.contentDeclarationStatus).not.toHaveBeenCalled()
     await w.get('[aria-label="Fechar"]').trigger('click')
     expect(w.emitted('close')![0]).toEqual([false])
+  })
+  it('marcar só uma venda do carrinho: avisa que a outra vai junto, numa DC-e só', () => {
+    const client = { contentDeclarations: vi.fn(), contentDeclarationStatus: vi.fn() }
+    const w = mount(ContentDeclarationDialog, { props: { client: client as never, accountId: 'acc', rows: [row(20, 9000, 555, 2)] } })
+    expect(w.get('[data-test="dce-envio"]').text()).toBe('Carrinho #555 com 2 vendas: será emitida 1 DC-e para as 2')
+    expect(w.get('[data-test="dce-carrinho-junto"]').text()).toContain('vão juntas')
+    expect(w.get('[data-test="dce-confirma"]').text()).toContain('uma DC-e')
   })
 })

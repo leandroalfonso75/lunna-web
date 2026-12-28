@@ -39,7 +39,7 @@ async function load() {
     if (natureId.value === null) natureId.value = p.nature_id
     for (const s of p.sales) {
       values[s.order_id] ??= {}
-      for (const i of s.items) values[s.order_id]![i.item_id] ??= String(i.sale_unit.toFixed(2)).replace('.', ',')
+      for (const i of s.items) values[s.order_id]![lineKey(i)] ??= String(i.sale_unit.toFixed(2)).replace('.', ',')
     }
   } catch (err) {
     loadError.value = apiErrorMessage(err, 'Não foi possível carregar as vendas. Tente de novo.')
@@ -50,14 +50,23 @@ async function load() {
 watch(mode, load)
 onMounted(load)
 
+type PreviewItem = ErpInvoicePreview['sales'][number]['items'][number]
+/** Linha da nota: venda + anúncio (no carrinho, o mesmo anúncio pode vir em duas vendas). */
+const lineKey = (i: PreviewItem) => i.key ?? i.item_id
+/** Carrinho com 2+ vendas: uma nota só com os produtos de todas. */
+const cartSize = (s: ErpInvoicePreview['sales'][number]) => s.order_ids?.length ?? 1
+const cartNote = (s: ErpInvoicePreview['sales'][number]) => {
+  const n = cartSize(s)
+  return n > 1 ? `Carrinho com ${n} vendas: será emitida 1 nota com ${s.items.length} ${s.items.length === 1 ? 'produto' : 'produtos'}` : ''
+}
 const parse = (v: string | undefined) => Number(String(v ?? '').replace(/\./g, '').replace(',', '.'))
 const unitOf = (orderId: number, item: ErpInvoicePreview['sales'][number]['items'][number]) =>
-  mode.value === 'outro' ? parse(values[orderId]?.[item.item_id]) : (item.unit ?? 0)
+  mode.value === 'outro' ? parse(values[orderId]?.[lineKey(item)]) : (item.unit ?? 0)
 /** No modo "outro" o valor é digitado aqui: o aviso "informe o valor" da API vale só para o que está vazio. */
 function problemsOf(s: ErpInvoicePreview['sales'][number]) {
   if (mode.value !== 'outro') return s.problems
   const base = s.problems.filter((p) => !p.endsWith('informe o valor'))
-  const missing = s.items.filter((i) => !(parse(values[s.order_id]?.[i.item_id]) > 0))
+  const missing = s.items.filter((i) => !(parse(values[s.order_id]?.[lineKey(i)]) > 0))
   return [...base, ...missing.map((i) => `${i.sku ?? i.title}: informe o valor`)]
 }
 const totalOf = (s: ErpInvoicePreview['sales'][number]) => s.items.reduce((sum, i) => sum + unitOf(s.order_id, i) * i.quantity, 0)
@@ -111,7 +120,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <li v-for="r in results" :key="r.order_id" class="rounded-[10px] border px-3 py-2 text-[13px]" :class="r.ok ? 'border-success/40 bg-success-soft/40' : 'border-danger/40 bg-danger-soft/40'" data-test="nf-resultado">
             <p class="flex items-center gap-1.5 font-semibold text-ink">
               <CheckCircleIcon v-if="r.ok" class="h-4 w-4 text-success" aria-hidden="true" /><ExclamationTriangleIcon v-else class="h-4 w-4 text-danger" aria-hidden="true" />
-              Venda #{{ r.order_id }}
+              <template v-if="(r.order_ids?.length ?? 1) > 1">Carrinho · vendas {{ r.order_ids!.join(', ') }}</template>
+              <template v-else>Venda #{{ r.order_id }}</template>
             </p>
             <p class="text-ink-2">{{ r.message }}</p>
             <p v-if="r.ok && r.invoice" class="mt-0.5 text-ink-3">
@@ -156,9 +166,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <p v-if="loading && !preview" class="text-[13px] text-ink-3">Lendo as vendas e os dados do comprador…</p>
           <section v-for="s in preview?.sales ?? []" :key="s.order_id" class="rounded-[12px] border border-line p-3" data-test="nf-venda">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <p class="text-[14px] font-semibold text-ink">Venda #{{ s.order_id }} <span class="font-normal text-ink-3">· {{ dateTimeShort(s.date) }}</span></p>
+              <p class="text-[14px] font-semibold text-ink">
+                <template v-if="cartSize(s) > 1">Carrinho #{{ s.pack_id }} · vendas {{ s.order_ids!.join(', ') }}</template>
+                <template v-else>Venda #{{ s.order_id }}</template>
+                <span class="font-normal text-ink-3">· {{ dateTimeShort(s.date) }}</span>
+              </p>
               <p class="text-[14px] font-bold text-ink" data-numeric>{{ brl(totalOf(s)) }}</p>
             </div>
+            <p v-if="cartNote(s)" class="mt-1 rounded-[8px] bg-primary-soft px-2 py-1 text-[12px] font-semibold text-primary" data-test="nf-carrinho">{{ cartNote(s) }}</p>
             <p class="mt-1 text-[13px] text-ink-2">
               <span class="font-semibold text-ink">{{ s.buyer.name ?? 'Comprador' }}</span>
               <template v-if="s.buyer.doc"> · {{ s.buyer.doc_type }} {{ s.buyer.doc }}</template>
@@ -167,11 +182,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <table class="mt-2 w-full text-[13px]">
               <thead><tr class="text-left text-[12px] text-ink-3"><th class="py-1 font-medium">Item</th><th class="w-16 py-1 text-right font-medium">Qtd.</th><th class="w-32 py-1 text-right font-medium">Valor unit.</th><th class="w-28 py-1 text-right font-medium">Total</th></tr></thead>
               <tbody>
-                <tr v-for="i in s.items" :key="i.item_id" class="border-t border-line">
+                <tr v-for="i in s.items" :key="lineKey(i)" class="border-t border-line">
                   <td class="py-1.5 pr-2"><p class="line-clamp-1 text-ink" :title="i.title">{{ i.title }}</p><p class="text-[12px] text-ink-3">{{ i.sku ?? 'sem SKU' }} · venda {{ brl(i.sale_unit) }}<template v-if="i.cost_unit !== null"> · custo {{ brl(i.cost_unit) }}</template></p></td>
                   <td class="py-1.5 text-right" data-numeric>{{ int(i.quantity) }}</td>
                   <td class="py-1.5 text-right" data-numeric>
-                    <input v-if="mode === 'outro'" v-model="values[s.order_id]![i.item_id]" type="text" inputmode="decimal" class="input h-8 w-28 text-right" :aria-label="`Valor unitário de ${i.sku ?? i.title}`" data-test="nf-valor-item" />
+                    <input v-if="mode === 'outro'" v-model="values[s.order_id]![lineKey(i)]" type="text" inputmode="decimal" class="input h-8 w-28 text-right" :aria-label="`Valor unitário de ${i.sku ?? i.title}`" data-test="nf-valor-item" />
                     <template v-else>{{ i.unit !== null ? brl(i.unit) : '—' }}</template>
                   </td>
                   <td class="py-1.5 text-right" data-numeric>{{ brl(unitOf(s.order_id, i) * i.quantity) }}</td>
