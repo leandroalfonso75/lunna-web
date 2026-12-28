@@ -13,7 +13,8 @@ import DceFiles from './DceFiles.vue'
  * Mercado Livre em segundo plano e esta janela acompanha até o ML confirmar, com o resultado e os arquivos de cada envio.
  */
 const props = defineProps<{ client: SalesClient; accountId: string; rows: SaleRow[] }>()
-const emit = defineEmits<{ close: [changed: boolean] }>()
+/** updated: alguma emissão terminou (a lista se atualiza na hora, sem esperar fechar a janela). */
+const emit = defineEmits<{ close: [changed: boolean]; updated: [] }>()
 
 const POLL_MS = 3000
 const MAX_POLLS = 220 // ~11 minutos (o servidor desiste em ~10)
@@ -68,7 +69,9 @@ async function poll() {
   try {
     const { emissions: list } = await props.client.contentDeclarationStatus(props.accountId, orderIds.value)
     const mine = new Set((emissions.value ?? []).map((e) => e.id))
+    const before = (emissions.value ?? []).filter((e) => e.status !== 'processando').length
     emissions.value = list.filter((e) => mine.has(e.id))
+    if (emissions.value.filter((e) => e.status !== 'processando').length > before) emit('updated')
   } catch {
     // tenta de novo na próxima volta
   }

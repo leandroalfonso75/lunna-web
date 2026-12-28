@@ -159,9 +159,14 @@ function dceDue(row: SaleRow): string {
   if (hours <= 0) return 'DC-e: prazo vencido'
   return hours < 24 ? `DC-e vence em ${Math.max(1, Math.round(hours))} h` : `DC-e vence em ${dateTimeShort(d)}`
 }
+/** Depois de DC-e/etiqueta, o Lunna relê o envio no ML em segundos: a lista se atualiza já e de novo logo depois. */
+function refreshSoon() {
+  sales.refreshNow()
+  for (const ms of [8000, 20000]) setTimeout(() => sales.refreshNow(), ms)
+}
 function closeDce(changed: boolean) {
   dceOpen.value = false
-  if (changed) { setPicked([]); sales.refreshNow() }
+  if (changed) { setPicked([]); refreshSoon() }
 }
 watch(() => filters.stage, () => setPicked([]))
 const nfState = computed(() => erpInvoiceState(pickedList.value))
@@ -171,12 +176,15 @@ const labelsOpen = ref(false)
 const showLabels = computed(() => pickedList.value.some((r) => r.stage?.key === 'invoiced' || !!r.stage?.label_state))
 const labelsBlocked = computed(() => pickedList.value.filter((r) => !r.stage?.label_state).length)
 const labelsReprint = computed(() => pickedList.value.filter((r) => r.stage?.label_state === 'reprint').length)
+const labelsWaiting = computed(() => pickedList.value.filter((r) => r.stage?.waiting_ml).length)
 const labelsHint = computed(() => labelsBlocked.value
-  ? `${int(labelsBlocked.value)} ${labelsBlocked.value === 1 ? 'venda marcada não tem' : 'vendas marcadas não têm'} etiqueta a gerar (só as da aba Faturado/Declarado; Full é com o ML).`
+  ? labelsWaiting.value === labelsBlocked.value
+    ? `Aguardando o ML liberar a etiqueta de ${int(labelsWaiting.value)} ${labelsWaiting.value === 1 ? 'venda' : 'vendas'} (costuma levar alguns segundos depois da DC-e).`
+    : `${int(labelsBlocked.value)} ${labelsBlocked.value === 1 ? 'venda marcada não tem' : 'vendas marcadas não têm'} etiqueta a gerar (só as da aba Faturado/Declarado; Full é com o ML).`
   : labelsReprint.value ? `${int(labelsReprint.value)} já ${labelsReprint.value === 1 ? 'teve' : 'tiveram'} a etiqueta gerada: será reimpressão.` : '')
 function closeLabels(changed: boolean) {
   labelsOpen.value = false
-  if (changed) { setPicked([]); sales.refreshNow() }
+  if (changed) { setPicked([]); refreshSoon() }
 }
 const accountName = computed(() => session.selectedAccount?.nickname ?? 'conta da venda')
 function closeInvoice(changed: boolean) {
@@ -540,6 +548,7 @@ function onDate(which: 'from' | 'to', event: Event) {
                     <span v-if="row.stage.late" class="pill-danger" :title="row.stage.post_deadline ? `Prazo para postar: ${dateTimeShort(row.stage.post_deadline)}` : undefined" data-test="sale-late">Atrasada</span>
                     <span v-if="stageNote(row)" class="text-[11px] text-ink-2">{{ stageNote(row) }}</span>
                   </span>
+                  <span v-if="row.stage?.waiting_ml" class="mb-1 block text-[11px] text-ink-2" data-test="sale-aguardando-ml">Aguardando o ML liberar a etiqueta</span>
                   <span v-if="dceDue(row)" class="mb-1 block text-[11px] font-semibold text-warning" data-test="sale-dce-prazo">{{ dceDue(row) }}</span>
                   <span v-if="row.stage?.dce" class="mb-1 block text-[11px]" data-test="sale-dce">
                     <span :class="row.stage.dce.status === 'emitida' ? 'text-success' : row.stage.dce.status === 'erro' ? 'text-danger' : 'text-ink-2'"
@@ -572,7 +581,7 @@ function onDate(which: 'from' | 'to', event: Event) {
       </div>
     </template>
     <ShippingLabelsDialog v-if="labelsOpen && session.selectedAccountId" :client="sales.client" :account-id="session.selectedAccountId" :order-ids="picked" @close="closeLabels" />
-    <ContentDeclarationDialog v-if="dceOpen && session.selectedAccountId" :client="sales.client" :account-id="session.selectedAccountId" :rows="pickedList" @close="closeDce" />
+    <ContentDeclarationDialog v-if="dceOpen && session.selectedAccountId" :client="sales.client" :account-id="session.selectedAccountId" :rows="pickedList" @close="closeDce" @updated="refreshSoon" />
     <ErpInvoiceDialog v-if="invoiceOpen && session.selectedAccountId" :client="sales.client" :account-id="session.selectedAccountId" :account-name="accountName" :order-ids="picked" @close="closeInvoice" />
   </div>
 </template>

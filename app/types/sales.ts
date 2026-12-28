@@ -60,6 +60,8 @@ export interface SaleStage {
   dce?: DceEmission | null
   /** Etiqueta de envio: ready = gerar (Faturado/Declarado); reprint = já gerada (reimpressão); null = sem etiqueta a gerar. */
   label_state?: 'ready' | 'reprint' | null
+  /** DC-e confirmada e o ML ainda gerando o CT-e: em Faturado/Declarado, sem etiqueta até o ML liberar (segundos). */
+  waiting_ml?: boolean
   /** Página da venda (do carrinho) no ML. */
   ml_url: string
 }
