@@ -16,6 +16,7 @@ import ContentDeclarationDialog from '../components/vendas/ContentDeclarationDia
 import DceFiles from '../components/vendas/DceFiles.vue'
 import ShippingLabelsDialog from '../components/vendas/ShippingLabelsDialog.vue'
 import { canEdit } from '../lib/permissions'
+import { canPick, erpInvoiceState, pickBlockReason } from '../lib/salesSelection'
 import { usePageHeader } from '../composables/usePageHeader'
 import { useSales } from '../composables/useSales'
 import { brl, dateTimeShort, int, num, pct } from '../lib/format'
@@ -123,7 +124,8 @@ const picked = ref<number[]>([])
 const pickedRows = ref<Record<number, SaleRow>>({})
 const invoiceOpen = ref(false)
 const dceOpen = ref(false)
-const pickable = (row: SaleRow) => row.status.key !== 'cancelled' && row.erp_invoice?.status !== 'emitida'
+/** Marcável se servir para alguma ação da barra (nota, DC-e, etiquetas); cada botão confere as marcadas. */
+const pickable = canPick
 const pageRows = computed(() => (response.value?.sales ?? []).filter(pickable))
 const allPicked = computed(() => pageRows.value.length > 0 && pageRows.value.every((r) => picked.value.includes(r.order_id)))
 function setPicked(ids: number[]) {
@@ -162,6 +164,7 @@ function closeDce(changed: boolean) {
   if (changed) { setPicked([]); sales.refreshNow() }
 }
 watch(() => filters.stage, () => setPicked([]))
+const nfState = computed(() => erpInvoiceState(pickedList.value))
 
 // ---- etiquetas (28/12/2026): só libera se todas as marcadas tiverem etiqueta a gerar (ou reimprimir) ----
 const labelsOpen = ref(false)
@@ -373,7 +376,9 @@ function onDate(which: 'from' | 'to', event: Event) {
       <!-- vendas marcadas: nota fiscal no ERP -->
       <div v-if="canInvoice && picked.length" class="sticky top-2 z-20 flex flex-wrap items-center gap-3 rounded-panel border border-primary bg-primary-soft px-4 py-2.5 shadow-lift" data-test="nf-barra">
         <p class="text-[14px] font-semibold text-ink">{{ int(picked.length) }} {{ picked.length === 1 ? 'venda marcada' : 'vendas marcadas' }}</p>
-        <button type="button" class="nbtn-primary nbtn-sm" data-test="nf-abrir" @click="invoiceOpen = true">Emitir nota fiscal no ERP</button>
+        <span class="inline-flex" :title="nfState.hint || undefined">
+          <button type="button" class="nbtn-primary nbtn-sm" :disabled="nfState.disabled" data-test="nf-abrir" @click="invoiceOpen = true">Emitir nota fiscal no ERP</button>
+        </span>
         <span v-if="showDce" class="inline-flex" :title="dceHint || 'Emite no Mercado Livre a Declaração de Conteúdo das vendas marcadas'">
           <button type="button" class="nbtn-primary nbtn-sm" :disabled="dceBlocked > 0" data-test="dce-abrir" @click="dceOpen = true">Emitir DC-e</button>
         </span>
@@ -381,6 +386,7 @@ function onDate(which: 'from' | 'to', event: Event) {
           <button type="button" class="nbtn-primary nbtn-sm" :disabled="labelsBlocked > 0" data-test="etiquetas-abrir" @click="labelsOpen = true">Gerar etiquetas</button>
         </span>
         <button type="button" class="btn-link" @click="setPicked([])">Desmarcar</button>
+        <p v-if="nfState.hint" class="basis-full text-[13px] text-ink-2" role="status" data-test="nf-aviso">{{ nfState.hint }}</p>
         <p v-if="showDce && dceBlocked" class="basis-full text-[13px] text-warning" role="status" data-test="dce-aviso">{{ dceHint }}</p>
         <p v-if="showLabels && labelsHint" class="basis-full text-[13px] text-warning" role="status" data-test="etiquetas-aviso">{{ labelsHint }}</p>
       </div>
@@ -425,7 +431,7 @@ function onDate(which: 'from' | 'to', event: Event) {
               <tr class="cursor-pointer border-b border-line hover:bg-surface-2" :class="row.status.tone === 'bad' ? 'opacity-70' : ''" :data-venda="row.order_id" data-test="sale-row" @click="toggle(row)">
                 <td class="px-2 py-2 align-top" :class="row.cart ? 'border-l-2 border-l-primary' : ''" @click.stop>
                   <input v-if="canInvoice" type="checkbox" :checked="picked.includes(row.order_id)" :disabled="!pickable(row)"
-                    :title="pickable(row) ? 'Marcar para emitir a nota fiscal no ERP' : row.erp_invoice?.status === 'emitida' ? 'Nota fiscal já emitida no ERP' : 'Venda cancelada'"
+                    :title="pickBlockReason(row) ?? 'Marcar a venda (nota no ERP, DC-e ou etiqueta)'"
                     :aria-label="`Marcar a venda ${row.order_id}`" data-test="nf-marcar" @change="togglePick(row)" />
                 </td>
                 <td class="px-2 py-2 align-top text-ink-2">{{ dateTimeShort(row.date_created) }}</td>
