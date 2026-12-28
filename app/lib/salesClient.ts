@@ -1,4 +1,4 @@
-import type { ErpInvoiceMode, ErpInvoicePreview, ErpInvoiceResult, SaleDetail, SalesFilters, SalesResponse } from '../types/sales'
+import type { ContentDeclarationResult, DceEmission, ErpInvoiceMode, LabelFormat, ShippingLabelsPreview, ErpInvoicePreview, ErpInvoiceResult, SaleDetail, SalesFilters, SalesResponse } from '../types/sales'
 
 type ApiFn = (path: string, options?: Record<string, unknown>) => Promise<any>
 
@@ -6,6 +6,7 @@ type ApiFn = (path: string, options?: Record<string, unknown>) => Promise<any>
 export function buildSalesQuery(accountId: string, f: SalesFilters): Record<string, string> {
   const query: Record<string, string> = { account_id: accountId, sort: f.sort, dir: f.dir, page: String(f.page), per_page: String(f.perPage) }
   Object.assign(query, buildPeriodQuery(f))
+  if (f.stage) query.stage = f.stage
   if (f.status) query.status = f.status
   if (f.shipping) query.shipping = f.shipping
   if (f.logistic) query.logistic = f.logistic
@@ -35,6 +36,26 @@ export function createSalesClient(api: ApiFn) {
     /** Nota fiscal no ERP: conferência (destinatário, itens e valores no modo escolhido, o que falta, naturezas). */
     erpInvoicePreview(accountId: string, orderIds: number[], mode: ErpInvoiceMode, values: Record<string, Record<string, string>> = {}): Promise<ErpInvoicePreview> {
       return api('/api/sales/erp_invoices/preview', { method: 'POST', query: { account_id: accountId }, body: { order_ids: orderIds, mode, values } })
+    },
+    /** "Emitir DC-e" (conta CPF): emite no ML, uma por envio, em segundo plano. Recusa (422) com o motivo de cada venda não apta. */
+    contentDeclarations(accountId: string, orderIds: number[]): Promise<ContentDeclarationResult> {
+      return api('/api/sales/content_declarations', { method: 'POST', query: { account_id: accountId }, body: { order_ids: orderIds } })
+    },
+    /** "Gerar etiquetas": relê os envios no ML e diz o que sai (uma etiqueta por envio) e o que não sai, com o motivo. */
+    shippingLabelsPreview(accountId: string, orderIds: number[]): Promise<ShippingLabelsPreview> {
+      return api('/api/sales/shipping_labels/preview', { method: 'POST', query: { account_id: accountId }, body: { order_ids: orderIds } })
+    },
+    /** Arquivo com todas as etiquetas (PDF, ou ZPL num .zip). O ML passa os envios para "etiqueta gerada". */
+    shippingLabels(accountId: string, orderIds: number[], format: LabelFormat): Promise<Blob> {
+      return api('/api/sales/shipping_labels', { method: 'POST', query: { account_id: accountId }, body: { order_ids: orderIds, label_format: format }, responseType: 'blob' })
+    },
+    /** Situação das emissões de DC-e das vendas (acompanhar até terminar). */
+    contentDeclarationStatus(accountId: string, orderIds: number[]): Promise<{ emissions: DceEmission[] }> {
+      return api('/api/sales/content_declarations', { query: { account_id: accountId, 'order_ids[]': orderIds.map(String) } })
+    },
+    /** Arquivo (PDF/XML) da DC-e ou do CT-e, pelo ML. */
+    contentDeclarationFile(accountId: string, emissionId: string, key: string, doctype: 'pdf' | 'xml'): Promise<Blob> {
+      return api(`/api/sales/content_declarations/${emissionId}/file`, { query: { account_id: accountId, key, doctype }, responseType: 'blob' })
     },
     /** Nota fiscal no ERP: cria o pedido, gera e autoriza a nota de cada venda. */
     erpInvoiceEmit(accountId: string, orderIds: number[], mode: ErpInvoiceMode, natureId: number | null, values: Record<string, Record<string, string>> = {}): Promise<{ results: ErpInvoiceResult[] }> {

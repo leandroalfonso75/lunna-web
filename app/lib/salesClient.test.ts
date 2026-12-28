@@ -3,7 +3,7 @@ import type { SalesFilters } from '../types/sales'
 import { buildPeriodQuery, buildSalesQuery, createSalesClient } from './salesClient'
 
 const base: SalesFilters = {
-  period: '30d', from: '', to: '', status: '', shipping: '', logistic: '', q: '',
+  period: '30d', from: '', to: '', status: '', stage: '', shipping: '', logistic: '', q: '',
   sort: 'date', dir: 'desc', page: 1, perPage: 50
 }
 
@@ -15,8 +15,8 @@ describe('buildSalesQuery', () => {
   })
 
   it('inclui situação, envio, logística e busca (sem espaços nas pontas)', () => {
-    const query = buildSalesQuery('acc1', { ...base, status: 'paid', shipping: 'transit', logistic: 'full', q: '  SKU-1 ' })
-    expect(query).toMatchObject({ status: 'paid', shipping: 'transit', logistic: 'full', q: 'SKU-1' })
+    const query = buildSalesQuery('acc1', { ...base, stage: 'approved', status: 'paid', shipping: 'transit', logistic: 'full', q: '  SKU-1 ' })
+    expect(query).toMatchObject({ stage: 'approved', status: 'paid', shipping: 'transit', logistic: 'full', q: 'SKU-1' })
   })
 
   it('mês escolhido manda month no lugar de period', () => {
