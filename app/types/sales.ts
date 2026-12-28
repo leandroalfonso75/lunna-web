@@ -38,7 +38,7 @@ export interface SaleShipping {
 }
 
 /** Aba da venda pela situação de agora no ML (28/12/2026); null = fora das abas (ex.: aguardando pagamento). */
-export type SaleStageKey = 'open' | 'approved' | 'invoiced' | 'preparing' | 'shipped' | 'cancelled'
+export type SaleStageKey = 'open' | 'approved' | 'invoiced' | 'preparing' | 'shipped' | 'delivered' | 'cancelled'
 
 export interface SaleStage {
   key: SaleStageKey | null

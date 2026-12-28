@@ -75,7 +75,8 @@ const STAGE_TABS: { value: SalesFilters['stage']; label: string; hint: string }[
   { value: 'approved', label: 'Aprovado', hint: 'Para postar hoje: falta emitir a NF-e (conta CNPJ) ou a DC-e (conta CPF).' },
   { value: 'invoiced', label: 'Faturado/Declarado', hint: 'NF-e ou DC-e emitida, falta gerar a etiqueta de envio.' },
   { value: 'preparing', label: 'Preparando envio', hint: 'Etiqueta gerada, aguardando a postagem. Full fica aqui até o ML despachar.' },
-  { value: 'shipped', label: 'Enviado', hint: '"A caminho" no Mercado Livre; as entregues também ficam aqui.' },
+  { value: 'shipped', label: 'Enviado', hint: '"A caminho" no Mercado Livre (não entregues e devolvidas também, com aviso).' },
+  { value: 'delivered', label: 'Entregue', hint: 'Já entregues ao comprador.' },
   { value: 'cancelled', label: 'Canceladas', hint: 'Vendas ou envios cancelados.' }
 ]
 
