@@ -12,12 +12,14 @@ import PageHeader from '../components/painel/PageHeader.vue'
 import SaleDetailPanel from '../components/vendas/SaleDetailPanel.vue'
 import SalesSummary from '../components/vendas/SalesSummary.vue'
 import ErpInvoiceDialog from '../components/vendas/ErpInvoiceDialog.vue'
+import ContentDeclarationDialog from '../components/vendas/ContentDeclarationDialog.vue'
+import DceFiles from '../components/vendas/DceFiles.vue'
 import { canEdit } from '../lib/permissions'
 import { usePageHeader } from '../composables/usePageHeader'
 import { useSales } from '../composables/useSales'
 import { brl, dateTimeShort, int, num, pct } from '../lib/format'
 import { useSessionStore } from '../stores/session'
-import type { SaleRow, SalesFilters } from '../types/sales'
+import type { SaleRow, SalesFilters, SalesResponse } from '../types/sales'
 
 /**
  * `/vendas`: todas as vendas do Mercado Livre dos últimos 3 meses, com totais, gráfico diário,
@@ -65,16 +67,14 @@ const PERIODS = [
   { value: '60d', label: '60 dias' }, { value: '90d', label: '3 meses' }
 ]
 
-const STATUS_TABS: { value: SalesFilters['status']; label: string }[] = [
-  { value: '', label: 'Todas' }, { value: 'paid', label: 'Pagas' }, { value: 'cancelled', label: 'Canceladas' }
-]
-
-const SHIPPING_TABS: { value: SalesFilters['shipping']; label: string; key?: string }[] = [
-  { value: '', label: 'Todos os envios' },
-  { value: 'preparing', label: 'Preparando', key: 'preparing' },
-  { value: 'transit', label: 'A caminho', key: 'transit' },
-  { value: 'delivered', label: 'Entregues', key: 'delivered' },
-  { value: 'problem', label: 'Com problema', key: 'problem' }
+/** Abas como em Pedidos de Venda do Olist (28/12/2026), pela situação de agora no ML; a regra é da API. */
+const STAGE_TABS: { value: SalesFilters['stage']; label: string; hint: string }[] = [
+  { value: '', label: 'Todos', hint: 'Todas as vendas do período, de qualquer situação.' },
+  { value: 'open', label: 'Em aberto', hint: 'Pagas, mas o Mercado Livre ainda não liberou o envio: não saem hoje.' },
+  { value: 'approved', label: 'Aprovado', hint: 'Para postar hoje: falta emitir a NF-e (conta CNPJ) ou a DC-e (conta CPF).' },
+  { value: 'invoiced', label: 'Faturado/Preparando envio', hint: 'Nota ou DC-e emitida, aguardando a postagem. Full fica aqui até o ML despachar.' },
+  { value: 'shipped', label: 'Enviado', hint: 'Já postadas: a caminho ou entregues.' },
+  { value: 'cancelled', label: 'Canceladas', hint: 'Vendas ou envios cancelados.' }
 ]
 
 const LOGISTIC_TABS: { value: SalesFilters['logistic']; label: string }[] = [
@@ -116,21 +116,53 @@ const expanded = ref<number | null>(null)
 // ---- nota fiscal no ERP (17/12/2026): marcar vendas e emitir a nota pelo ERP ----
 const canInvoice = computed(() => canEdit(session.user, 'vendas'))
 const picked = ref<number[]>([])
+/** Linhas marcadas (de qualquer página), para conferir a DC-e sem reler. */
+const pickedRows = ref<Record<number, SaleRow>>({})
 const invoiceOpen = ref(false)
+const dceOpen = ref(false)
 const pickable = (row: SaleRow) => row.status.key !== 'cancelled' && row.erp_invoice?.status !== 'emitida'
 const pageRows = computed(() => (response.value?.sales ?? []).filter(pickable))
 const allPicked = computed(() => pageRows.value.length > 0 && pageRows.value.every((r) => picked.value.includes(r.order_id)))
+function setPicked(ids: number[]) {
+  const rows: Record<number, SaleRow> = {}
+  for (const r of response.value?.sales ?? []) if (ids.includes(r.order_id)) rows[r.order_id] = r
+  for (const id of ids) if (!rows[id] && pickedRows.value[id]) rows[id] = pickedRows.value[id]!
+  picked.value = ids
+  pickedRows.value = rows
+}
 function togglePick(row: SaleRow) {
-  picked.value = picked.value.includes(row.order_id) ? picked.value.filter((id) => id !== row.order_id) : [...picked.value, row.order_id]
+  setPicked(picked.value.includes(row.order_id) ? picked.value.filter((id) => id !== row.order_id) : [...picked.value, row.order_id])
 }
 function togglePickAll() {
   const ids = pageRows.value.map((r) => r.order_id)
-  picked.value = allPicked.value ? picked.value.filter((id) => !ids.includes(id)) : [...new Set([...picked.value, ...ids])]
+  setPicked(allPicked.value ? picked.value.filter((id) => !ids.includes(id)) : [...new Set([...picked.value, ...ids])])
 }
+// ---- DC-e (28/12/2026): conta CPF; o botão só libera se todas as marcadas estiverem em Aprovado (regra da API: dce_ready) ----
+const pickedList = computed(() => picked.value.map((id) => pickedRows.value[id]).filter((r): r is SaleRow => !!r))
+const showDce = computed(() => pickedList.value.some((r) => r.stage?.document === 'dce'))
+const dceBlocked = computed(() => pickedList.value.filter((r) => !r.stage?.dce_ready).length)
+const dceHint = computed(() => {
+  if (!dceBlocked.value) return ''
+  const reasons = [...new Set(pickedList.value.filter((r) => !r.stage?.dce_ready).map((r) => r.stage?.dce_block ?? 'conta emite NF-e'))]
+  return `${int(dceBlocked.value)} ${dceBlocked.value === 1 ? 'venda marcada não tem' : 'vendas marcadas não têm'} DC-e a emitir agora (${reasons.join('; ')}). Deixe marcadas só as da aba Aprovado.`
+})
+/** "vence em": prazo do ML para a DC-e (3 dias da venda), na conta CPF. */
+function dceDue(row: SaleRow): string {
+  const d = row.stage?.dce_deadline
+  if (!d || row.stage?.dce?.status === 'emitida') return ''
+  const hours = (new Date(d).getTime() - Date.now()) / 3_600_000
+  if (hours <= 0) return 'DC-e: prazo vencido'
+  return hours < 24 ? `DC-e vence em ${Math.max(1, Math.round(hours))} h` : `DC-e vence em ${dateTimeShort(d)}`
+}
+function closeDce(changed: boolean) {
+  dceOpen.value = false
+  if (changed) { setPicked([]); sales.refreshNow() }
+}
+watch(() => filters.stage, () => setPicked([]))
 const accountName = computed(() => session.selectedAccount?.nickname ?? 'conta da venda')
 function closeInvoice(changed: boolean) {
   invoiceOpen.value = false
-  if (changed) { picked.value = []; sales.refreshNow() }
+  if (changed) { setPicked([]); sales.refreshNow() }
 }
 const NF_LABEL: Record<string, string> = { emitida: 'NF', processando: 'NF em emissão', erro: 'NF: erro' }
 
@@ -140,9 +172,8 @@ function toggle(row: SaleRow) {
   if (expanded.value !== null) sales.loadDetail(row.order_id)
 }
 
-function countFor(group: 'shipping' | 'status', key?: string): string {
-  if (!response.value || !key) return ''
-  const value = response.value.counts[group][key]
+function stageCount(key: string): string {
+  const value = response.value?.counts.stage?.[(key || 'all') as keyof SalesResponse['counts']['stage']]
   return value !== undefined ? ` (${int(value)})` : ''
 }
 
@@ -152,28 +183,26 @@ function logisticCount(value: string): string {
 }
 
 const pages = computed(() => (response.value ? Math.max(1, Math.ceil(response.value.total / response.value.per_page)) : 1))
-const hasFilters = computed(() => !!(filters.status || filters.shipping || filters.logistic || filters.q))
+const hasFilters = computed(() => !!(filters.logistic || filters.q))
 const pendingShipments = computed(() => response.value?.sync.pending_shipments ?? 0)
 
 function tone(t: string): string {
   return { ok: 'pill-success', warn: 'pill-warning', bad: 'pill-danger', neutral: 'pill-neutral' }[t] ?? 'pill-neutral'
 }
 
-const SHIP_HINT: Record<string, string> = {
-  '': 'Todas as vendas do período, de qualquer situação de envio.',
-  preparing: 'Vendas que ainda precisam ser preparadas e despachadas.',
-  transit: 'Já despachadas, a caminho do comprador.',
-  delivered: 'Entregues ao comprador.',
-  problem: 'Envio com problema (atraso, devolução, não entregue): vale olhar uma a uma.'
+const stageTabs = computed(() => STAGE_TABS.map((t) => ({
+  key: t.value, label: t.label, hint: t.hint,
+  count: response.value?.counts.stage?.[(t.value || 'all') as keyof SalesResponse['counts']['stage']] ?? null
+})))
+
+/** Texto curto da situação na coluna Envio. */
+function stageNote(row: SaleRow): string {
+  const s = row.stage
+  if (!s?.key) return ''
+  if (s.key === 'approved') return s.document === 'dce' ? 'Emitir DC-e' : 'Emitir NF-e'
+  if (s.key === 'open' && s.release_date) return `Libera em ${s.release_date.slice(8, 10)}/${s.release_date.slice(5, 7)}`
+  return ''
 }
-const shipTabs = computed(() => SHIPPING_TABS.map((t) => ({
-  key: t.value, label: t.value ? t.label : 'Todas', hint: SHIP_HINT[t.value],
-  count: t.key ? (response.value?.counts.shipping[t.key] ?? null) : null, alert: t.value === 'problem'
-})))
-const statusChips = computed(() => STATUS_TABS.map((t) => ({
-  value: t.value, label: t.label, count: t.value ? (response.value?.counts.status[t.value] ?? null) : null,
-  tone: t.value === 'cancelled' ? 'danger' as const : t.value === 'paid' ? 'success' as const : undefined
-})))
 const logisticChips = computed(() => LOGISTIC_TABS.map((t) => ({ value: t.value, label: t.value ? t.label : 'Todas', count: t.value ? (response.value?.counts.logistic[t.value] ?? null) : null })))
 
 /** Período no layout novo: os atalhos e o mês vão para setPeriod; as datas, para o intervalo (como no atual). */
@@ -273,9 +302,8 @@ function onDate(which: 'from' | 'to', event: Event) {
 
       <!-- filtros (layout novo): guias pela situação do envio; venda e logística em chips -->
       <div v-if="isNew" class="space-y-3">
-        <NvTabs :tabs="shipTabs" :model-value="filters.shipping" label="Situação do envio" @update:model-value="(v) => sales.change({ shipping: v as SalesFilters['shipping'] })" />
+        <NvTabs :tabs="stageTabs" :model-value="filters.stage" label="Situação da venda" @update:model-value="(v) => sales.change({ stage: v as SalesFilters['stage'] })" />
         <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <NvChips :chips="statusChips" :model-value="filters.status" label="Venda" test-prefix="venda" @update:model-value="(v) => sales.change({ status: v as SalesFilters['status'] })" />
           <NvChips :chips="logisticChips" :model-value="filters.logistic" label="Logística" test-prefix="logistica" @update:model-value="(v) => sales.change({ logistic: v as SalesFilters['logistic'] })" />
           <button v-if="hasFilters" type="button" class="nbtn-ghost nbtn-sm" @click="sales.clearFilters">Limpar filtros</button>
           <div class="relative ml-auto w-full max-w-md md:w-auto md:min-w-[360px]">
@@ -302,23 +330,15 @@ function onDate(which: 'from' | 'to', event: Event) {
         <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]">
           <div class="flex flex-wrap gap-1" role="group" aria-label="Situação da venda">
             <button
-              v-for="t in STATUS_TABS"
+              v-for="t in STAGE_TABS"
               :key="t.label"
               type="button"
               class="rounded-md px-2.5 py-1"
-              :class="filters.status === t.value ? 'bg-primary-soft font-semibold text-primary' : 'text-ink-2 hover:bg-surface-2'"
-              @click="sales.change({ status: t.value })"
-            >{{ t.label }}</button>
-          </div>
-          <div class="flex flex-wrap gap-1" role="group" aria-label="Situação do envio">
-            <button
-              v-for="t in SHIPPING_TABS"
-              :key="t.label"
-              type="button"
-              class="rounded-md px-2.5 py-1"
-              :class="filters.shipping === t.value ? 'bg-primary-soft font-semibold text-primary' : 'text-ink-2 hover:bg-surface-2'"
-              @click="sales.change({ shipping: t.value })"
-            >{{ t.label }}{{ countFor('shipping', t.key) }}</button>
+              :class="filters.stage === t.value ? 'bg-primary-soft font-semibold text-primary' : 'text-ink-2 hover:bg-surface-2'"
+              :title="t.hint"
+              :data-test="`aba-${t.value || 'todos'}`"
+              @click="sales.change({ stage: t.value })"
+            >{{ t.label }}{{ stageCount(t.value) }}</button>
           </div>
           <div class="flex flex-wrap gap-1" role="group" aria-label="Logística">
             <button
@@ -338,7 +358,11 @@ function onDate(which: 'from' | 'to', event: Event) {
       <div v-if="canInvoice && picked.length" class="sticky top-2 z-20 flex flex-wrap items-center gap-3 rounded-panel border border-primary bg-primary-soft px-4 py-2.5 shadow-lift" data-test="nf-barra">
         <p class="text-[14px] font-semibold text-ink">{{ int(picked.length) }} {{ picked.length === 1 ? 'venda marcada' : 'vendas marcadas' }}</p>
         <button type="button" class="nbtn-primary nbtn-sm" data-test="nf-abrir" @click="invoiceOpen = true">Emitir nota fiscal no ERP</button>
-        <button type="button" class="btn-link" @click="picked = []">Desmarcar</button>
+        <span v-if="showDce" class="inline-flex" :title="dceHint || 'Emite no Mercado Livre a Declaração de Conteúdo das vendas marcadas'">
+          <button type="button" class="nbtn-primary nbtn-sm" :disabled="dceBlocked > 0" data-test="dce-abrir" @click="dceOpen = true">Emitir DC-e</button>
+        </span>
+        <button type="button" class="btn-link" @click="setPicked([])">Desmarcar</button>
+        <p v-if="showDce && dceBlocked" class="basis-full text-[13px] text-warning" role="status" data-test="dce-aviso">{{ dceHint }}</p>
       </div>
 
       <!-- tabela -->
@@ -485,6 +509,17 @@ function onDate(which: 'from' | 'to', event: Event) {
                   <span v-else class="text-ink-3">—</span>
                 </td>
                 <td class="px-2 py-2 align-top">
+                  <span v-if="row.stage?.label" class="mb-1 flex flex-wrap items-center gap-1" data-test="sale-stage">
+                    <span class="text-[12px] font-semibold text-ink">{{ row.stage.label }}</span>
+                    <span v-if="row.stage.late" class="pill-danger" :title="row.stage.post_deadline ? `Prazo para postar: ${dateTimeShort(row.stage.post_deadline)}` : undefined" data-test="sale-late">Atrasada</span>
+                    <span v-if="stageNote(row)" class="text-[11px] text-ink-2">{{ stageNote(row) }}</span>
+                  </span>
+                  <span v-if="dceDue(row)" class="mb-1 block text-[11px] font-semibold text-warning" data-test="sale-dce-prazo">{{ dceDue(row) }}</span>
+                  <span v-if="row.stage?.dce" class="mb-1 block text-[11px]" data-test="sale-dce">
+                    <span :class="row.stage.dce.status === 'emitida' ? 'text-success' : row.stage.dce.status === 'erro' ? 'text-danger' : 'text-ink-2'"
+                      :title="row.stage.dce.error ?? undefined">{{ row.stage.dce.status === 'emitida' ? 'DC-e emitida' : row.stage.dce.status === 'erro' ? 'DC-e: erro' : 'DC-e em emissão' }}</span>
+                    <DceFiles v-if="row.stage.dce.status === 'emitida' && session.selectedAccountId" class="ml-1" :client="sales.client" :account-id="session.selectedAccountId" :emission="row.stage.dce" />
+                  </span>
                   <span :class="tone(row.shipping.tone)">{{ row.shipping.label }}</span>
                   <span class="mt-1 flex items-center gap-1.5" data-test="sale-channel">
                     <img src="/logistica/ml-oval.png" alt="Mercado Livre" title="Venda do Mercado Livre" class="h-5 w-auto shrink-0" />
@@ -510,6 +545,7 @@ function onDate(which: 'from' | 'to', event: Event) {
         </div>
       </div>
     </template>
+    <ContentDeclarationDialog v-if="dceOpen && session.selectedAccountId" :client="sales.client" :account-id="session.selectedAccountId" :rows="pickedList" @close="closeDce" />
     <ErpInvoiceDialog v-if="invoiceOpen && session.selectedAccountId" :client="sales.client" :account-id="session.selectedAccountId" :account-name="accountName" :order-ids="picked" @close="closeInvoice" />
   </div>
 </template>

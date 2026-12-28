@@ -19,7 +19,7 @@ export function useSales() {
   const session = useSessionStore()
 
   const filters = reactive<SalesFilters>({
-    period: 'today', from: '', to: '', status: '', shipping: '', logistic: '', q: '',
+    period: 'today', from: '', to: '', status: '', stage: '', shipping: '', logistic: '', q: '',
     sort: 'date', dir: 'desc', page: 1, perPage: 50
   })
   const response = ref<SalesResponse | null>(null)
@@ -99,7 +99,7 @@ export function useSales() {
   }
 
   function clearFilters() {
-    change({ status: '', shipping: '', logistic: '', q: '' })
+    change({ status: '', stage: '', shipping: '', logistic: '', q: '' })
   }
 
   async function loadDetail(orderId: number) {

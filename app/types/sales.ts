@@ -37,6 +37,31 @@ export interface SaleShipping {
   history?: { date: string; status: string; substatus: string }[]
 }
 
+/** Aba da venda pela situação de agora no ML (28/12/2026); null = fora das abas (ex.: aguardando pagamento). */
+export type SaleStageKey = 'open' | 'approved' | 'invoiced' | 'shipped' | 'cancelled'
+
+export interface SaleStage {
+  key: SaleStageKey | null
+  label: string | null
+  /** Documento para a venda seguir viagem: NF-e (conta CNPJ) ou DC-e (conta CPF). */
+  document: 'nfe' | 'dce'
+  /** Aprovada e passada a data limite de postagem. */
+  late: boolean
+  post_deadline: string | null
+  /** Dia em que o ML libera o envio (AAAA-MM-DD); antes dele a venda fica Em aberto. */
+  release_date: string | null
+  /** Apta a emitir a DC-e agora (conta CPF, aba Aprovado, logística com DC-e, sem emissão em andamento). */
+  dce_ready: boolean
+  /** Por que a venda da conta CPF não pode ter a DC-e emitida agora (null = apta ou conta CNPJ). */
+  dce_block?: string | null
+  /** Prazo do ML para a DC-e (3 dias da venda; sem ela o ML cancela), nas abas Em aberto e Aprovado da conta CPF. */
+  dce_deadline?: string | null
+  /** DC-e emitida pelo Lunna para o envio da venda. */
+  dce?: DceEmission | null
+  /** Página da venda (do carrinho) no ML. */
+  ml_url: string
+}
+
 export interface SaleEconomics {
   revenue: number
   cost: number | null
@@ -81,6 +106,7 @@ export interface SaleRow {
   total_amount: number | null
   paid_amount: number | null
   shipping: SaleShipping
+  stage: SaleStage
   /** Cancelamento, reclamação ou devolução da venda (null quando não houve). */
   issue: SaleIssue | null
   /** Nota fiscal emitida no ERP a partir da venda (17/12/2026); null/ausente quando nunca foi pedida. */
@@ -211,6 +237,8 @@ export interface SalesResponse {
   summary: SalesSummary
   daily: SalesDay[]
   counts: {
+    /** Vendas do período por aba ("all" = Todos). */
+    stage: Record<SaleStageKey | 'all', number>
     status: Record<string, number>
     shipping: Record<string, number>
     logistic: Record<string, number>
@@ -229,6 +257,8 @@ export interface SalesFilters {
   from: string
   to: string
   status: '' | 'paid' | 'cancelled'
+  /** Aba (28/12/2026): '' = Todos. */
+  stage: '' | SaleStageKey
   shipping: '' | 'preparing' | 'transit' | 'delivered' | 'problem' | 'none'
   logistic: '' | 'full' | 'flex' | 'coleta' | 'agencia' | 'other'
   q: string
@@ -236,6 +266,26 @@ export interface SalesFilters {
   dir: 'asc' | 'desc'
   page: number
   perPage: number
+}
+
+/** DC-e emitida pelo Lunna para um envio (carrinho): processando até o ML confirmar. */
+export interface DceEmission {
+  id: string
+  status: 'processando' | 'emitida' | 'erro'
+  order_ids: number[]
+  ml_status: string | null
+  dce_key: string | null
+  error: string | null
+  /** Arquivos da DC-e e do CT-e (o ML gera o CT-e junto). */
+  files: { document: 'DCE' | 'CTE' | string; key: string; format: 'pdf' | 'xml' }[]
+  at: string
+}
+
+/** "Emitir DC-e" (POST /api/sales/content_declarations): uma emissão por envio; alguma venda não apta recusa tudo. */
+export interface ContentDeclarationResult {
+  ok: boolean
+  carts: { order_ids: number[]; emission: DceEmission | null }[]
+  blocked: { order_id: number; reason: string }[]
 }
 
 /** Nota fiscal no ERP a partir da venda (POST /api/sales/erp_invoices). */
