@@ -151,6 +151,18 @@ const dceHint = computed(() => {
   const reasons = [...new Set(pickedList.value.filter((r) => !r.stage?.dce_ready).map((r) => r.stage?.dce_block ?? 'conta emite NF-e'))]
   return `${int(dceBlocked.value)} ${dceBlocked.value === 1 ? 'venda marcada não tem' : 'vendas marcadas não têm'} DC-e a emitir agora (${reasons.join('; ')}). Deixe marcadas só as da aba Aprovado.`
 })
+/** O que já foi emitido e o que falta, na conta com DC-e (Aprovado e Faturado/Declarado): "DC-e ✓ · NF-e pendente". */
+function docsLine(row: SaleRow): string {
+  const d = row.stage?.docs
+  if (!d || d.dce === null || !['approved', 'invoiced'].includes(row.stage?.key ?? '')) return ''
+  const mark = (v: string) => (v === 'emitida' ? '✓' : v === 'processando' ? 'emitindo' : 'pendente')
+  return `DC-e ${mark(d.dce)} · NF-e ${mark(d.nfe)}`
+}
+/** "Emitir NF-e e DC-e" (aba Aprovado, conta com DC-e): só libera se todas as marcadas estiverem aptas à DC-e. */
+const comboOpen = ref(false)
+const showCombo = computed(() => showDce.value && pickedList.value.some((r) => r.stage?.key === 'approved'))
+const comboBlocked = computed(() => dceBlocked.value > 0)
+
 /** "vence em": prazo do ML para a DC-e (3 dias da venda), na conta CPF. */
 function dceDue(row: SaleRow): string {
   const d = row.stage?.dce_deadline
@@ -159,9 +171,14 @@ function dceDue(row: SaleRow): string {
   if (hours <= 0) return 'DC-e: prazo vencido'
   return hours < 24 ? `DC-e vence em ${Math.max(1, Math.round(hours))} h` : `DC-e vence em ${dateTimeShort(d)}`
 }
+/** Depois de DC-e/etiqueta, o Lunna relê o envio no ML em segundos: a lista se atualiza já e de novo logo depois. */
+function refreshSoon() {
+  sales.refreshNow()
+  for (const ms of [8000, 20000]) setTimeout(() => sales.refreshNow(), ms)
+}
 function closeDce(changed: boolean) {
   dceOpen.value = false
-  if (changed) { setPicked([]); sales.refreshNow() }
+  if (changed) { setPicked([]); refreshSoon() }
 }
 watch(() => filters.stage, () => setPicked([]))
 const nfState = computed(() => erpInvoiceState(pickedList.value))
@@ -171,12 +188,15 @@ const labelsOpen = ref(false)
 const showLabels = computed(() => pickedList.value.some((r) => r.stage?.key === 'invoiced' || !!r.stage?.label_state))
 const labelsBlocked = computed(() => pickedList.value.filter((r) => !r.stage?.label_state).length)
 const labelsReprint = computed(() => pickedList.value.filter((r) => r.stage?.label_state === 'reprint').length)
+const labelsWaiting = computed(() => pickedList.value.filter((r) => r.stage?.waiting_ml).length)
 const labelsHint = computed(() => labelsBlocked.value
-  ? `${int(labelsBlocked.value)} ${labelsBlocked.value === 1 ? 'venda marcada não tem' : 'vendas marcadas não têm'} etiqueta a gerar (só as da aba Faturado/Declarado; Full é com o ML).`
+  ? labelsWaiting.value === labelsBlocked.value
+    ? `Aguardando o ML liberar a etiqueta de ${int(labelsWaiting.value)} ${labelsWaiting.value === 1 ? 'venda' : 'vendas'} (costuma levar alguns segundos depois da DC-e).`
+    : `${int(labelsBlocked.value)} ${labelsBlocked.value === 1 ? 'venda marcada não tem' : 'vendas marcadas não têm'} etiqueta a gerar (só as da aba Faturado/Declarado; Full é com o ML).`
   : labelsReprint.value ? `${int(labelsReprint.value)} já ${labelsReprint.value === 1 ? 'teve' : 'tiveram'} a etiqueta gerada: será reimpressão.` : '')
 function closeLabels(changed: boolean) {
   labelsOpen.value = false
-  if (changed) { setPicked([]); sales.refreshNow() }
+  if (changed) { setPicked([]); refreshSoon() }
 }
 const accountName = computed(() => session.selectedAccount?.nickname ?? 'conta da venda')
 function closeInvoice(changed: boolean) {
@@ -382,6 +402,9 @@ function onDate(which: 'from' | 'to', event: Event) {
         <span v-if="showDce" class="inline-flex" :title="dceHint || 'Emite no Mercado Livre a Declaração de Conteúdo das vendas marcadas'">
           <button type="button" class="nbtn-primary nbtn-sm" :disabled="dceBlocked > 0" data-test="dce-abrir" @click="dceOpen = true">Emitir DC-e</button>
         </span>
+        <span v-if="showCombo" class="inline-flex" :title="dceHint || 'Emite a nota fiscal no ERP e a DC-e no Mercado Livre das vendas marcadas'">
+          <button type="button" class="nbtn-primary nbtn-sm" :disabled="comboBlocked" data-test="nfdce-abrir" @click="comboOpen = true">Emitir NF-e e DC-e</button>
+        </span>
         <span v-if="showLabels" class="inline-flex" :title="labelsHint || 'Gera no Mercado Livre as etiquetas de envio das vendas marcadas'">
           <button type="button" class="nbtn-primary nbtn-sm" :disabled="labelsBlocked > 0" data-test="etiquetas-abrir" @click="labelsOpen = true">Gerar etiquetas</button>
         </span>
@@ -540,6 +563,8 @@ function onDate(which: 'from' | 'to', event: Event) {
                     <span v-if="row.stage.late" class="pill-danger" :title="row.stage.post_deadline ? `Prazo para postar: ${dateTimeShort(row.stage.post_deadline)}` : undefined" data-test="sale-late">Atrasada</span>
                     <span v-if="stageNote(row)" class="text-[11px] text-ink-2">{{ stageNote(row) }}</span>
                   </span>
+                  <span v-if="row.stage?.waiting_ml" class="mb-1 block text-[11px] text-ink-2" data-test="sale-aguardando-ml">{{ row.stage.waiting_reason ?? 'Aguardando o ML liberar a etiqueta' }}</span>
+                  <span v-if="docsLine(row)" class="mb-1 block text-[11px] text-ink-2" data-test="sale-docs">{{ docsLine(row) }}</span>
                   <span v-if="dceDue(row)" class="mb-1 block text-[11px] font-semibold text-warning" data-test="sale-dce-prazo">{{ dceDue(row) }}</span>
                   <span v-if="row.stage?.dce" class="mb-1 block text-[11px]" data-test="sale-dce">
                     <span :class="row.stage.dce.status === 'emitida' ? 'text-success' : row.stage.dce.status === 'erro' ? 'text-danger' : 'text-ink-2'"
@@ -572,7 +597,9 @@ function onDate(which: 'from' | 'to', event: Event) {
       </div>
     </template>
     <ShippingLabelsDialog v-if="labelsOpen && session.selectedAccountId" :client="sales.client" :account-id="session.selectedAccountId" :order-ids="picked" @close="closeLabels" />
-    <ContentDeclarationDialog v-if="dceOpen && session.selectedAccountId" :client="sales.client" :account-id="session.selectedAccountId" :rows="pickedList" @close="closeDce" />
+    <ContentDeclarationDialog v-if="dceOpen && session.selectedAccountId" :client="sales.client" :account-id="session.selectedAccountId" :rows="pickedList" @close="closeDce" @updated="refreshSoon" />
+    <ErpInvoiceDialog v-if="comboOpen && session.selectedAccountId" :client="sales.client" :account-id="session.selectedAccountId" :account-name="accountName" :order-ids="picked" with-dce
+      @close="(changed: boolean) => { comboOpen = false; if (changed) { setPicked([]); refreshSoon() } }" @updated="refreshSoon" />
     <ErpInvoiceDialog v-if="invoiceOpen && session.selectedAccountId" :client="sales.client" :account-id="session.selectedAccountId" :account-name="accountName" :order-ids="picked" @close="closeInvoice" />
   </div>
 </template>

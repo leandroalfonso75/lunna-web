@@ -10,6 +10,7 @@ import type { MlAccount } from '../../types/api'
 import SettingsSkeleton from './SettingsSkeleton.vue'
 import ShopeeShopsCard from './ShopeeShopsCard.vue'
 import StockSyncCard from './StockSyncCard.vue'
+import FiscalProfileField from './FiscalProfileField.vue'
 
 const props = defineProps<{ settingsApi: SettingsClient; isAdmin: boolean }>()
 const emit = defineEmits<{ loaded: [count: number] }>()
@@ -204,6 +205,9 @@ async function confirmDisconnect(account: MlAccount) {
           <span v-if="account.last_sync.detail"> — {{ account.last_sync.detail }}</span>
         </div>
         <p v-else class="text-[13px] text-ink-3">Ainda sem sincronização.</p>
+
+        <FiscalProfileField :settings-api="settingsApi" :account="account" :is-admin="isAdmin"
+          @updated="(a) => { accounts = accounts.map((x) => (x.id === a.id ? { ...x, ...a } : x)) }" />
 
         <StockSyncCard :account-id="account.id" :nickname="account.nickname" :is-admin="isAdmin" />
 

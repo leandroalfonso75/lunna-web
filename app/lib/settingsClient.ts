@@ -108,6 +108,11 @@ export function createSettingsClient(api: ApiFn) {
       return api('/api/ml_accounts/connect', { method: 'POST', body: { code, state } })
     },
 
+    /** Configurações da conta (admin): perfil fiscal (pf, pj_nao_contribuinte, pj_contribuinte; vazio = automático). */
+    updateMlAccount(id: string, body: { fiscal_profile?: string }): Promise<{ ml_account: MlAccount }> {
+      return api(`/api/ml_accounts/${id}`, { method: 'PATCH', body })
+    },
+
     deleteMlAccount(id: string): Promise<void> {
       return api(`/api/ml_accounts/${id}`, { method: 'DELETE' })
     },

@@ -1,19 +1,25 @@
 <script setup lang="ts">
 import { CheckCircleIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useDceEmission } from '../../composables/useDceEmission'
 import { apiErrorMessage } from '../../lib/apiErrors'
 import { brl, dateTimeShort, int } from '../../lib/format'
 import type { SalesClient } from '../../lib/salesClient'
 import type { ErpInvoiceMode, ErpInvoicePreview, ErpInvoiceResult } from '../../types/sales'
+import DceFiles from './DceFiles.vue'
 
 /**
  * "Emitir nota fiscal no ERP" (pedido do usuário em 17/12/2026): para as vendas marcadas em Vendas, escolhe o valor da
  * nota (da venda, de custo ou outro, item a item), confere destinatário, itens e o que falta e, no "Emitir", o Lunna cria
  * um pedido no ERP (marcador "Saída <conta>"), gera a nota, manda autorizar e passa o pedido para "Enviado".
  * Cada venda tem o seu resultado; a que der erro não para as outras.
+ * withDce ("Emitir NF-e e DC-e", 28/12/2026, aba Aprovado da conta com DC-e): uma confirmação só; depois da nota, o
+ * Lunna emite a DC-e no ML de cada carrinho com nota (emitida agora ou antes) e mostra os dois resultados separados.
+ * Carrinho em que a nota deu erro fica sem DC-e, com o motivo.
  */
-const props = defineProps<{ client: SalesClient; accountId: string; accountName: string; orderIds: number[] }>()
-const emit = defineEmits<{ close: [changed: boolean] }>()
+const props = defineProps<{ client: SalesClient; accountId: string; accountName: string; orderIds: number[]; withDce?: boolean }>()
+const emit = defineEmits<{ close: [changed: boolean]; updated: [] }>()
+const dce = useDceEmission(() => props.client, () => props.accountId, () => emit('updated'))
 
 const MODES: { value: ErpInvoiceMode; label: string; hint: string }[] = [
   { value: 'venda', label: 'Valor da venda', hint: 'o preço de cada item na venda' },
@@ -75,19 +81,33 @@ const blocked = computed(() => (preview.value?.sales ?? []).filter((s) => proble
 const address = (a: ErpInvoicePreview['sales'][number]['buyer']['address']) =>
   [a.street && `${a.street}, ${a.number ?? 'S/N'}`, a.complement, a.district, a.city && `${a.city}/${a.uf ?? ''}`, a.cep && `CEP ${a.cep}`].filter(Boolean).join(' · ')
 
+/** Carrinho só barrado por já ter nota: a nota não sai de novo, mas a DC-e ainda vai (modo NF-e e DC-e). */
+const onlyHasInvoice = (s: ErpInvoicePreview['sales'][number]) => problemsOf(s).length > 0 && problemsOf(s).every((p) => p.startsWith('nota já emitida'))
+const dceOnly = computed(() => (props.withDce ? (preview.value?.sales ?? []).filter(onlyHasInvoice) : []))
+const idsOf = (s: { order_id: number; order_ids?: number[] }) => s.order_ids?.length ? s.order_ids : [s.order_id]
+/** Carrinhos sem DC-e porque a nota deu erro agora. */
+const dceSkipped = ref<ErpInvoiceResult[]>([])
+
 async function send() {
-  if (!ready.value.length || sending.value) return
+  if ((!ready.value.length && !dceOnly.value.length) || sending.value) return
   sending.value = true
   try {
     const ids = ready.value.map((s) => s.order_id)
     const vals = mode.value === 'outro' ? Object.fromEntries(ids.map((id) => [String(id), values[id] ?? {}])) : {}
-    results.value = (await props.client.erpInvoiceEmit(props.accountId, ids, mode.value, natureId.value, vals)).results
+    results.value = ids.length ? (await props.client.erpInvoiceEmit(props.accountId, ids, mode.value, natureId.value, vals)).results : []
+    if (props.withDce) {
+      const okIds = results.value.filter((r) => r.ok || r.message.includes('já tem nota emitida')).flatMap(idsOf)
+      dceSkipped.value = results.value.filter((r) => !r.ok && !r.message.includes('já tem nota emitida'))
+      const dceIds = [...new Set([...okIds, ...dceOnly.value.flatMap(idsOf)])].filter((id) => props.orderIds.includes(id) || okIds.includes(id))
+      if (dceIds.length) await dce.send(dceIds)
+    }
   } catch (err) {
     loadError.value = apiErrorMessage(err, 'Não foi possível emitir agora. Tente de novo.')
   } finally {
     sending.value = false
   }
 }
+const dceFor = (r: ErpInvoiceResult) => (dce.emissions.value ?? []).find((e) => idsOf(r).some((id) => e.order_ids.includes(id)))
 const okCount = computed(() => (results.value ?? []).filter((r) => r.ok).length)
 
 function close() {
@@ -102,10 +122,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 <template>
   <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" data-test="nf-erp-dialog" @click.self="close">
-    <div class="panel my-6 w-full max-w-4xl p-5" role="dialog" aria-modal="true" aria-label="Emitir nota fiscal no ERP">
+    <div class="panel my-6 w-full max-w-4xl p-5" role="dialog" aria-modal="true" :aria-label="withDce ? 'Emitir NF-e e DC-e' : 'Emitir nota fiscal no ERP'">
       <div class="flex items-start justify-between gap-3">
         <div>
-          <h2 class="text-[18px] font-bold text-ink">Emitir nota fiscal no ERP</h2>
+          <h2 class="text-[18px] font-bold text-ink">{{ withDce ? 'Emitir NF-e e DC-e' : 'Emitir nota fiscal no ERP' }}</h2>
           <p class="text-[13px] text-ink-2">{{ int(orderIds.length) }} {{ orderIds.length === 1 ? 'venda' : 'vendas' }} · {{ accountName }}</p>
         </div>
         <button type="button" class="nbtn-ghost nbtn-sm" aria-label="Fechar" :disabled="sending" @click="close"><XMarkIcon class="h-5 w-5" /></button>
@@ -132,6 +152,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             </p>
           </li>
         </ul>
+        <!-- DC-e (modo NF-e e DC-e) -->
+        <div v-if="withDce" class="mt-4 border-t border-line pt-3" data-test="nfdce-dce">
+          <p class="text-[15px] font-semibold text-ink">DC-e no Mercado Livre</p>
+          <p v-if="dce.sending.value" class="mt-1 text-[13px] text-ink-2">Pedindo a DC-e…</p>
+          <p v-else-if="dce.sendError.value" class="mt-1 text-[13px] text-danger" role="alert">{{ dce.sendError.value }}</p>
+          <p v-for="b in dce.blocked.value" :key="b.order_id" class="mt-1 text-[13px] text-danger" data-test="nfdce-dce-bloqueada">Venda #{{ b.order_id }}: {{ b.reason }}</p>
+          <ul class="mt-2 space-y-1 text-[13px]">
+            <li v-for="r in results" :key="`dce-${r.order_id}`" data-test="nfdce-dce-resultado">
+              <span class="font-semibold text-ink">{{ (r.order_ids?.length ?? 1) > 1 ? `Carrinho · vendas ${r.order_ids!.join(', ')}` : `Venda #${r.order_id}` }}:</span>
+              <template v-if="dceSkipped.includes(r)"><span class="text-danger"> DC-e não emitida, porque a nota deu erro.</span></template>
+              <template v-else-if="!dceFor(r)"><span class="text-ink-3"> —</span></template>
+              <template v-else-if="dceFor(r)!.status === 'processando'"><span class="text-ink-2"> DC-e emitindo no Mercado Livre…</span></template>
+              <template v-else-if="dceFor(r)!.status === 'erro'"><span class="text-danger"> DC-e com erro: {{ dceFor(r)!.error }}</span></template>
+              <template v-else><span class="text-success"> DC-e emitida<template v-if="dceFor(r)!.dce_key"> · nº {{ dceFor(r)!.dce_key }}</template></span>
+                <DceFiles class="ml-1" :client="client" :account-id="accountId" :emission="dceFor(r)!" /></template>
+            </li>
+          </ul>
+          <p v-if="dce.pending.value" class="mt-2 text-[12px] text-ink-3">Pode fechar: a DC-e continua e o resultado aparece na venda.</p>
+        </div>
         <div class="mt-4 flex justify-end"><button type="button" class="nbtn-primary" @click="close">Fechar</button></div>
       </template>
 
@@ -159,6 +198,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <span v-else-if="preview" class="mt-1 block text-[13px] text-ink-3">{{ preview.nature_error ?? 'A padrão do ERP.' }}</span>
         </label>
 
+        <p v-if="withDce" class="mt-3 rounded-[10px] border border-warning bg-warning-soft px-3 py-2 text-[13px] text-ink" data-test="nfdce-aviso">
+          O Lunna vai emitir a <strong>nota fiscal no ERP</strong> e, em seguida, a <strong>DC-e no Mercado Livre</strong> de cada
+          carrinho. São documentos fiscais: depois de emitidos, não dá para desfazer. Carrinho em que a nota der erro fica sem DC-e.
+        </p>
         <p v-if="loadError" class="mt-3 text-[13px] text-danger" role="alert">{{ loadError }}</p>
 
         <!-- conferência -->
@@ -202,8 +245,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <div class="mt-4 flex flex-wrap items-center justify-end gap-2">
           <p v-if="preview && blocked.length" class="mr-auto text-[13px] text-ink-2">{{ int(blocked.length) }} {{ blocked.length === 1 ? 'venda fica' : 'vendas ficam' }} de fora até resolver o que falta.</p>
           <button type="button" class="nbtn-ghost" :disabled="sending" @click="close">Cancelar</button>
-          <button type="button" class="nbtn-primary" :disabled="!ready.length || sending || loading" data-test="nf-emitir" @click="send">
-            <span v-if="sending" class="nbtn-spin" aria-hidden="true" />{{ sending ? 'Emitindo…' : `Emitir ${ready.length} ${ready.length === 1 ? 'nota' : 'notas'}` }}
+          <button type="button" class="nbtn-primary" :disabled="(!ready.length && !dceOnly.length) || sending || loading" data-test="nf-emitir" @click="send">
+            <span v-if="sending" class="nbtn-spin" aria-hidden="true" />{{ sending ? 'Emitindo…' : withDce ? `Emitir ${ready.length} ${ready.length === 1 ? 'nota' : 'notas'} e DC-e` : `Emitir ${ready.length} ${ready.length === 1 ? 'nota' : 'notas'}` }}
           </button>
         </div>
       </template>

@@ -40,6 +40,7 @@ describe('ContentDeclarationDialog', () => {
     await flushPromises()
     expect(client.contentDeclarationStatus).toHaveBeenCalledWith('acc', [20, 21, 2])
     expect(w.get('[data-test="dce-resumo"]').text()).toBe('1 de 2 DC-e emitidas')
+    expect(w.emitted('updated')).toHaveLength(1) // a lista se atualiza assim que o ML confirma
     const results = w.findAll('[data-test="dce-resultado"]')
     expect(results[0]!.text()).toContain('nº 69895886')
     expect(results[0]!.find('[data-test="dce-baixar-dce-pdf"]').exists()).toBe(true)

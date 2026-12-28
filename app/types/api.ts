@@ -157,9 +157,21 @@ export type AccountSettings = Pick<Company, 'tax_pct' | 'fixed_expenses_pct' | '
   'promo_schedule_hour' | 'promo_schedule_days' | 'promo_margin_basis' | 'promo_price_target' |
   'promo_allow_lightning' | 'promo_limits_follow_product' | 'promo_renew_own_discount' | 'promo_max_discount_pct'>
 
+/** Perfil fiscal (28/12/2026): DC-e só para Pessoa Física e PJ não contribuinte. */
+export type FiscalProfile = 'pf' | 'pj_nao_contribuinte' | 'pj_contribuinte'
+
 export interface MlAccount {
   id: string
   seller_id: number
+  /** CPF ou CNPJ do vendedor no ML (null até a primeira leitura) */
+  doc_type?: 'CPF' | 'CNPJ' | null
+  /** Escolhido em Configurações > Contas (null = automático) e o que vale */
+  fiscal_profile?: FiscalProfile | null
+  effective_fiscal_profile?: FiscalProfile
+  /** O cadastro no ML tem Inscrição Estadual (orienta o perfil de conta CNPJ) */
+  state_tax_id_present?: boolean | null
+  /** A conta usa DC-e em Vendas */
+  content_declaration?: boolean
   /** De onde vêm custo e estoque desta conta (14/12/2026): 'erp' (sincronizado do ERP) ou 'lunna' (lançamentos, PEPS) */
   cost_source?: 'erp' | 'lunna'
   nickname: string
