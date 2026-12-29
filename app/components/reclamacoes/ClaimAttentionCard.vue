@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import LogisticBadge from '../ui/LogisticBadge.vue'
+import ClaimAttachments from './ClaimAttachments.vue'
 import { ArrowUturnLeftIcon, BanknotesIcon, ChatBubbleLeftEllipsisIcon, ClockIcon, ExclamationTriangleIcon, ScaleIcon } from '@heroicons/vue/24/outline'
 import { computed, ref } from 'vue'
 import { apiErrorMessage } from '../../lib/apiErrors'
 import { brl, dateTimeShort } from '../../lib/format'
+import { readAsDataUrl } from '../../lib/imageUpload'
+import { ATTACH_HINT, attachProblem, MAX_ATTACHMENTS } from '../../lib/messageAttachments'
+import { useToast } from '../../composables/useToast'
 import { useSessionStore } from '../../stores/session'
 import type { ClaimRow } from '../../types/claims'
 
@@ -13,7 +17,8 @@ import type { ClaimRow } from '../../types/claims'
  * resposta, que vai para a reclamação no Mercado Livre (com confirmação: não se desfaz).
  */
 const props = defineProps<{ claim: ClaimRow; canReply: boolean; sending: boolean }>()
-const emit = defineEmits<{ reply: [claimId: number, receiver: string, text: string]; resolve: [claimId: number, action: string, percentage: number | null]; refresh: [claimId: number]; stale: [] }>()
+export type ReplyFile = { id: string; name: string; size: number }
+const emit = defineEmits<{ reply: [claimId: number, receiver: string, text: string, attachments: ReplyFile[]]; resolve: [claimId: number, action: string, percentage: number | null]; refresh: [claimId: number]; stale: [] }>()
 
 // "Responder" abre as opções (como no ML): mensagem, oferecer devolução, reembolsar, reembolso parcial, mediação.
 // Cada uma pede confirmação; nada vai ao ML sem o segundo clique (pedido do usuário em 04/11/2026).
@@ -112,11 +117,39 @@ function send() {
     confirming.value = true
     return
   }
-  emit('reply', props.claim.claim_id, receiver.value, text.value.trim())
+  emit('reply', props.claim.claim_id, receiver.value, text.value.trim(), files.value)
 }
+
+// Anexos da resposta (29/12/2026): sobem ao Mercado Livre ao escolher e vão junto da resposta ao enviar (como nas Mensagens)
+const toast = useToast()
+const files = ref<ReplyFile[]>([])
+const uploading = ref(false)
+async function attach(ev: Event) {
+  const input = ev.target as HTMLInputElement
+  const picked = Array.from(input.files ?? [])
+  input.value = ''
+  uploading.value = true
+  confirming.value = false
+  try {
+    for (const f of picked) {
+      const problem = attachProblem(f, files.value.length)
+      if (problem) { toast.error(problem); continue }
+      try {
+        const res = await $api<ReplyFile>(`/api/claims/${props.claim.claim_id}/attachments`, {
+          method: 'POST', query: { account_id: session.selectedAccountId }, body: { data: await readAsDataUrl(f), name: f.name }
+        })
+        files.value = [...files.value, res]
+      } catch (err) { toast.error(apiErrorMessage(err, `Não foi possível anexar ${f.name}.`)) }
+    }
+  } finally { uploading.value = false }
+}
+const removeFile = (id: string) => { files.value = files.value.filter((f) => f.id !== id); confirming.value = false }
+const kb = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
+
 function reset() {
   confirming.value = false
   text.value = ''
+  files.value = []
   open.value = false
   menu.value = false
   pending.value = null
@@ -186,6 +219,7 @@ defineExpose({ reset })
     <div v-if="claim.last_message" class="mx-3 mb-3 rounded-card border border-line p-2 text-[12px]">
       <p class="text-ink-3">Última mensagem · {{ claim.last_message.sender_label }} · {{ dateTimeShort(claim.last_message.date) }}</p>
       <p class="mt-1 max-h-64 overflow-y-auto whitespace-pre-line break-words pr-1 text-ink" data-test="ultima-mensagem">{{ claim.last_message.text }}</p>
+      <ClaimAttachments v-if="claim.last_message.attachments?.length" :claim-id="claim.claim_id" :attachments="claim.last_message.attachments" />
     </div>
 
     <p v-if="claim.ml_only" class="mx-3 mb-3 rounded-card border border-warning bg-warning-soft px-3 py-2 text-[12px] text-ink" data-test="atender-so-no-ml">
@@ -194,11 +228,6 @@ defineExpose({ reset })
     </p>
 
     <footer class="flex flex-wrap items-center gap-2 border-t border-line p-3">
-      <button
-        v-if="claim.to_attend" type="button" class="btn-secondary h-9 text-[12px]" data-test="ja-respondi-no-ml"
-        title="Relê a reclamação no Mercado Livre agora"
-        @click="emit('refresh', claim.claim_id)"
-      >Já respondi no Mercado Livre</button>
       <button
         v-if="canReply && hasOptions"
         type="button"
@@ -211,6 +240,12 @@ defineExpose({ reset })
       </button>
       <a v-else-if="claim.link && !hasOptions" :href="claim.link" target="_blank" rel="noopener" class="btn-secondary h-9 text-[12px]">Resolver no Mercado Livre</a>
       <span v-else-if="!canReply" class="text-[12px] text-ink-3">Só administradores respondem.</span>
+      <!-- primeiro "Responder", depois "Já respondi" (pedido do usuário em 29/12/2026) -->
+      <button
+        v-if="claim.to_attend" type="button" class="btn-secondary h-9 text-[12px]" data-test="ja-respondi-no-ml"
+        title="Relê a reclamação no Mercado Livre agora"
+        @click="emit('refresh', claim.claim_id)"
+      >Já respondi no Mercado Livre</button>
       <a v-if="claim.link" :href="claim.link" target="_blank" rel="noopener" class="btn-link ml-auto text-[12px]">Abrir a venda no Mercado Livre</a>
     </footer>
 
@@ -269,8 +304,21 @@ defineExpose({ reset })
         </select>
       </label>
       <textarea v-model="text" rows="4" maxlength="3500" class="input w-full" placeholder="Escreva a resposta. Ela aparece na reclamação no Mercado Livre." :disabled="sending" @input="confirming = false" />
+      <div class="space-y-1" data-test="resposta-anexos">
+        <div class="flex flex-wrap items-center gap-2">
+          <label v-if="files.length < MAX_ATTACHMENTS" class="btn-secondary h-8 cursor-pointer px-3 text-[12px]" :class="{ 'pointer-events-none opacity-50': uploading || sending }">
+            {{ uploading ? 'Anexando…' : 'Anexar arquivo' }}
+            <input type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" multiple class="hidden" :disabled="uploading || sending" data-test="resposta-anexar" @change="attach" />
+          </label>
+          <span v-for="f in files" :key="f.id" class="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-[12px]" data-test="resposta-anexo">
+            📎 {{ f.name }} <span class="text-ink-3">{{ kb(f.size) }}</span>
+            <button type="button" class="text-ink-3 hover:text-danger" :aria-label="`Tirar ${f.name}`" :disabled="sending" @click="removeFile(f.id)">✕</button>
+          </span>
+        </div>
+        <p class="text-[11px] text-ink-3">{{ ATTACH_HINT.replace('por mensagem', 'por resposta') }}</p>
+      </div>
       <div class="flex flex-wrap items-center gap-2">
-        <button type="submit" :class="confirming ? 'btn-danger' : 'btn-primary'" :disabled="sending || !text.trim()" data-test="atender-enviar">
+        <button type="submit" :class="confirming ? 'btn-danger' : 'btn-primary'" :disabled="sending || uploading || !text.trim()" data-test="atender-enviar">
           {{ sending ? 'Enviando…' : confirming ? 'Confirmar envio ao Mercado Livre' : 'Enviar resposta' }}
         </button>
         <button type="button" class="btn-link" :disabled="sending" @click="reset">Cancelar</button>

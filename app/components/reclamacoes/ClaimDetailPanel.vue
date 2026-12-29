@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ClaimAttachments from './ClaimAttachments.vue'
 import { brl, dateTimeShort } from '../../lib/format'
 import { saleLink } from '../../lib/saleLink'
 import type { ClaimDetail } from '../../types/claims'
@@ -56,7 +57,7 @@ const bold = (text: string) => text.split(/(\*\*[^*]+\*\*)/g).filter(Boolean).ma
         <li v-for="(m, i) in claim.messages" :key="i" class="rounded-card border border-line bg-surface p-2">
           <p class="text-[12px] text-ink-3">{{ m.sender_label }} → {{ m.receiver_label ?? m.receiver ?? '—' }} · {{ dateTimeShort(m.date) }}<template v-if="m.read_at"> · lida</template></p>
           <p class="whitespace-pre-line text-ink" data-test="mensagem-texto"><template v-for="(part, k) in bold(m.text ?? '')" :key="k"><strong v-if="part.b">{{ part.t }}</strong><template v-else>{{ part.t }}</template></template></p>
-          <p v-if="m.attachments.length" class="text-[12px] text-ink-3">Anexos: {{ m.attachments.map((a) => a.original_filename ?? a.filename).join(', ') }}</p>
+          <ClaimAttachments v-if="m.attachments?.length" :claim-id="claim.claim_id" :attachments="m.attachments" />
         </li>
       </ul>
       <p v-else class="text-ink-3">Sem mensagens.</p>

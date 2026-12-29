@@ -156,13 +156,13 @@ async function refreshClaim(claimId: number) {
 }
 
 // Resposta na reclamação: vai para o Mercado Livre (o cartão já pediu a confirmação).
-async function reply(claimId: number, receiver: string, text: string) {
+async function reply(claimId: number, receiver: string, text: string, attachments: { id: string; name: string }[] = []) {
   sending.value = true
   try {
     await $api(`/api/claims/${claimId}/reply`, {
       method: 'POST',
       query: { account_id: session.selectedAccountId },
-      body: { receiver_role: receiver, message: text, confirm: true }
+      body: { receiver_role: receiver, message: text, confirm: true, attachments: attachments.map((f) => ({ id: f.id, name: f.name })) }
     })
     toast.success('Resposta enviada na reclamação no Mercado Livre.')
     cards.value.forEach((c) => c?.reset())
