@@ -74,7 +74,7 @@ export interface AdsItem {
   price: number | null
   status: string
   status_label: string
-  campaign: { id: number | null; name: string; status: string | null }
+  campaign: { id: number | null; name: string; status: string | null; status_label?: string | null }
   listing_type: string | null
   logistic_type: string | null
   catalog: boolean | null
@@ -104,6 +104,8 @@ export interface AdsItemRow extends Omit<AdsItem, 'item_id'> {
   price_max?: number | null
   /** busca: variações encontradas (a tela já abre o pai nelas) */
   matched_item_ids?: string[]
+  /** outras campanhas em que a mesma família está (ex.: o anúncio de catálogo) */
+  other_campaigns?: { id: number | null; name: string; status: string | null; status_label?: string | null }[]
 }
 
 /** Uma célula da evolução semanal (semana ou total de 28 dias). */

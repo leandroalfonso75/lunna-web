@@ -23,19 +23,21 @@ const emit = defineEmits<{
 const ATTRIBUTED_HINT = 'Vendas que o Mercado Livre credita ao anúncio patrocinado (diretas + indiretas). Podem incluir vendas de outros anúncios da mesma família (ex.: a outra voltagem), pedidos cancelados e compras indiretas de outros produtos depois do clique.'
 const REAL_HINT = 'Unidades realmente vendidas deste anúncio no período (pedidos não cancelados), o mesmo número da seção Vendas.'
 const COLUMNS = [
-  { key: 'title', label: 'Anúncio', sort: 'title', width: 'w-[17%] max-xl:w-[22%]', align: 'left' },
-  { key: 'cost', label: 'Investimento', sort: 'cost', width: 'w-[9%]', align: 'right' },
+  { key: 'title', label: 'Anúncio', sort: 'title', width: 'w-[14%] max-xl:w-[20%]', align: 'left' },
+  // coluna própria (pedido do usuário em 29/12/2026); antes o nome ficava só embaixo do título
+  { key: 'campaign', label: 'Campanha', sort: 'campaign', width: 'w-[10%]', align: 'left', title: 'Campanha de Ads em que o anúncio está. No Mercado Livre o anúncio pai entra inteiro numa campanha, com todas as variações.' },
+  { key: 'cost', label: 'Investimento', sort: 'cost', width: 'w-[8%]', align: 'right' },
   // como na lista de campanhas (pedido do usuário em 04/11/2026)
   { key: 'units', label: 'Vendas atribuídas (ML)', sort: 'units', width: 'w-[8%]', align: 'right', title: ATTRIBUTED_HINT },
   { key: 'real_units', label: 'Vendas reais', sort: 'real_units', width: 'w-[7%]', align: 'right', title: REAL_HINT },
-  { key: 'cost_per_real_sale', label: 'Ads por venda real', sort: 'cost_per_real_sale', width: 'w-[8%]', align: 'right', title: 'Investimento ÷ vendas reais do anúncio no período (o mesmo rateio do Custo Ads da seção Vendas).' },
-  { key: 'total_amount', label: 'Vendas por Ads', sort: 'total_amount', width: 'w-[8%]', align: 'right', title: 'Valor das vendas atribuídas pelo Mercado Livre (base do ACOS e do ROAS).' },
+  { key: 'cost_per_real_sale', label: 'Ads por venda real', sort: 'cost_per_real_sale', width: 'w-[7%]', align: 'right', title: 'Investimento ÷ vendas reais do anúncio no período (o mesmo rateio do Custo Ads da seção Vendas).' },
+  { key: 'total_amount', label: 'Vendas por Ads', sort: 'total_amount', width: 'w-[7%]', align: 'right', title: 'Valor das vendas atribuídas pelo Mercado Livre (base do ACOS e do ROAS).' },
   { key: 'organic_units', label: 'Qtde Vendas s/Ads', sort: 'organic_units', width: 'w-[7%]', align: 'right', title: 'Unidades vendidas sem passar pelo Ads (orgânicas), segundo o Mercado Livre' },
   { key: 'acos', label: 'ACOS', sort: 'acos', width: 'w-[6%]', align: 'right' },
   { key: 'roas', label: 'ROAS', sort: 'roas', width: 'w-[6%]', align: 'right' },
   { key: 'clicks', label: 'Cliques', sort: 'clicks', width: 'w-[6%]', align: 'right', hide: true },
-  { key: 'prints', label: 'Impressões', sort: 'prints', width: 'w-[7%]', align: 'right', hide: true },
-  { key: 'flag', label: 'Situação', width: 'w-[11%]', align: 'left' }
+  { key: 'prints', label: 'Impressões', sort: 'prints', width: 'w-[6%]', align: 'right', hide: true },
+  { key: 'flag', label: 'Situação', width: 'w-[8%]', align: 'left' }
 ]
 
 const FLAGS: { value: AdsItemsFilters['flag']; label: string; key?: string }[] = [
@@ -85,6 +87,11 @@ function matched(line: Line): boolean {
 function priceText(row: AdsItemRow | AdsItem): string {
   const max = 'price_max' in row ? row.price_max : null
   return max && row.price !== null && max !== row.price ? `${brl(row.price)} a ${brl(max)}` : brl(row.price)
+}
+
+function otherTitle(row: AdsItemRow | AdsItem): string {
+  const others = 'other_campaigns' in row ? row.other_campaigns ?? [] : []
+  return `Outro anúncio do mesmo produto (ex.: o de catálogo) está em: ${others.map((c) => c.status_label ? `${c.name} (${c.status_label})` : c.name).join(', ')}`
 }
 
 function flagCount(key?: string): string {
@@ -201,15 +208,24 @@ function flagCount(key?: string): string {
                   <a :href="line.row.permalink ?? '#'" target="_blank" rel="noopener" class="block truncate text-[13px] font-medium text-ink hover:underline" :title="line.row.title ?? ''">{{ line.row.title }}</a>
                   <p v-if="isGroup(line)" class="truncate text-[12px] text-ink-3">
                     <button type="button" class="font-semibold text-primary hover:underline" data-test="ad-parent-count" @click="toggle(line.row)">{{ int(line.row.variations_count) }} variações</button>
-                    · {{ priceText(line.row) }} · {{ line.row.campaign.name }}
+                    · {{ priceText(line.row) }}
                     <span v-if="line.row.status !== 'active'" class="ml-1 pill-warning">{{ line.row.status_label }}</span>
                   </p>
                   <p v-else class="truncate text-[12px] text-ink-3" :title="line.row.skus?.join(', ')">
-                    {{ line.row.item_id }}<template v-if="line.row.skus?.length"> · SKU {{ line.row.skus.join(', ') }}</template> · {{ priceText(line.row) }}<template v-if="!line.child"> · {{ line.row.campaign.name }}</template>
-                    <span v-if="line.row.status !== 'active'" class="ml-1 pill-warning">{{ line.row.status_label }}</span>
+                    {{ line.row.item_id }}<template v-if="line.row.skus?.length"> · SKU {{ line.row.skus.join(', ') }}</template> · {{ priceText(line.row) }}                    <span v-if="line.row.status !== 'active'" class="ml-1 pill-warning">{{ line.row.status_label }}</span>
                   </p>
                 </div>
               </div>
+            </td>
+            <td class="px-2 py-2 align-top" data-test="item-campanha">
+              <template v-if="!line.child">
+                <p class="truncate text-[12px] text-ink" :title="line.row.campaign.name">{{ line.row.campaign.name }}</p>
+                <span v-if="line.row.campaign.status && line.row.campaign.status !== 'active'" class="pill-warning">{{ line.row.campaign.status_label ?? line.row.campaign.status }}</span>
+                <p v-if="'other_campaigns' in line.row && line.row.other_campaigns?.length" class="mt-0.5 text-[11px] font-semibold text-warning" :title="otherTitle(line.row)" data-test="item-outras-campanhas">
+                  Também em: {{ line.row.other_campaigns.map((c) => c.name).join(', ') }}
+                </p>
+              </template>
+              <span v-else class="text-[11px] text-ink-3">na mesma campanha</span>
             </td>
             <td class="px-2 py-2 text-right align-top" data-numeric>{{ brl(line.row.metrics.cost) }}</td>
             <td class="px-2 py-2 text-right align-top" data-numeric data-test="item-qtde-com-ads">{{ int(line.row.metrics.units) }}</td>

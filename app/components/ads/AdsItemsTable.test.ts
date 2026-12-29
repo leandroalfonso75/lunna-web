@@ -84,4 +84,30 @@ describe('AdsItemsTable', () => {
       expect(rows[0]!.classes()).not.toContain('bg-primary-soft')
     })
   })
+
+  describe('coluna Campanha (29/12/2026)', () => {
+    it('mostra a campanha numa coluna própria e ordenável, com a situação e o aviso de outra campanha', async () => {
+      const r = response()
+      Object.assign(r.items[0]!, {
+        campaign: { id: 2, name: 'Secadores', status: 'paused', status_label: 'Pausada' },
+        other_campaigns: [{ id: 3, name: 'Catálogo', status: 'active', status_label: 'Ativa' }]
+      })
+      const w = mount(AdsItemsTable, { props: { response: r, loading: false, filters, campaigns: [] } })
+
+      const cell = w.get('[data-test="item-campanha"]')
+      expect(cell.text()).toContain('Secadores')
+      expect(cell.text()).toContain('Pausada')
+      expect(w.get('[data-test="item-outras-campanhas"]').text()).toBe('Também em: Catálogo')
+
+      const header = w.findAll('th button').find((b) => b.text().startsWith('Campanha'))!
+      await header.trigger('click')
+      expect(w.emitted('sort')?.[0]).toEqual(['campaign'])
+    })
+
+    it('sem outra campanha não mostra aviso', () => {
+      const w = mount(AdsItemsTable, { props: { response: response(), loading: false, filters, campaigns: [] } })
+      expect(w.get('[data-test="item-campanha"]').text()).toBe('Curva A')
+      expect(w.find('[data-test="item-outras-campanhas"]').exists()).toBe(false)
+    })
+  })
 })
