@@ -10,7 +10,8 @@ const inbound = { id: 'in1', reference: 'Envio 77', status: 'a_caminho', sent_at
 const api = vi.fn(async (url: string, _opts: Record<string, unknown>) => (url === '/api/full_plan/candidates'
   ? { candidates: [{ item_id: 'MLB-S', family_id: 'F1', title: 'Stick', sku: null, thumbnail: null, variations: 50, sales_period: 65, full_stock: 0, in_transit: 10, available: 900, suggested: 44, missing: 30, full_status: 'nunca', catalog: null },
       { item_id: 'MLB-E', family_id: 'F9', title: 'Escova', sku: null, thumbnail: null, variations: 1, sales_period: 34, full_stock: 11, in_transit: 0, available: 128, suggested: 23, missing: 0, full_status: 'full', catalog_and_traditional: true,
-        catalog: { item_id: 'MLB-EC', status: 'perdendo', price: 329.8, price_to_win: 248, winner_price: 251.9 } }] }
+        catalog: { item_id: 'MLB-EC', status: 'perdendo', price: 329.8, price_to_win: 248, winner_price: 251.9,
+          url: 'https://www.mercadolivre.com.br/p/MLB36730116' } }] }
   : url === '/api/full_inbounds'
   ? (_opts?.method === 'POST' ? inbound : { inbounds: [inbound] })
   : url === '/api/full_inbounds/parse'
@@ -150,6 +151,9 @@ describe('FullPlanPanel', () => {
     const esc = w.get('[data-test="envio-full-candidato-MLB-E"]')
     expect(esc.find('[data-test="selo-full"]').attributes('title')).toBe('No Full hoje')
     expect(esc.get('[data-test="selo-catalogo"]').text()).toMatch(/Perdendo catálogo · preço para ganhar R\$\s?248,00/)
+    const ver = esc.get('[data-test="ver-catalogo"]')
+    expect(ver.attributes('href')).toBe('https://www.mercadolivre.com.br/p/MLB36730116')
+    expect(ver.attributes('target')).toBe('_blank')
     expect(esc.text()).toContain('tradicional + catálogo')
 
     await w.get('[data-test="envio-full-candidato-MLB-S"]').trigger('click')
