@@ -69,6 +69,17 @@ describe('ItemsTable', () => {
     expect(table.sortBy.mock.calls).toEqual([['curve'], ['date_created']])
   })
 
+  it('coluna Vendas: total do ML em destaque e os últimos 30 dias embaixo; ordena pelo total ou pelos 30 dias', async () => {
+    const items = (response.value?.items ?? []) as Record<string, unknown>[]
+    ;[{ sales_total: 1564, sales_30d: 12 }, { sales_total: 0, sales_30d: 0 }, { sales_total: null, sales_30d: 3 }].forEach((v, i) => Object.assign(items[i] ?? {}, v))
+    const w = mountTable()
+    expect(w.findAll('[data-test="col-vendas"]').map((c) => c.findAll('span').map((x) => x.text()))).toEqual([['1.564', '30d: 12'], ['0', '30d: 0'], ['—', '30d: 3']])
+    expect(w.get('[data-test="col-vendas"]').attributes('title')).toContain('Unidades vendidas')
+    const buttons = w.get('[data-test="ordenar-vendas"]').findAll('button')
+    for (const b of buttons) await b.trigger('click')
+    expect(table.sortBy.mock.calls).toEqual([['sales_total'], ['units_30d']])
+  })
+
   it('sem seleção não mostra as ações; selecionar mostra Excluir e Editar', async () => {
     const w = mountTable()
     expect(w.find('[data-test="acoes-selecionados"]').exists()).toBe(false)

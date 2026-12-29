@@ -100,8 +100,6 @@ export interface Alert {
   description: string
   severity: Severity
   count: number
-  /** quantidade em cada conta (29/12/2026), para a janela "Em qual conta você quer ver?" */
-  by_account?: Record<string, number>
 }
 
 export interface RecentSale {
@@ -207,6 +205,9 @@ export interface ItemRow {
   units_7d: number | null
   prev_units_7d: number | null
   units_today: number | null
+  /** Coluna Vendas: total do ML desde a criação (ml_items.sold_quantity; null = sem leitura) e unidades pagas dos últimos 30 dias. */
+  sales_total?: number | null
+  sales_30d?: number | null
   conversion_7d: number | null
   prev_conversion_7d: number | null
   units_delta: number | null
@@ -299,6 +300,9 @@ export interface AbcRow {
   cum_pct: number
   visits_30d: number | null
   units_30d: number | null
+  /** Coluna Vendas (a mesma de Anúncios): total do ML desde a criação e unidades pagas dos últimos 30 dias. */
+  sales_total?: number | null
+  sales_30d?: number | null
   units_change_pct: number | null
   units_change_state: ThreeState | null
   is_new: boolean

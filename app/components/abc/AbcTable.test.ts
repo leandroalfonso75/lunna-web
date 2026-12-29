@@ -25,3 +25,12 @@ describe('AbcTable.vue (notice único da Curva ABC)', () => {
     expect(bannerBlocks).toBe(2)
   })
 })
+
+describe('AbcTable.vue (coluna Vendas, a mesma de Anúncios)', () => {
+  it('troca "Vendas 30d" por Vendas: total do ML e os 30 dias embaixo, com a mesma dica', () => {
+    expect(source).not.toContain('>Vendas 30d<')
+    expect(source).toContain('row.sales_total')
+    expect(source).toContain('30d: {{ int(row.sales_30d')
+    expect(source).toContain("import { SALES_HINT } from '../../lib/salesColumn'")
+  })
+})
