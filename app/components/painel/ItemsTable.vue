@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SALES_HINT } from '../../lib/salesColumn'
 import { useErpName } from '../../composables/useErpName'
 import LogisticBadge from '../ui/LogisticBadge.vue'
 import ItemsBulkEdit from './ItemsBulkEdit.vue'
@@ -54,6 +55,8 @@ const COLUMNS: { key: string; label: string; sort?: string; filter?: 'text' | 'n
   { key: 'date_created', label: 'Criado em', sort: 'date_created', width: 'w-[7%]' },
   { key: 'price', label: 'Preço', sort: 'price', filter: 'numeric', placeholder: '>50', width: 'w-[8%]' },
   { key: 'stock', label: 'Estoque', sort: 'stock', filter: 'numeric', placeholder: '>10', width: 'w-[6%]' },
+  // Vendas (29/12/2026): total do ML desde a criação e, embaixo, os últimos 30 dias; ordena pelo total ou pelos 30 dias
+  { key: 'sales', label: 'Vendas', sort: 'sales_total', width: 'w-[6%]' },
   { key: 'cost', label: 'Custo', width: 'w-[8%]' },
   { key: 'commission', label: 'Comissão', width: 'w-[8%]' },
   { key: 'shipping_fees', label: 'Frete/taxas', width: 'w-[8%]' },
@@ -65,6 +68,7 @@ const COLUMNS: { key: string; label: string; sort?: string; filter?: 'text' | 'n
   { key: 'coverage_days', label: 'Cobertura', sort: 'coverage_days', filter: 'numeric', placeholder: '<14', width: 'w-[7%]', hide: true },
   { key: 'quality_score', label: 'Qualidade', sort: 'quality_score', filter: 'numeric', placeholder: '>=70', width: 'w-[8%]', hide: true }
 ]
+
 
 const MONEY_COLUMNS = ['cost', 'commission', 'shipping_fees', 'fixed_expenses', 'tax', 'net_profit', 'ads', 'net_profit_after_ads']
 
@@ -323,6 +327,7 @@ const titleOf = (id: string) => response.value?.items.find((i) => i.id === id)?.
                 class="px-2 py-2 font-semibold text-ink-2"
                 :class="[column.width, ['title', 'sku', 'date_created'].includes(column.key) ? 'text-left' : ['select', 'curve'].includes(column.key) ? 'text-center' : 'text-right', column.hide ? 'max-xl:hidden' : '']"
                 :aria-sort="column.sort && !filters.id && response?.sort === column.sort ? (response?.dir === 'asc' ? 'ascending' : 'descending') : undefined"
+                :title="column.key === 'sales' ? SALES_HINT : undefined"
               >
                 <input
                   v-if="column.key === 'select'"
@@ -331,6 +336,18 @@ const titleOf = (id: string) => response.value?.items.find((i) => i.id === id)?.
                   aria-label="Selecionar todos os anúncios desta página" data-test="selecionar-todos"
                   @change="toggleAll(($event.target as HTMLInputElement).checked)"
                 />
+                <span v-else-if="column.key === 'sales' && !filters.id" class="inline-flex flex-col items-end" data-test="ordenar-vendas">
+                  <button type="button" class="inline-flex items-center gap-1 hover:text-ink" :class="response?.sort === 'sales_total' ? 'text-ink' : ''" @click="table.sortBy('sales_total')">
+                    Vendas
+                    <ChevronUpIcon v-if="response?.sort === 'sales_total' && response?.dir === 'asc'" class="h-3.5 w-3.5" aria-hidden="true" />
+                    <ChevronDownIcon v-else-if="response?.sort === 'sales_total' && response?.dir === 'desc'" class="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button type="button" class="inline-flex items-center gap-0.5 text-[10px] font-normal hover:text-ink" :class="response?.sort === 'units_30d' ? 'text-ink' : 'text-ink-3'" aria-label="Ordenar pelas vendas dos últimos 30 dias" @click="table.sortBy('units_30d')">
+                    30d
+                    <ChevronUpIcon v-if="response?.sort === 'units_30d' && response?.dir === 'asc'" class="h-3 w-3" aria-hidden="true" />
+                    <ChevronDownIcon v-else-if="response?.sort === 'units_30d' && response?.dir === 'desc'" class="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </span>
                 <button
                   v-else-if="column.sort && !filters.id"
                   type="button"
@@ -449,6 +466,10 @@ const titleOf = (id: string) => response.value?.items.find((i) => i.id === id)?.
                 </td>
                 <td class="px-2 py-2 text-right" data-numeric :class="{ 'font-semibold text-danger': item.stock_state === 'bad', 'text-warning': item.stock_state === 'warn' }">
                   {{ int(item.stock) }}
+                </td>
+                <td class="px-2 py-2 text-right" data-numeric data-test="col-vendas" :title="SALES_HINT">
+                  <span class="font-semibold text-ink">{{ item.sales_total == null ? '—' : int(item.sales_total) }}</span>
+                  <span class="block text-[11px] text-ink-3">30d: {{ int(item.sales_30d ?? 0) }}</span>
                 </td>
                 <td class="px-2 py-2 text-right" data-numeric data-test="col-custo">
                   <template v-if="item.economics">

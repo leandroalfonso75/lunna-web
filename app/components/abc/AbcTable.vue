@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SALES_HINT } from '../../lib/salesColumn'
 import LogisticBadge from '../ui/LogisticBadge.vue'
 import { MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
@@ -85,6 +86,7 @@ function toggleRow(row: AbcRow) {
 function profitLabel(): string {
   return data.value?.has_costs ? 'Lucro líq./mês' : 'Lucro antes do custo'
 }
+
 </script>
 
 <template>
@@ -162,7 +164,7 @@ function profitLabel(): string {
                 <th scope="col" class="sticky left-0 z-10 bg-surface px-3 py-2 text-left font-semibold text-ink-2">Anúncio</th>
                 <th scope="col" class="min-w-[110px] whitespace-nowrap px-3 py-2 text-left font-semibold text-ink-2">SKU</th>
                 <th scope="col" class="px-3 py-2 text-right font-semibold text-ink-2">Visitas 30d</th>
-                <th scope="col" class="px-3 py-2 text-right font-semibold text-ink-2">Vendas 30d</th>
+                <th scope="col" class="px-3 py-2 text-right font-semibold text-ink-2" :title="SALES_HINT">Vendas</th>
                 <th scope="col" class="px-3 py-2 text-right font-semibold text-ink-2">vs. anterior</th>
                 <th scope="col" class="px-3 py-2 text-right font-semibold text-ink-2">Conversão</th>
                 <th scope="col" class="px-3 py-2 text-right font-semibold text-ink-2">Faturamento 30d</th>
@@ -191,7 +193,10 @@ function profitLabel(): string {
                   </td>
                   <td class="whitespace-nowrap px-3 py-2 text-ink-2">{{ row.sku ?? 'sem SKU' }}</td>
                   <td class="px-3 py-2 text-right" data-numeric>{{ int(row.visits_30d) }}</td>
-                  <td class="px-3 py-2 text-right" data-numeric>{{ int(row.units_30d) }}<span v-if="row.is_new" class="ml-1 text-[12px] text-ink-3">novo</span></td>
+                  <td class="px-3 py-2 text-right" data-numeric data-test="abc-vendas" :title="SALES_HINT">
+                    <span class="font-semibold text-ink">{{ row.sales_total == null ? '—' : int(row.sales_total) }}</span>
+                    <span class="block whitespace-nowrap text-[11px] text-ink-3">30d: {{ int(row.sales_30d ?? row.units_30d ?? 0) }}<span v-if="row.is_new" class="ml-1">novo</span></span>
+                  </td>
                   <td
                     class="px-3 py-2 text-right"
                     data-numeric
