@@ -43,7 +43,10 @@ const tacos = computed(() => (ads.value && cur.value?.revenue ? (ads.value.cost 
 const daily = computed(() => dash.current.value?.daily ?? [])
 const prevDaily = computed(() => dash.previous.value?.daily ?? [])
 
-const items = computed(() => attentionItems({ attention: dash.attention.value, promotions: dash.promotions.value, alerts: props.painel?.alerts ?? [] }))
+const items = computed(() => attentionItems({
+  attention: dash.attention.value, promotions: dash.promotions.value, alerts: props.painel?.alerts ?? [],
+  attentionByAccount: dash.attentionByAccount.value, promotionsByAccount: dash.promotionsByAccount.value
+}))
 const flow = computed(() => moneyFlow(cur.value as never))
 const periodLabel = computed(() => (dash.period.value === '7d' ? 'últimos 7 dias completos' : 'últimos 30 dias completos'))
 // horários relativos ("há 3 min") só depois de montar: o servidor e o navegador têm relógios diferentes

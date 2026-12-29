@@ -58,6 +58,9 @@ const CHIPS = [
 /** Subfiltros de "Precisa de você": os mesmos tipos e contagens do Resumo (uma fonte só, `needs` da API). */
 const NEED_CHIPS = ['limites', 'sem_custo', 'prejuizo', 'catalogo'].map((k) => ({ value: `precisa_${k}`, key: k, label: NEED_LABEL[k] ?? k }))
 const inNeeds = computed(() => chip.value.startsWith('precisa_'))
+/** Situações que a Visão geral abre já filtradas (29/12/2026; cards de "Precisa da sua atenção"): chip removível. */
+const FROM_DASHBOARD: Record<string, string> = { abaixo_minima: 'Abaixo da margem mínima', para_revisar: 'Para revisar', trocar: 'Oferta melhor disponível' }
+const dashboardChip = computed(() => FROM_DASHBOARD[chip.value] ?? null)
 
 function syncUrl() {
   const query: Record<string, string> = { aba: tab.value }
@@ -436,6 +439,10 @@ function openAlert(itemId: string) {
             {{ n.label }}<span v-if="response" class="chip-count" data-numeric>{{ int(response.counts[n.value] ?? 0) }}</span>
           </button>
         </div>
+        <span v-if="dashboardChip" class="badge-info !py-1.5 !text-[14px]" data-test="filtro-visao-geral">
+          {{ dashboardChip }}<span v-if="response?.counts[chip] !== undefined" class="ml-1 font-semibold" data-numeric>{{ int(response.counts[chip] ?? 0) }}</span>
+          <button type="button" class="ml-1" aria-label="Tirar filtro" @click="applyChip('')"><XMarkIcon class="h-4 w-4" /></button>
+        </span>
         <span v-if="filters.promotionId && chip !== 'campanhas'" class="badge-info !py-1.5 !text-[14px]">
           Campanha: {{ promotionName }}
           <button type="button" class="ml-1" aria-label="Tirar filtro de campanha" @click="promos.change({ promotionId: '' })"><XMarkIcon class="h-4 w-4" /></button>

@@ -34,7 +34,10 @@ describe('dashboard (novo layout)', () => {
       alerts: [{ key: 'low_coverage', title: 'Estoque para menos de 14 dias', description: '…', severity: 'warn', count: 7 }, { key: 'x', title: 'Zero', description: '', severity: 'info', count: 0 }]
     })
     expect(items.map((i) => i.key)).toEqual(['claims', 'questions', 'promo_below', 'alert_low_coverage', 'promo_switch'])
-    expect(items.find((i) => i.key === 'alert_low_coverage')?.to).toBe('/estoque')
+    // cada card abre a página já filtrada (29/12/2026): mesma regra e mesmo número da tela de destino
+    expect(items.find((i) => i.key === 'alert_low_coverage')?.to).toBe('/anuncios?alert=low_coverage')
+    expect(items.find((i) => i.key === 'promo_below')?.to).toBe('/promocoes?aba=anuncios&filtro=abaixo_minima')
+    expect(items.find((i) => i.key === 'promo_switch')?.to).toBe('/promocoes?aba=anuncios&filtro=trocar')
     expect(attentionItems({})).toEqual([])
   })
 

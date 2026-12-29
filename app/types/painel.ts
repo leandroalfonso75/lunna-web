@@ -100,6 +100,8 @@ export interface Alert {
   description: string
   severity: Severity
   count: number
+  /** quantidade em cada conta (29/12/2026), para a janela "Em qual conta você quer ver?" */
+  by_account?: Record<string, number>
 }
 
 export interface RecentSale {

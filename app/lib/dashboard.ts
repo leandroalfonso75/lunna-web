@@ -78,33 +78,49 @@ export function moneyFlow(s: SalesSummaryLike | null | undefined): FlowRow[] {
   return rows.map((r) => ({ ...r, share: share(r.value) }))
 }
 
-export interface AttentionItem { key: string; label: string; detail: string; count: number; to: string; tone: 'danger' | 'warning' | 'info' }
+/**
+ * Item de "Precisa da sua atenção". `to` já leva o filtro da página (29/12/2026, pedido do dono: o número do card é o
+ * mesmo da tela de destino). `byAccount` = quantidade em cada conta; com ele, em "Todas as contas", a tela pergunta em
+ * qual conta abrir (as páginas de destino são por conta).
+ */
+export interface AttentionItem { key: string; label: string; detail: string; count: number; to: string; tone: 'danger' | 'warning' | 'info'; byAccount?: Record<string, number> }
 
+type Counts = Record<string, number>
 interface AttentionInput {
   attention?: { claims: number; questions: number; messages: number } | null
   promotions?: { below_min?: number; to_switch?: number; to_review?: number } | null
-  alerts?: { key: string; title: string; description: string; severity: 'bad' | 'warn' | 'info'; count: number }[] | null
+  alerts?: { key: string; title: string; description: string; severity: 'bad' | 'warn' | 'info'; count: number; by_account?: Counts }[] | null
+  /** por conta (só em "Todas as contas"): os mesmos números de `attention` e `promotions`, conta a conta */
+  attentionByAccount?: Record<string, { claims: number; questions: number; messages: number }> | null
+  promotionsByAccount?: Record<string, { below_min?: number; to_switch?: number; to_review?: number }> | null
 }
 
-const ALERT_LINKS: Record<string, string> = {
-  under_review: '/anuncios', sales_drop: '/anuncios', low_coverage: '/estoque', visits_no_sales: '/anuncios',
-  low_quality: '/curva-abc', paused_selling: '/anuncios'
+/** Alertas dos anúncios: a tela Anúncios com o mesmo filtro (`?alert=`, chip removível), mesma regra da API. */
+export const alertLink = (key: string) => `/anuncios?alert=${encodeURIComponent(key)}`
+/** Promoções: a guia Anúncios com o filtro da situação (`?aba=anuncios&filtro=`), mesma contagem do resumo. */
+export const promoLink = (status: string) => `/promocoes?aba=anuncios&filtro=${status}`
+
+function pick<T>(byAccount: Record<string, T> | null | undefined, get: (v: T) => number | undefined): Counts | undefined {
+  if (!byAccount) return undefined
+  return Object.fromEntries(Object.entries(byAccount).map(([id, v]) => [id, get(v) ?? 0]))
 }
 
 /** "Precisa da sua atenção": o que espera o vendedor, do mais urgente (atender cliente) ao que pode esperar. */
 export function attentionItems(input: AttentionInput): AttentionItem[] {
   const items: AttentionItem[] = []
   const a = input.attention
-  if (a?.claims) items.push({ key: 'claims', label: 'Reclamações a atender', detail: 'Responder evita perder reputação', count: a.claims, to: '/reclamacoes', tone: 'danger' })
-  if (a?.questions) items.push({ key: 'questions', label: 'Perguntas sem resposta', detail: 'Responder rápido ajuda a vender', count: a.questions, to: '/perguntas', tone: 'danger' })
-  if (a?.messages) items.push({ key: 'messages', label: 'Mensagens de compradores', detail: 'Pós-venda aguardando', count: a.messages, to: '/mensagens', tone: 'warning' })
+  const aa = input.attentionByAccount
+  const pa = input.promotionsByAccount
+  if (a?.claims) items.push({ key: 'claims', label: 'Reclamações a atender', detail: 'Responder evita perder reputação', count: a.claims, to: '/reclamacoes', tone: 'danger', byAccount: pick(aa, (v) => v.claims) })
+  if (a?.questions) items.push({ key: 'questions', label: 'Perguntas sem resposta', detail: 'Responder rápido ajuda a vender', count: a.questions, to: '/perguntas', tone: 'danger', byAccount: pick(aa, (v) => v.questions) })
+  if (a?.messages) items.push({ key: 'messages', label: 'Mensagens de compradores', detail: 'Pós-venda aguardando', count: a.messages, to: '/mensagens', tone: 'warning', byAccount: pick(aa, (v) => v.messages) })
   const p = input.promotions
-  if (p?.below_min) items.push({ key: 'promo_below', label: 'Promoções abaixo da margem mínima', detail: 'Vendendo com margem menor que a sua regra', count: p.below_min, to: '/promocoes?aba=decidir&filtro=abaixo_minima', tone: 'warning' })
-  if (p?.to_switch) items.push({ key: 'promo_switch', label: 'Ofertas melhores disponíveis', detail: 'Trocar de promoção aumenta o lucro', count: p.to_switch, to: '/promocoes?aba=decidir&filtro=trocar', tone: 'info' })
-  if (p?.to_review) items.push({ key: 'promo_review', label: 'Promoções para revisar', detail: 'Barradas pelas regras', count: p.to_review, to: '/promocoes?aba=decidir&filtro=para_revisar', tone: 'warning' })
+  if (p?.below_min) items.push({ key: 'promo_below', label: 'Promoções abaixo da margem mínima', detail: 'Vendendo com margem menor que a sua regra', count: p.below_min, to: promoLink('abaixo_minima'), tone: 'warning', byAccount: pick(pa, (v) => v.below_min) })
+  if (p?.to_switch) items.push({ key: 'promo_switch', label: 'Ofertas melhores disponíveis', detail: 'Trocar de promoção aumenta o lucro', count: p.to_switch, to: promoLink('trocar'), tone: 'info', byAccount: pick(pa, (v) => v.to_switch) })
+  if (p?.to_review) items.push({ key: 'promo_review', label: 'Promoções para revisar', detail: 'Barradas pelas regras', count: p.to_review, to: promoLink('para_revisar'), tone: 'warning', byAccount: pick(pa, (v) => v.to_review) })
   for (const al of input.alerts ?? []) {
     if (!al.count) continue
-    items.push({ key: `alert_${al.key}`, label: al.title, detail: al.description, count: al.count, to: ALERT_LINKS[al.key] ?? '/anuncios', tone: al.severity === 'bad' ? 'danger' : al.severity === 'warn' ? 'warning' : 'info' })
+    items.push({ key: `alert_${al.key}`, label: al.title, detail: al.description, count: al.count, to: alertLink(al.key), tone: al.severity === 'bad' ? 'danger' : al.severity === 'warn' ? 'warning' : 'info', byAccount: al.by_account })
   }
   const rank = { danger: 0, warning: 1, info: 2 }
   return items.sort((x, y) => rank[x.tone] - rank[y.tone])

@@ -1,5 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { useSessionStore } from '../../stores/session'
 import AttentionStrip from './AttentionStrip.vue'
 import KpiTile from './KpiTile.vue'
 import MoneyFlow from './MoneyFlow.vue'
@@ -26,19 +28,47 @@ describe('KpiTile', () => {
 })
 
 describe('AttentionStrip', () => {
-  const item = (i: number) => ({ key: `k${i}`, label: `Item ${i}`, detail: 'porque', count: i, to: '/x', tone: 'warning' as const })
+  const item = (i: number, over = {}) => ({ key: `k${i}`, label: `Item ${i}`, detail: 'porque', count: i, to: `/anuncios?alert=k${i}`, tone: 'warning' as const, ...over })
+  const navigateTo = vi.fn()
+  vi.stubGlobal('navigateTo', navigateTo)
+  const accounts = [{ id: 'a1', seller_id: 1, nickname: 'LOJA_A', status: 'active' }, { id: 'a2', seller_id: 2, nickname: 'LOJA_B', status: 'active' }] as never
+  beforeEach(() => { setActivePinia(createPinia()); navigateTo.mockClear() })
 
   it('sem pendências mostra "Tudo em dia"', () => {
-    const w = mount(AttentionStrip, { props: { items: [] }, global: { stubs: { NuxtLink } } })
+    const w = mount(AttentionStrip, { props: { items: [] } })
     expect(w.get('[data-test="atencao-em-dia"]').text()).toContain('Tudo em dia')
   })
 
-  it('mostra os 4 mais urgentes e o resto em "Ver mais"', async () => {
-    const w = mount(AttentionStrip, { props: { items: [1, 2, 3, 4, 5, 6].map(item) }, global: { stubs: { NuxtLink } } })
-    expect(w.findAll('[data-test="atencao-item"]')).toHaveLength(4)
-    expect(w.get('[data-test="atencao-mais"]').text()).toBe('Ver mais 2')
-    await w.get('[data-test="atencao-mais"]').trigger('click')
+  it('sempre aberto: todos os cards, sem "Ver mais" (29/12/2026)', () => {
+    const w = mount(AttentionStrip, { props: { items: [1, 2, 3, 4, 5, 6].map((i) => item(i)) } })
     expect(w.findAll('[data-test="atencao-item"]')).toHaveLength(6)
+    expect(w.find('[data-test="atencao-mais"]').exists()).toBe(false)
+  })
+
+  it('em "Todas as contas" pergunta a conta (com o número de cada uma) e abre a página filtrada nela', async () => {
+    const s = useSessionStore()
+    s.setAccounts(accounts)
+    const w = mount(AttentionStrip, { props: { items: [item(3, { byAccount: { a1: 1, a2: 2 } })] } })
+    await w.get('[data-test="atencao-item"]').trigger('click')
+    const dlg = w.get('[data-test="atencao-escolher-conta"]')
+    expect(dlg.text()).toContain('Em qual conta você quer ver?')
+    expect(w.get('[data-test="atencao-conta-LOJA_B"]').text()).toContain('2')
+    await w.get('[data-test="atencao-conta-LOJA_B"]').trigger('click')
+    expect(s.selectedAccountId).toBe('a2')
+    expect(navigateTo).toHaveBeenCalledWith('/anuncios?alert=k3')
+  })
+
+  it('conta escolhida no filtro da Visão geral, ou só uma conta com o alerta: vai direto', async () => {
+    const s = useSessionStore()
+    s.setAccounts(accounts)
+    const w = mount(AttentionStrip, { props: { items: [item(1, { byAccount: { a1: 0, a2: 1 } })] } })
+    await w.get('[data-test="atencao-item"]').trigger('click')
+    expect(w.find('[data-test="atencao-escolher-conta"]').exists()).toBe(false)
+    expect(s.selectedAccountId).toBe('a2')
+    s.setGeneralScope('a1')
+    await w.get('[data-test="atencao-item"]').trigger('click')
+    expect(s.selectedAccountId).toBe('a1')
+    expect(navigateTo).toHaveBeenCalledTimes(2)
   })
 })
 
