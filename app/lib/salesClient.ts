@@ -1,4 +1,4 @@
-import type { ContentDeclarationResult, DceEmission, ErpInvoiceMode, LabelFormat, ShippingLabelsPreview, ErpInvoicePreview, ErpInvoiceResult, SaleDetail, SalesFilters, SalesResponse } from '../types/sales'
+import type { ContentDeclarationResult, DceEmission, ErpInvoiceMode, LabelContent, LabelFormat, LabelsOutcome, ShippingLabelsPreview, ErpInvoicePreview, ErpInvoiceResult, SaleDetail, SalesFilters, SalesResponse } from '../types/sales'
 
 type ApiFn = (path: string, options?: Record<string, unknown>) => Promise<any>
 
@@ -45,9 +45,19 @@ export function createSalesClient(api: ApiFn) {
     shippingLabelsPreview(accountId: string, orderIds: number[]): Promise<ShippingLabelsPreview> {
       return api('/api/sales/shipping_labels/preview', { method: 'POST', query: { account_id: accountId }, body: { order_ids: orderIds } })
     },
-    /** Arquivo com todas as etiquetas (PDF, ou ZPL num .zip). O ML passa os envios para "etiqueta gerada". */
-    shippingLabels(accountId: string, orderIds: number[], format: LabelFormat): Promise<Blob> {
-      return api('/api/sales/shipping_labels', { method: 'POST', query: { account_id: accountId }, body: { order_ids: orderIds, label_format: format }, responseType: 'blob' })
+    /**
+     * Arquivo com todas as etiquetas (PDF, ou ZPL num .zip). O ML passa os envios para "etiqueta gerada". Nas contas com
+     * DC-e, `content` escolhe somente a etiqueta ou etiqueta e DC-e; `labels` diz o que saiu (cabeçalho X-Lunna-Labels).
+     */
+    async shippingLabels(accountId: string, orderIds: number[], format: LabelFormat, content?: LabelContent): Promise<{ blob: Blob; labels: LabelsOutcome | null }> {
+      let labels: LabelsOutcome | null = null
+      const body: Record<string, unknown> = { order_ids: orderIds, label_format: format }
+      if (content) body.label_content = content
+      const blob = await api('/api/sales/shipping_labels', {
+        method: 'POST', query: { account_id: accountId }, body, responseType: 'blob',
+        onResponse({ response }: { response: Response }) { labels = (response.headers.get('X-Lunna-Labels') as LabelsOutcome | null) ?? null }
+      })
+      return { blob, labels }
     },
     /** Situação das emissões de DC-e das vendas (acompanhar até terminar). */
     contentDeclarationStatus(accountId: string, orderIds: number[]): Promise<{ emissions: DceEmission[] }> {

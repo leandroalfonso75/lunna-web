@@ -14,7 +14,7 @@ describe('ShippingLabelsDialog', () => {
   afterEach(() => vi.restoreAllMocks())
 
   it('confere, mostra a reimpressão, usa o formato guardado da conta e baixa o arquivo único', async () => {
-    const client = { shippingLabelsPreview: vi.fn(() => Promise.resolve(ok)), shippingLabels: vi.fn(() => Promise.resolve(new Blob(['PK']))) }
+    const client = { shippingLabelsPreview: vi.fn(() => Promise.resolve(ok)), shippingLabels: vi.fn(() => Promise.resolve({ blob: new Blob(['PK']), labels: 'full' })) }
     const w = mount(ShippingLabelsDialog, { props: { client: client as never, accountId: 'acc', orderIds: [1, 2, 3] } })
     await flushPromises()
 
@@ -26,10 +26,41 @@ describe('ShippingLabelsDialog', () => {
     await w.get('[data-test="etiquetas-gerar"]').trigger('click')
     await flushPromises()
 
-    expect(client.shippingLabels).toHaveBeenCalledWith('acc', [1, 2, 3], 'pdf')
+    expect(client.shippingLabels).toHaveBeenCalledWith('acc', [1, 2, 3], 'pdf', undefined)
+    expect(w.find('[data-test="etiquetas-conteudo"]').exists()).toBe(false) // conta sem DC-e: sem a escolha
     expect(w.get('[data-test="etiquetas-ok"]').text()).toContain('2 etiquetas geradas')
     await w.get('[aria-label="Fechar"]').trigger('click')
     expect(w.emitted('close')![0]).toEqual([true])
+  })
+
+  it('conta com DC-e: Somente etiqueta marcada na primeira vez, a escolha vai para a API e o resultado aparece', async () => {
+    const client = {
+      shippingLabelsPreview: vi.fn(() => Promise.resolve({ ...ok, dce_option: true, content: 'label' })),
+      shippingLabels: vi.fn(() => Promise.resolve({ blob: new Blob(['PK']), labels: 'label_only' }))
+    }
+    const w = mount(ShippingLabelsDialog, { props: { client: client as never, accountId: 'acc', orderIds: [1, 2, 3] } })
+    await flushPromises()
+    expect((w.get('[data-test="etiquetas-so-etiqueta"]').element as HTMLInputElement).checked).toBe(true)
+    expect(w.get('[data-test="etiquetas-conteudo"]').text()).toContain('Gerar etiqueta e DC-e')
+    await w.get('[data-test="etiquetas-gerar"]').trigger('click')
+    await flushPromises()
+    expect(client.shippingLabels).toHaveBeenCalledWith('acc', [1, 2, 3], 'zpl', 'label')
+    expect(w.get('[data-test="etiquetas-sem-dce"]').text()).toContain('sem a DC-e')
+  })
+
+  it('conta com DC-e: usa a última escolha e avisa quando o arquivo veio completo', async () => {
+    const client = {
+      shippingLabelsPreview: vi.fn(() => Promise.resolve({ ...ok, dce_option: true, content: 'label_dce' })),
+      shippingLabels: vi.fn(() => Promise.resolve({ blob: new Blob(['PK']), labels: 'full_fallback' }))
+    }
+    const w = mount(ShippingLabelsDialog, { props: { client: client as never, accountId: 'acc', orderIds: [1, 2, 3] } })
+    await flushPromises()
+    expect((w.get('[data-test="etiquetas-com-dce"]').element as HTMLInputElement).checked).toBe(true)
+    await w.get('[data-test="etiquetas-so-etiqueta"]').setValue(true)
+    await w.get('[data-test="etiquetas-gerar"]').trigger('click')
+    await flushPromises()
+    expect(client.shippingLabels).toHaveBeenCalledWith('acc', [1, 2, 3], 'zpl', 'label')
+    expect(w.get('[data-test="etiquetas-completo"]').text()).toContain('baixado completo')
   })
 
   it('venda sem etiqueta a gerar: mostra o motivo e não gera; erro na geração diz qual venda e por quê', async () => {

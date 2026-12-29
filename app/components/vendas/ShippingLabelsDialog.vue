@@ -4,13 +4,17 @@ import { computed, onMounted, ref } from 'vue'
 import { apiErrorMessage } from '../../lib/apiErrors'
 import { int } from '../../lib/format'
 import type { SalesClient } from '../../lib/salesClient'
-import type { LabelFormat, ShippingLabelsPreview } from '../../types/sales'
+import type { LabelContent, LabelFormat, LabelsOutcome, ShippingLabelsPreview } from '../../types/sales'
 
 /**
  * "Gerar etiquetas" (pedido do dono em 28/12/2026), aba Faturado/Declarado. A API relê cada envio no Mercado Livre e diz
  * o que sai (uma etiqueta por envio; as vendas do carrinho dividem a mesma) e o que não sai, com o motivo. No "Gerar", o
  * Lunna baixa um arquivo só com todas (PDF ou ZPL para impressora Zebra) e o ML passa os envios para "etiqueta gerada":
  * as vendas vão para Preparando envio.
+ *
+ * Contas com DC-e (29/12/2026): o ML manda a DACE junto com cada etiqueta. A janela pergunta "Gerar somente etiqueta de
+ * envio" (marcada na primeira vez) ou "Gerar etiqueta e DC-e"; a última escolha fica na conta. Se o Lunna não conseguir
+ * separar com segurança, o arquivo vem completo e a janela avisa.
  */
 const props = defineProps<{ client: SalesClient; accountId: string; orderIds: number[] }>()
 const emit = defineEmits<{ close: [changed: boolean] }>()
@@ -19,6 +23,8 @@ const preview = ref<ShippingLabelsPreview | null>(null)
 const loading = ref(true)
 const loadError = ref('')
 const format = ref<LabelFormat>('pdf')
+const content = ref<LabelContent>('label')
+const outcome = ref<LabelsOutcome | null>(null)
 const sending = ref(false)
 const sendError = ref('')
 const done = ref(false)
@@ -27,6 +33,7 @@ onMounted(async () => {
   try {
     preview.value = await props.client.shippingLabelsPreview(props.accountId, props.orderIds)
     if (preview.value.format) format.value = preview.value.format
+    if (preview.value.content) content.value = preview.value.content
   } catch (err) {
     loadError.value = apiErrorMessage(err, 'Não foi possível conferir as vendas agora.')
   } finally {
@@ -64,7 +71,9 @@ async function generate() {
   sending.value = true
   sendError.value = ''
   try {
-    const blob = await props.client.shippingLabels(props.accountId, props.orderIds, format.value)
+    const dce = preview.value?.dce_option === true
+    const { blob, labels } = await props.client.shippingLabels(props.accountId, props.orderIds, format.value, dce ? content.value : undefined)
+    outcome.value = labels
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -115,6 +124,10 @@ const cartLabel = (c: ShippingLabelsPreview['carts'][number]) =>
         <p class="mt-4 text-[15px] font-semibold text-success" data-test="etiquetas-ok">
           {{ carts.length === 1 ? 'Etiqueta gerada' : `${carts.length} etiquetas geradas` }}: o arquivo foi baixado.
         </p>
+        <p v-if="outcome === 'label_only'" class="mt-1 text-[13px] text-ink-2" data-test="etiquetas-sem-dce">Somente as etiquetas de envio, sem a DC-e.</p>
+        <p v-else-if="outcome === 'full_fallback'" class="mt-2 rounded-[10px] border border-warning bg-warning-soft px-3 py-2 text-[13px] text-warning" role="alert" data-test="etiquetas-completo">
+          Não consegui tirar a DC-e deste arquivo com segurança, então ele foi baixado completo, como veio do Mercado Livre: todas as etiquetas estão nele, junto com a DC-e.
+        </p>
         <p class="mt-1 text-[13px] text-ink-2">As vendas passam para Preparando envio em até 5 minutos.</p>
         <div class="mt-4 flex justify-end"><button type="button" class="nbtn-primary nbtn-sm" @click="close">Fechar</button></div>
       </template>
@@ -135,6 +148,11 @@ const cartLabel = (c: ShippingLabelsPreview['carts'][number]) =>
           <legend class="text-[13px] font-semibold text-ink">Formato</legend>
           <label class="mr-4 inline-flex items-center gap-1.5 text-[13px]"><input v-model="format" type="radio" value="pdf" data-test="etiquetas-pdf" /> PDF (impressora comum)</label>
           <label class="inline-flex items-center gap-1.5 text-[13px]"><input v-model="format" type="radio" value="zpl" data-test="etiquetas-zpl" /> ZPL (impressora Zebra, em .zip)</label>
+        </fieldset>
+        <fieldset v-if="preview.dce_option" class="mt-4" data-test="etiquetas-conteudo">
+          <legend class="text-[13px] font-semibold text-ink">O que gerar</legend>
+          <label class="flex items-center gap-1.5 text-[13px]"><input v-model="content" type="radio" value="label" data-test="etiquetas-so-etiqueta" /> Gerar somente etiqueta de envio</label>
+          <label class="mt-1 flex items-center gap-1.5 text-[13px]"><input v-model="content" type="radio" value="label_dce" data-test="etiquetas-com-dce" /> Gerar etiqueta e DC-e</label>
         </fieldset>
         <p v-if="sendError" class="mt-3 text-[13px] text-danger" role="alert" data-test="etiquetas-erro">{{ sendError }}</p>
         <div class="mt-4 flex justify-end gap-2">

@@ -304,7 +304,15 @@ export interface ShippingLabelsPreview {
   blocked: { order_id: number; reason: string }[]
   /** Último formato escolhido nesta conta. */
   format: LabelFormat | null
+  /** Conta com DC-e: oferece "somente etiqueta" (sem a DACE) ou "etiqueta e DC-e". */
+  dce_option?: boolean
+  /** Última escolha da conta ("label" na primeira vez). */
+  content?: LabelContent
 }
+/** "label": somente a etiqueta de envio; "label_dce": etiqueta e DC-e (o arquivo como vem do ML). */
+export type LabelContent = 'label' | 'label_dce'
+/** O que saiu no arquivo (cabeçalho X-Lunna-Labels): DACE tirada, não tinha DACE, não deu para separar, ou completo. */
+export type LabelsOutcome = 'label_only' | 'no_dce' | 'full_fallback' | 'full'
 
 /** Nota fiscal no ERP a partir da venda (POST /api/sales/erp_invoices). */
 export interface ErpInvoiceSummary {
