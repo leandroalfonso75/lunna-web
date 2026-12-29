@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDownTrayIcon, ChevronDownIcon, ChevronRightIcon, MagnifyingGlassIcon, PhotoIcon, PlusIcon, TruckIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { ArrowDownTrayIcon, ChevronDownIcon, ChevronRightIcon, MagnifyingGlassIcon, PhotoIcon, PlusIcon, TrashIcon, TruckIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, reactive, ref, watch } from 'vue'
 import { useToast } from '../../composables/useToast'
 import { apiErrorMessage } from '../../lib/apiErrors'
@@ -218,16 +218,48 @@ function add(r: Pick) {
   results.value = []
 }
 function remove(p: Pick) {
+  const gone = new Set(rowsOfPick(p).map((r) => r.item_id))
+  excluded.value = excluded.value.filter((id) => !gone.has(id))
   picked.value = picked.value.filter((x) => x !== p)
 }
 
+// excluir do envio no passo 2 (29/12/2026, pedido do dono): o anúncio inteiro (sai do plano, e volta desmarcado no passo 1)
+// ou só uma ou mais variações (somem da lista, do resumo, da planilha e do registro "a caminho"); excluir todas tira o anúncio
+const excluded = ref<string[]>([])
+const belongs = (p: Pick, r: Row) => r.item_id === p.item_id || (!!p.family_id && r.family_id === p.family_id) || (r.listings ?? []).some((l) => l.item_id === p.item_id)
+const rowsOfPick = (p: Pick) => (plan.value?.rows ?? []).filter((r) => belongs(p, r))
+const picksOfGroup = (name: string) => picked.value.filter((p) => (plan.value?.rows ?? []).some((r) => r.group === name && belongs(p, r)))
+const excludedIn = (name: string) => (plan.value?.rows ?? []).filter((r) => r.group === name && excluded.value.includes(r.item_id)).length
+function excludeRow(r: Row) {
+  excluded.value = [...new Set([...excluded.value, r.item_id])]
+  // sem nenhuma variação restante, o anúncio sai do plano
+  for (const p of picked.value.filter((x) => belongs(x, r))) {
+    const mine = rowsOfPick(p)
+    if (mine.length && mine.every((x) => excluded.value.includes(x.item_id))) remove(p)
+  }
+}
+function excludeGroup(name: string) {
+  const picks = picksOfGroup(name)
+  if (picks.length) return picks.forEach(remove)
+  // sem o anúncio escolhido identificado (não deveria acontecer): ao menos tira as variações da lista
+  ;(plan.value?.rows ?? []).filter((r) => r.group === name).forEach(excludeRow)
+}
+function restoreGroup(name: string) {
+  const ids = new Set((plan.value?.rows ?? []).filter((r) => r.group === name).map((r) => r.item_id))
+  excluded.value = excluded.value.filter((id) => !ids.has(id))
+}
+
+let lastOpts = ''
 async function load() {
   loading.value = true
   error.value = ''
   try {
     if (!ids.value.length || step.value !== 'plano') { plan.value = null; return }
     plan.value = await $api<Plan>('/api/full_plan', { method: 'POST', query: { account_id: accountId.value }, body: { item_ids: ids.value, ...opts } })
-    Object.keys(edited).forEach((k) => delete edited[k])
+    // quantidades digitadas só voltam à sugestão quando mudam os ajustes (cobrir, vendas, sem venda); tirar ou pôr anúncio mantém
+    const optsKey = `${opts.cover_days}|${opts.base_days}|${opts.zero_sales}`
+    if (optsKey !== lastOpts) Object.keys(edited).forEach((k) => delete edited[k])
+    lastOpts = optsKey
     // os nomes dos anúncios escolhidos vêm do cálculo (quem veio da lista de Anúncios chega só com o número)
     picked.value = picked.value.map((p) => {
       const r = plan.value!.rows.find((x) => x.item_id === p.item_id)
@@ -254,7 +286,7 @@ function setSend(r: Row, raw: string) {
 }
 const overAvailable = (r: Row) => r.available !== null && sendOf(r) > Math.max(r.available, 0)
 
-const rows = computed(() => plan.value?.rows ?? [])
+const rows = computed(() => (plan.value?.rows ?? []).filter((r) => !excluded.value.includes(r.item_id)))
 const summary = computed(() => ({
   units: rows.value.reduce((s, r) => s + sendOf(r), 0),
   variations: rows.value.filter((r) => sendOf(r) > 0).length,
@@ -574,11 +606,20 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
 
         <!-- tabela por anúncio -->
         <div v-for="g in groups" :key="g.name" class="card overflow-hidden" data-test="envio-full-grupo">
-          <button type="button" class="flex w-full items-center gap-2 border-b border-line bg-surface-2 px-4 py-2 text-left" @click="closed[g.name] = !closed[g.name]">
-            <component :is="closed[g.name] ? ChevronRightIcon : ChevronDownIcon" class="h-4 w-4 text-ink-3" aria-hidden="true" />
-            <span class="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{{ g.name }}</span>
-            <span class="text-[12px] text-ink-3">{{ g.rows.length }} variações · enviar {{ g.rows.reduce((s, r) => s + sendOf(r), 0) }}</span>
-          </button>
+          <div class="flex items-center gap-2 border-b border-line bg-surface-2 pr-2">
+            <button type="button" class="flex min-w-0 flex-1 items-center gap-2 px-4 py-2 text-left" @click="closed[g.name] = !closed[g.name]">
+              <component :is="closed[g.name] ? ChevronRightIcon : ChevronDownIcon" class="h-4 w-4 text-ink-3" aria-hidden="true" />
+              <span class="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{{ g.name }}</span>
+              <span class="text-[12px] text-ink-3">{{ g.rows.length }} variações · enviar {{ g.rows.reduce((s, r) => s + sendOf(r), 0) }}</span>
+            </button>
+            <button v-if="excludedIn(g.name)" type="button" class="btn-link whitespace-nowrap text-[12px]" data-test="envio-full-restaurar" @click="restoreGroup(g.name)">
+              {{ excludedIn(g.name) }} {{ excludedIn(g.name) === 1 ? 'excluída' : 'excluídas' }} · desfazer
+            </button>
+            <button type="button" class="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[12px] text-ink-3 hover:bg-danger-soft hover:text-danger"
+                    :aria-label="`Excluir ${g.name} do envio`" data-test="envio-full-excluir-anuncio" @click="excludeGroup(g.name)">
+              <TrashIcon class="h-4 w-4" aria-hidden="true" /> Excluir anúncio
+            </button>
+          </div>
           <div v-if="!closed[g.name]" class="overflow-x-auto">
             <table class="w-full min-w-[860px] text-[13px]">
               <thead>
@@ -586,7 +627,7 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
                   <th class="py-2 pl-4 font-semibold">Variação</th><th class="font-semibold">SKU</th>
                   <th class="text-right font-semibold">Vendas {{ opts.base_days }}d</th><th class="text-right font-semibold">Por dia</th>
                   <th class="text-right font-semibold">No Full</th><th class="text-right font-semibold">A caminho</th><th class="text-right font-semibold">{{ plan?.stock_source === 'lunna' ? 'Lunna' : 'ERP' }}</th>
-                  <th class="text-right font-semibold">Sugestão</th><th class="w-24 pr-2 text-right font-semibold">Enviar</th><th class="pr-4 font-semibold">Situação</th>
+                  <th class="text-right font-semibold">Sugestão</th><th class="w-24 pr-2 text-right font-semibold">Enviar</th><th class="font-semibold">Situação</th><th class="w-10 pr-2"><span class="sr-only">Excluir</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -611,12 +652,18 @@ const seg = (on: boolean) => (on ? 'bg-primary text-white border-primary' : 'bg-
                     <input :value="sendOf(r)" type="number" min="0" step="1" inputmode="numeric" class="input h-8 w-20 text-right" :class="overAvailable(r) ? 'border-danger' : ''"
                            :aria-label="`Enviar ${r.sku ?? r.item_id}`" :data-test="`envio-full-enviar-${r.sku}`" @input="setSend(r, ($event.target as HTMLInputElement).value)" />
                   </td>
-                  <td class="pr-4">
+                  <td>
                     <div class="flex flex-wrap gap-1">
                       <span v-for="t in tagsOf(r)" :key="t" class="rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="TAGS[t]!.cls">{{ TAGS[t]!.label(r) }}</span>
                       <span v-if="overAvailable(r)" class="rounded-full bg-danger-soft px-2 py-0.5 text-[11px] font-semibold text-danger">acima do estoque</span>
                       <span v-if="sendOf(r) !== r.send" class="rounded-full bg-info-soft px-2 py-0.5 text-[11px] font-semibold text-info">ajustado (sugestão {{ r.send }})</span>
                     </div>
+                  </td>
+                  <td class="pr-2 text-right">
+                    <button type="button" class="rounded-md p-1 text-ink-3 hover:bg-danger-soft hover:text-danger" :title="`Excluir esta variação do envio`"
+                            :aria-label="`Excluir ${r.sku ?? r.item_id} do envio`" :data-test="`envio-full-excluir-${r.sku}`" @click="excludeRow(r)">
+                      <TrashIcon class="h-4 w-4" aria-hidden="true" />
+                    </button>
                   </td>
                 </tr>
               </tbody>
