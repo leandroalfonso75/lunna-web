@@ -7,7 +7,7 @@ import { useSessionStore } from '../../stores/session'
 const row = (sku: string, over = {}) => ({ item_id: `MLB-${sku}`, group: 'Stick', title: `Stick ${sku}`, sku, thumbnail: null, status: 'active', logistic_type: null,
   sales_period: 3, sales_30d: 3, sales_60d: 3, per_day: 0.1, full_stock: 0, in_transit: 0, available: 10, suggested: 3, send: 3, missing: 0, unit_cost: 10, tags: ['enviar'], ...over })
 const inbound = { id: 'in1', reference: 'Envio 77', status: 'a_caminho', sent_at: '2026-12-20T12:00:00-03:00', checked_at: null, units: 12, received: 2, in_transit: 10, lines: [] }
-const api = vi.fn(async (url: string, _opts: Record<string, unknown>) => (url === '/api/full_plan/candidates'
+const apiDefault = async (url: string, _opts: Record<string, unknown>) => (url === '/api/full_plan/candidates'
   ? { candidates: [{ item_id: 'MLB-S', family_id: 'F1', title: 'Stick', sku: null, thumbnail: null, variations: 50, sales_period: 65, full_stock: 0, in_transit: 10, available: 900, suggested: 44, missing: 30, full_status: 'nunca', catalog: null },
       { item_id: 'MLB-E', family_id: 'F9', title: 'Escova', sku: null, thumbnail: null, variations: 1, sales_period: 34, full_stock: 11, in_transit: 0, available: 128, suggested: 23, missing: 0, full_status: 'full', catalog_and_traditional: true,
         catalog: { item_id: 'MLB-EC', status: 'perdendo', price: 329.8, price_to_win: 248, winner_price: 251.9,
@@ -24,7 +24,8 @@ const api = vi.fn(async (url: string, _opts: Record<string, unknown>) => (url ==
   ? { results: [{ item_id: 'MLB-X', family_id: 'F2', title: 'Escova', sku: null, thumbnail: null, variations: 3 }] }
   : url === '/api/full_plan'
   ? { stock_source: 'erp', summary: {}, rows: [row('A', { in_transit: 4, tags: ['enviar', 'a_caminho'], full_status: 'ja_esteve', listings: [{ item_id: 'MLB-A', title: 'Stick A', catalog: false }, { item_id: 'MLB-AC', title: 'Stick A cat', catalog: true }] }), row('B', { suggested: 2, send: 2, missing: 4, available: 2, tags: ['enviar', 'falta'] }), row('C', { sales_period: 0, suggested: 0, send: 0, tags: ['sem_venda'] })] }
-  : new Blob(['x'])))
+  : new Blob(['x']))
+const api = vi.fn(apiDefault)
 vi.stubGlobal('useNuxtApp', () => ({ $api: api }))
 vi.mock('../../composables/useToast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
 vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined }))
@@ -87,6 +88,65 @@ describe('FullPlanPanel', () => {
     await flushPromises()
     expect(w.find('[data-test="envio-full-passo1"]').exists()).toBe(true)
     expect(w.get('[data-test="envio-full-avancar"]').text()).toContain('2 anúncios') // a seleção continua
+  })
+
+  it('passo 2: exclui variações (somem do resumo, da planilha e do registro), desfaz, e exclui o anúncio inteiro', async () => {
+    const fam = (sku: string, over = {}) => row(sku, { family_id: 'F1', ...over })
+    api.mockImplementation(async (url: string) => (url === '/api/full_plan'
+      ? { stock_source: 'erp', summary: {}, rows: [fam('A'), fam('B', { send: 2 }), fam('C', { send: 1 })] }
+      : url === '/api/full_inbounds' ? { inbounds: [] } : new Blob(['x'])) as never)
+    const w = mount(FullPlanPanel, { props: { itemIds: ['MLB-A'], accountId: 'acc' } })
+    await flushPromises()
+    expect(w.get('[data-test="envio-full-unidades"]').text()).toBe('6')
+    await w.get('[data-test="envio-full-enviar-A"]').setValue('5')
+    await w.get('[data-test="envio-full-excluir-B"]').trigger('click')
+    expect(w.find('[data-test="envio-full-linha-B"]').exists()).toBe(false)
+    expect(w.get('[data-test="envio-full-unidades"]').text()).toBe('6')
+    expect(w.get('[data-test="envio-full-restaurar"]').text()).toContain('1 excluída')
+
+    await w.get('[data-test="envio-full-planilha"]').trigger('click')
+    await flushPromises()
+    const sheet = api.mock.calls.find((c) => c[0] === '/api/full_plan/sheet')!
+    expect((sheet[1] as { body: { rows: { sku: string }[] } }).body.rows.map((r) => r.sku)).toEqual(['A', 'C'])
+    await w.get('[data-test="envio-full-registrar"]').trigger('click')
+    await w.get('[data-test="envio-full-registrar-confirmar"]').trigger('click')
+    await flushPromises()
+    const post = api.mock.calls.find((c) => c[0] === '/api/full_inbounds' && (c[1] as { method?: string })?.method === 'POST')!
+    expect((post[1] as { body: { lines: unknown[] } }).body.lines).toEqual([{ item_id: 'MLB-A', quantity: 5 }, { item_id: 'MLB-C', quantity: 1 }])
+
+    await w.get('[data-test="envio-full-restaurar"]').trigger('click')
+    expect(w.find('[data-test="envio-full-linha-B"]').exists()).toBe(true)
+
+    // excluir todas as variações tira o anúncio do plano
+    for (const sku of ['A', 'B', 'C']) await w.get(`[data-test="envio-full-excluir-${sku}"]`).trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-test="envio-full-anuncio"]')).toHaveLength(0)
+    expect(w.findAll('[data-test="envio-full-grupo"]')).toHaveLength(0)
+    api.mockImplementation(apiDefault)
+  })
+
+  it('passo 2: "Excluir anúncio" tira o anúncio do plano e, ao voltar, ele fica desmarcado no passo 1', async () => {
+    api.mockImplementation((async (url: string, o: Record<string, unknown>) => (url === '/api/full_plan'
+      ? { stock_source: 'erp', summary: {}, rows: [row('A', { family_id: 'F1' }), row('E', { family_id: 'F9', group: 'Escova' })]
+        .filter((r) => (o as { body: { item_ids: string[] } }).body.item_ids.includes((r as { family_id?: string }).family_id === 'F1' ? 'MLB-S' : 'MLB-E')) }
+      : apiDefault(url, o))) as never)
+    const w = mount(FullPlanPanel, { props: { itemIds: [], accountId: 'acc' } })
+    await flushPromises()
+    await w.get('[data-test="envio-full-caminho-nao"]').trigger('click')
+    await w.get('[data-test="envio-full-candidato-MLB-S"]').trigger('click')
+    await w.get('[data-test="envio-full-candidato-MLB-E"]').trigger('click')
+    await w.get('[data-test="envio-full-avancar"]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-test="envio-full-anuncio"]')).toHaveLength(2)
+    api.mockClear()
+    await w.get('[data-test="envio-full-excluir-anuncio"]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-test="envio-full-anuncio"]').map((x) => x.text())).toEqual([expect.stringContaining('Escova')])
+    expect(api.mock.calls.find((c) => c[0] === '/api/full_plan')![1]).toMatchObject({ body: { item_ids: ['MLB-E'] } })
+    await w.get('[data-test="envio-full-voltar"]').trigger('click')
+    expect(w.get('[data-test="envio-full-avancar"]').text()).toContain('1 anúncio')
+    expect(w.get('[data-test="envio-full-candidato-MLB-S"]').classes()).not.toContain('bg-primary-soft')
+    api.mockImplementation(apiDefault)
   })
 
   it('"A caminho": mostra a coluna e os envios, registra o envio montado e fecha um envio à mão', async () => {
