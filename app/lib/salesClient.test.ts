@@ -47,4 +47,21 @@ describe('createSalesClient', () => {
     await client.sync('acc1')
     expect(api).toHaveBeenLastCalledWith('/api/sales/sync', { method: 'POST', query: { account_id: 'acc1' } })
   })
+
+  it('etiquetas: manda a escolha da conta com DC-e e lê o que saiu no cabeçalho X-Lunna-Labels', async () => {
+    const blob = new Blob(['PK'])
+    type Options = { body?: unknown; onResponse?: (ctx: { response: Response }) => void }
+    const api = vi.fn((_path: string, options?: Options) => {
+      options?.onResponse?.({ response: new Response(null, { headers: { 'X-Lunna-Labels': 'label_only' } }) })
+      return Promise.resolve(blob)
+    })
+    const client = createSalesClient(api)
+
+    const result = await client.shippingLabels('acc1', [1], 'zpl', 'label')
+    expect(result).toEqual({ blob, labels: 'label_only' })
+    expect(api.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', query: { account_id: 'acc1' }, responseType: 'blob', body: { order_ids: [1], label_format: 'zpl', label_content: 'label' } })
+
+    await client.shippingLabels('acc1', [1], 'pdf')
+    expect(api.mock.calls[1]?.[1]?.body).toEqual({ order_ids: [1], label_format: 'pdf' }) // conta sem DC-e: sem a escolha
+  })
 })
